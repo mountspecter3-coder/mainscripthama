@@ -119,27 +119,27 @@ local PALETTES = {
         Muted = Color3.fromRGB(110, 110, 118),
     },
     Dark = {
-        Bg = Color3.fromRGB(14, 14, 17),
-        BgTop = Color3.fromRGB(30, 30, 36),
-        BgBottom = Color3.fromRGB(6, 6, 9),
-        Cell = Color3.fromRGB(28, 28, 31),
-        Cell2 = Color3.fromRGB(44, 44, 50),
-        Press = Color3.fromRGB(62, 62, 68),
-        Sep = Color3.fromRGB(200, 200, 208),
-        Track = Color3.fromRGB(54, 54, 60),
-        SwitchOff = Color3.fromRGB(52, 52, 58),
-        Thumb = Color3.fromRGB(96, 96, 104),
-        Stroke = Color3.fromRGB(254, 254, 254),
+        Bg = Color3.fromRGB(12, 13, 15),
+        BgTop = Color3.fromRGB(9, 10, 12),
+        BgBottom = Color3.fromRGB(9, 10, 12),
+        Cell = Color3.fromRGB(20, 21, 24),
+        Cell2 = Color3.fromRGB(32, 34, 38),
+        Press = Color3.fromRGB(46, 49, 54),
+        Sep = Color3.fromRGB(66, 69, 75),
+        Track = Color3.fromRGB(38, 40, 45),
+        SwitchOff = Color3.fromRGB(42, 44, 49),
+        Thumb = Color3.fromRGB(236, 238, 242),
+        Stroke = Color3.fromRGB(64, 67, 73),
         Text = Color3.fromRGB(255, 255, 255),
-        Muted = Color3.fromRGB(160, 160, 170),
+        Muted = Color3.fromRGB(255, 255, 255),
     },
 }
 local THEMED = { "Bg", "BgTop", "BgBottom", "Cell", "Cell2", "Press", "Sep", "Track", "SwitchOff", "Thumb", "Stroke", "Text", "Muted" }
 
 local C = {
     White = Color3.fromRGB(255, 255, 254), -- fixed white (text on accent colors, knobs); 1 digit off from the dark theme Text role
-    Blue = Color3.fromRGB(0, 122, 255),
-    BlueHover = Color3.fromRGB(51, 148, 255),
+    Blue = Color3.fromRGB(68, 72, 80),
+    BlueHover = Color3.fromRGB(92, 96, 106),
     Green = Color3.fromRGB(52, 199, 89),
     Red = Color3.fromRGB(255, 59, 48),
     Orange = Color3.fromRGB(255, 149, 0),
@@ -150,7 +150,7 @@ local C = {
     Indigo = Color3.fromRGB(88, 86, 214),
     Gray = Color3.fromRGB(142, 142, 147),
 }
-local initialTheme = (Settings.data.theme == "Dark") and "Dark" or "Light"
+local initialTheme = "Dark"; Settings.data.theme = "Dark"
 for role, col in pairs(PALETTES[initialTheme]) do
     C[role] = col
 end
@@ -618,7 +618,15 @@ local Panel = create("Frame", {
     Parent = Main,
 })
 corner(Panel, 26)
-local PanelGradient = create("UIGradient", { Color = ColorSequence.new(C.BgTop, C.BgBottom), Rotation = 90, Parent = Panel })
+local PanelGradient = create("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,   Color3.fromRGB(9, 10, 12)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(48, 50, 56)),
+        ColorSequenceKeypoint.new(1,   Color3.fromRGB(9, 10, 12)),
+    }),
+    Rotation = 135,
+    Parent = Panel,
+})
 do
     local edge = create("UIStroke", {
         Color = C.White,
@@ -5596,8 +5604,14 @@ do
             notify("Theme", (name == "Dark") and "Dark mode on" or "Light mode on", C.Blue)
         end)
     end
-    makeCard("Light", "Light", "Bright and clean", "L")
-    makeCard("Dark", "Dark", "Easy on the eyes", "R")
+    makeCard("Dark", "Dark", "Tema gelap obsidian (permanen)", "R")
+    pcall(function()
+        local ch = cards.Dark and cards.Dark.stroke and cards.Dark.stroke.Parent
+        if ch then
+            ch.Position = UDim2.new(0, 12, 0, 8)
+            ch.Size = UDim2.new(1, -24, 1, -16)
+        end
+    end)
     paintCards()
     Theme.hook(function()
         paintCards()
@@ -9778,18 +9792,58 @@ end)()
             floaters[#floaters + 1] = buildBalloon(center)
         end
 
-        -- 8 lampu sorot yang menyapu langit (rumah lampu + lensa + inti cahaya)
+        -- Helper anti-water untuk lampu sorot Mode Tahun Baru (jangan melayang di atas air!)
+        local function isNyWater(pos)
+            local ok, hitW = pcall(function()
+                local reg = Region3.new(pos - V3(4, 6, 4), pos + V3(4, 4, 4)):ExpandToGrid(4)
+                local mats = Workspace.Terrain:ReadVoxels(reg, 4)
+                local sz = mats.Size
+                for ix = 1, sz.X do
+                    for iy = 1, sz.Y do
+                        for iz = 1, sz.Z do
+                            if mats[ix][iy][iz] == Enum.Material.Water then
+                                return true
+                            end
+                        end
+                    end
+                end
+                return false
+            end)
+            return ok and hitW == true
+        end
+
+        local function drySpotAt(spot)
+            local hit = Workspace:Raycast(spot + V3(0, 24, 0), V3(0, -80, 0), ray)
+            if not hit then return nil end
+            if hit.Material == Enum.Material.Water then return nil end
+            if isNyWater(hit.Position) then return nil end
+            return hit.Position
+        end
+
+        -- 8 lampu sorot yang menyapu langit (HANYA dipasang di daratan kering, bukan air)
+        local placed = 0
         for i = 1, 8 do
-            local a = i / 8 * PI * 2 + 0.4
-            local base = groundAt(center + V3(math.cos(a) * 58, 8, math.sin(a) * 58))
-            local housing = part(V3(2.4, 3.2, 3.2), rgb(40, 42, 52), base + V3(0, 1.2, 0), Enum.PartType.Cylinder, Enum.Material.Metal)
-            housing.CFrame = CF(base + V3(0, 1.2, 0)) * ANG(0, 0, PI / 2)
-            ball(base + V3(0, 2.8, 0), 3.6, WHITE)
-            beams[i] = {
-                base = base + V3(0, 2.8, 0), ph = rnd() * 6, hue = i / 8,
-                p = part(V3(260, 5.5, 5.5), WHITE, base, Enum.PartType.Cylinder, Enum.Material.Neon, 0.88),
-                core = part(V3(260, 2, 2), WHITE, base, Enum.PartType.Cylinder, Enum.Material.Neon, 0.78),
-            }
+            local base = nil
+            for attempt = 0, 7 do
+                local a = (i / 8) * PI * 2 + 0.4 + attempt * 0.28
+                local dist = 54 + (attempt % 3) * 14
+                local cand = drySpotAt(center + V3(math.cos(a) * dist, 8, math.sin(a) * dist))
+                if cand then
+                    base = cand
+                    break
+                end
+            end
+            if base then
+                placed = placed + 1
+                local housing = part(V3(2.4, 3.2, 3.2), rgb(40, 42, 52), base + V3(0, 1.2, 0), Enum.PartType.Cylinder, Enum.Material.Metal)
+                housing.CFrame = CF(base + V3(0, 1.2, 0)) * ANG(0, 0, PI / 2)
+                ball(base + V3(0, 2.8, 0), 3.2, WHITE)
+                beams[placed] = {
+                    base = base + V3(0, 2.8, 0), ph = rnd() * 6, hue = i / 8,
+                    p = part(V3(260, 5.5, 5.5), WHITE, base, Enum.PartType.Cylinder, Enum.Material.Neon, 0.88),
+                    core = part(V3(260, 2, 2), WHITE, base, Enum.PartType.Cylinder, Enum.Material.Neon, 0.78),
+                }
+            end
         end
         buildConfetti()
     end
@@ -9892,23 +9946,62 @@ end)()
                 d.offs[#d.offs + 1] = off
                 return p
             end
-            -- Drone quadcopter modern v7: sasis silinder aerodinamis, 4 rotor guard & bilah berputar, LED kubah terang
-            d.light = add(oval(V3(1.65, 0.9, 1.65), WHITE, pos, Enum.Material.Neon), CF(0, -0.25, 0))
-            d.halo = add(part(V3(4.8, 4.8, 4.8), WHITE, pos, Enum.PartType.Ball, Enum.Material.Neon, 0.87), CF(0, -0.2, 0))
-            add(part(V3(3.4, 0.16, 0.28), dark, pos, nil, metal), ANG(0, PI / 4, 0))
-            add(part(V3(3.4, 0.16, 0.28), dark, pos, nil, metal), ANG(0, -PI / 4, 0))
+            -- Drone quadcopter faceted realistis (carbon/slate matte, bodi stealth WedgePart, gimbal kamera, 4 motor & baling-baling)
+            local function wedgeP(size, color, mat, trans)
+                local w = Instance.new("WedgePart")
+                w.Name = "HamaVisualNY"
+                w.Anchored = true
+                w.CanCollide, w.CanQuery, w.CanTouch, w.CastShadow = false, false, false, false
+                w.Size = size
+                w.Color = color
+                w.Material = mat or Enum.Material.Slate
+                w.Transparency = trans or 0
+                w.Parent = folder
+                w.CFrame = CF(pos)
+                return w
+            end
+            local slate = Enum.Material.Slate
+            local carbon = rgb(28, 31, 38)
+            local gunmetal = rgb(62, 68, 82)
+            local trim = rgb(104, 114, 136)
+
+            -- Core LED tajam & terang (jelas dari jauh, tidak redup/blur)
+            d.light = add(part(V3(1.85, 1.05, 1.85), WHITE, pos, Enum.PartType.Ball, Enum.Material.Neon, 0), CF(0, -0.32, 0))
+            d.halo = add(part(V3(2.85, 2.85, 2.85), WHITE, pos, Enum.PartType.Ball, Enum.Material.Neon, 0.76), CF(0, -0.28, 0))
+
+            -- Sasis stealth faceted (body + canopy wedge depan & belakang)
+            add(part(V3(1.18, 0.38, 1.48), carbon, pos, nil, slate), CF(0, 0.06, 0))
+            add(wedgeP(V3(1.08, 0.24, 0.62), gunmetal, metal), CF(0, 0.32, -0.34))
+            add(wedgeP(V3(1.08, 0.24, 0.62), gunmetal, metal), CF(0, 0.32, 0.34) * ANG(0, PI, 0))
+            add(part(V3(0.42, 0.12, 0.42), trim, pos, nil, metal), CF(0, 0.46, 0))
+
+            -- 4 lengan menyudut ramping
+            for _, sx in ipairs({ -1, 1 }) do
+                for _, sz in ipairs({ -1, 1 }) do
+                    local yaw = math.atan2(sx, sz)
+                    add(part(V3(0.20, 0.14, 1.72), carbon, pos, nil, slate),
+                        CF(sx * 0.68, 0.10, sz * 0.68) * ANG(0, yaw, 0))
+                end
+            end
+
             if NY.DETAIL then
-                add(part(V3(0.42, 1.45, 1.45), rgb(44, 48, 62), pos, Enum.PartType.Cylinder, metal), CF(0, 0.14, 0) * ANG(0, 0, PI / 2))
-                add(part(V3(0.14, 1.05, 1.05), rgb(90, 98, 122), pos, Enum.PartType.Cylinder, metal), CF(0, 0.36, 0) * ANG(0, 0, PI / 2))
+                -- Gimbal kamera mini di depan bawah
+                add(part(V3(0.36, 0.28, 0.36), gunmetal, pos, nil, metal), CF(0, -0.20, -0.58))
                 for _, sx in ipairs({ -1, 1 }) do
                     for _, sz in ipairs({ -1, 1 }) do
-                        -- Pelindung rotor (ring bulat tipis)
-                        add(part(V3(0.12, 1.35, 1.35), rgb(34, 38, 48), pos, Enum.PartType.Cylinder, metal, 0.25),
-                            CF(sx * 1.2, 0.16, sz * 1.2) * ANG(0, 0, PI / 2))
-                        -- Baling-baling putar
-                        add(part(V3(1.25, 0.04, 0.16), rgb(215, 228, 255), pos, nil, Enum.Material.SmoothPlastic, 0.2),
-                            CF(sx * 1.2, 0.24, sz * 1.2))
+                        local mx, mz = sx * 1.24, sz * 1.24
+                        -- Motor bell silinder & aksen ring atas
+                        add(part(V3(0.26, 0.38, 0.38), gunmetal, pos, Enum.PartType.Cylinder, metal),
+                            CF(mx, 0.24, mz) * ANG(0, 0, PI / 2))
+                        add(part(V3(0.10, 0.20, 0.20), trim, pos, Enum.PartType.Cylinder, metal),
+                            CF(mx, 0.40, mz) * ANG(0, 0, PI / 2))
+                        -- Bilah baling-baling ganda berputar
+                        add(part(V3(1.42, 0.04, 0.14), rgb(210, 220, 238), pos, nil, Enum.Material.SmoothPlastic, 0.15),
+                            CF(mx, 0.45, mz))
                         d.spin[#d.parts] = sx * sz
+                        -- LED navigasi kecil di tiap lengan
+                        add(part(V3(0.16, 0.10, 0.16), (sz < 0) and rgb(255, 70, 70) or rgb(70, 255, 130), pos, nil, Enum.Material.Neon),
+                            CF(mx, 0.04, mz))
                     end
                 end
             end
@@ -9919,16 +10012,17 @@ end)()
 
     local function droneColor(form, d, i)
         local c = form.color
+        local pulse = 0.08 + 0.10 * math.sin(clock * 4.5 + d.ph)
         if c == "rainbow" then
-            return Color3.fromHSV((clock * 0.16 + d.u) % 1, 0.7, 1)
+            return Color3.fromHSV((clock * 0.16 + d.u) % 1, 0.98, 1)
         elseif c == "pink" then
-            return rgb(255, 70, 130):Lerp(WHITE, 0.25 + 0.25 * math.sin(clock * 4 + d.ph))
+            return rgb(255, 32, 115):Lerp(rgb(255, 120, 180), pulse)
         elseif c == "tree" then
-            if i % 7 == 0 then return rgb(255, 60, 70) end
-            if i % 11 == 0 then return GOLD end
-            return rgb(60, 235, 110):Lerp(WHITE, 0.2 + 0.2 * math.sin(clock * 3 + d.ph))
+            if i % 7 == 0 then return rgb(255, 36, 48) end
+            if i % 11 == 0 then return rgb(255, 212, 32) end
+            return rgb(28, 255, 92):Lerp(rgb(140, 255, 165), pulse)
         end
-        return rgb(255, 205, 110):Lerp(WHITE, 0.3 + 0.3 * math.sin(clock * 3 + d.ph))
+        return rgb(255, 198, 36):Lerp(rgb(255, 236, 120), pulse)
     end
 
     local function updateDrones(dt, parts, cfs)
@@ -10462,6 +10556,7 @@ end)()
             p.Name = "HamaVisualSeasonPart"
             p.Anchored = true
             p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+            p.Massless = true
             p.Color = color
             p.Material = mat or Enum.Material.SmoothPlastic
             p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
@@ -10476,6 +10571,20 @@ end)()
 
         function B.box(size, color, pos, rot, mat)
             local p = new(color, mat)
+            p.Size = size * K
+            return put(p, pos, rot)
+        end
+
+        -- Faceted WedgePart untuk sculpting anatomi realistis
+        function B.wedge(size, color, pos, rot, mat)
+            local p = Instance.new("WedgePart")
+            p.Name = "HamaVisualSeasonPart"
+            p.Anchored = true
+            p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+            p.Massless = true
+            p.Color = color
+            p.Material = mat or Enum.Material.Fabric
+            p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
             p.Size = size * K
             return put(p, pos, rot)
         end
@@ -10554,34 +10663,105 @@ end)()
     --// MODEL NATAL
     --// =================================================================
     local function xmasTree(B)
-        B.disc(1.8, 1.5, rgb(100, 66, 40), V3(0, 0.9, 0), WOODM)
-        local tiers = { { 1.8, 7.4 }, { 3.2, 6.2 }, { 4.6, 5 }, { 5.9, 3.8 }, { 7.1, 2.6 }, { 8.1, 1.5 } }
-        local colors = { RED, GOLD, rgb(60, 130, 235), rgb(220, 80, 200) }
+        local barkDark = rgb(72, 48, 32)
+        local barkMid  = rgb(92, 62, 40)
+        local skirtRed = rgb(146, 26, 34)
+        local pineDeep = rgb(20, 56, 36)
+        local pineMid  = rgb(28, 76, 46)
+        local pineTip  = rgb(40, 96, 56)
+        local snowMat  = rgb(228, 232, 238)
+
+        -- Rok pohon kain matte & batang kayu berakar
+        B.disc(0.14, 5.4, skirtRed, V3(0, 0.07, 0), FABRIC)
+        B.disc(0.16, 4.7, rgb(120, 22, 28), V3(0, 0.09, 0), FABRIC)
+        B.box(V3(1.25, 3.2, 1.25), barkDark, V3(0, 1.6, 0), ANG(0, 0.25, 0), WOODM)
+        B.box(V3(0.95, 5.4, 0.95), barkMid,  V3(0, 4.8, 0), ANG(0, 0.65, 0), WOODM)
+        B.box(V3(0.60, 2.4, 0.60), barkDark, V3(0, 8.2, 0), nil, WOODM)
+        for k = 0, 3 do
+            local a = k * PI * 0.5 + 0.35
+            local rDir = ANG(0, -a, 0)
+            B.wedge(V3(0.55, 0.85, 1.55), barkDark, V3(math.cos(a) * 0.95, 0.42, math.sin(a) * 0.95), rDir * ANG(0, -PI * 0.5, 0), WOODM)
+        end
+
+        -- 8 tingkat dahan cemara WedgePart berlapis (realistis, turun alami, tidak bulat seperti kartun)
+        local tiers = {
+            { y = 2.05, r = 4.15, n = 10, w = 1.65, h = 0.88, len = 3.25, col = pineDeep },
+            { y = 3.05, r = 3.70, n = 10, w = 1.52, h = 0.82, len = 2.95, col = pineDeep },
+            { y = 4.00, r = 3.22, n = 9,  w = 1.40, h = 0.78, len = 2.65, col = pineMid },
+            { y = 4.95, r = 2.75, n = 9,  w = 1.28, h = 0.74, len = 2.35, col = pineMid },
+            { y = 5.85, r = 2.28, n = 8,  w = 1.15, h = 0.70, len = 2.05, col = pineMid },
+            { y = 6.72, r = 1.78, n = 7,  w = 1.02, h = 0.66, len = 1.72, col = pineTip },
+            { y = 7.52, r = 1.28, n = 6,  w = 0.88, h = 0.62, len = 1.38, col = pineTip },
+            { y = 8.28, r = 0.78, n = 5,  w = 0.72, h = 0.56, len = 1.02, col = pineTip },
+        }
+        local ornaments = { rgb(178, 34, 42), rgb(206, 168, 72), rgb(52, 118, 178), rgb(214, 212, 206) }
         local lamps = {}
         for i, t in ipairs(tiers) do
-            local y, d = t[1], t[2]
-            B.disc(0.85, d, rgb(26, 104, 62), V3(0, y, 0), Enum.Material.Grass)
-            B.disc(0.7, d * 0.72, rgb(34, 126, 74), V3(0, y + 0.7, 0), Enum.Material.Grass)
-            B.disc(0.12, d * 0.76, SNOW, V3(0, y + 0.46, 0), MSNOW)
-            if i < 6 then
-                local n = math.max(4, math.floor(d * 1.1))
-                for k = 1, n do
-                    local a = k / n * PI * 2 + i * 0.6
-                    local neon = (k % 2 == 0)
-                    local o = B.ball(neon and 0.38 or 0.6, colors[(k + i) % 4 + 1],
-                        V3(math.cos(a) * d / 2, y - 0.1, math.sin(a) * d / 2), neon and NEON or nil)
-                    if neon then
-                        lamps[#lamps + 1] = o
-                    end
+            for k = 1, t.n do
+                local a = (k / t.n) * PI * 2 + i * 0.48
+                local rot = ANG(0, -a + PI * 0.5, 0) * ANG(-0.22, 0, 0)
+                local dist = t.r * 0.52
+                local bx, bz = math.cos(a) * dist, math.sin(a) * dist
+                -- Dahan cemara utama (faceted wedge)
+                B.wedge(V3(t.w, t.h, t.len), t.col, V3(bx, t.y, bz), rot, Enum.Material.Grass)
+                -- Ujung daun tipis berlapis salju tipis
+                local tipDist = t.r * 0.76
+                local tx, tz = math.cos(a) * tipDist, math.sin(a) * tipDist
+                if (k + i) % 2 == 0 then
+                    B.wedge(V3(t.w * 0.72, 0.20, t.len * 0.58), snowMat, V3(tx, t.y + 0.14, tz), rot, Enum.Material.Sand)
+                end
+                -- Ornamen bulat kecil matte/emas & beberapa lampu pohon hangat halus
+                if i <= 6 and k % 2 == 1 then
+                    local ox, oz = math.cos(a) * (t.r * 0.90), math.sin(a) * (t.r * 0.90)
+                    local isWarm = (k % 3 == 0)
+                    local orb = B.ball(isWarm and 0.24 or 0.36, isWarm and rgb(255, 226, 150) or ornaments[(k + i) % #ornaments + 1],
+                        V3(ox, t.y - 0.18, oz), isWarm and NEON or Enum.Material.Metal)
+                    if isWarm then lamps[#lamps + 1] = orb end
                 end
             end
         end
-        local star = B.ball(0.8, GOLD, V3(0, 9.3, 0), NEON)
-        for k = 0, 4 do
-            local a = k / 5 * PI * 2
-            B.box(V3(0.24, 0.9, 0.2), GOLD, V3(-math.sin(a) * 0.6, 9.3 + math.cos(a) * 0.6, 0), ANG(0, 0, a), NEON)
+        -- Pucuk kerucut cemara atas
+        B.wedge(V3(0.75, 1.35, 0.75), pineTip, V3(0, 9.0, 0), ANG(0, 0, 0), Enum.Material.Grass)
+        B.wedge(V3(0.75, 1.35, 0.75), pineTip, V3(0, 9.0, 0), ANG(0, PI, 0), Enum.Material.Grass)
+
+        -- Garland emas melingkar tipis
+        local prevG = nil
+        for s = 0, 28 do
+            local p = s / 28
+            local a = p * PI * 6
+            local y = 2.0 + p * 6.4
+            local r = (1 - p * 0.84) * 3.75
+            local curG = V3(math.cos(a) * r, y, math.sin(a) * r)
+            if prevG then B.rod(prevG, curG, 0.09, rgb(212, 174, 78), Enum.Material.Metal) end
+            prevG = curG
         end
-        B.light(star, rgb(255, 214, 130), 18, 1.6)
+
+        -- Bintang emas 3D faceted di puncak
+        local starCore = B.box(V3(0.65, 0.65, 0.28), rgb(245, 206, 86), V3(0, 9.75, 0), ANG(0, 0, PI * 0.25), NEON)
+        for k = 0, 3 do
+            local a = k * PI * 0.5
+            B.wedge(V3(0.24, 0.85, 0.24), rgb(255, 224, 110),
+                V3(-math.sin(a) * 0.68, 9.75 + math.cos(a) * 0.68, 0), ANG(0, 0, a), NEON)
+        end
+        B.light(starCore, rgb(255, 218, 130), 18, 1.6)
+
+        -- Kado-kado matte rapi di bawah pohon
+        local underGifts = {
+            { V3(2.2, 0, 1.4),   V3(1.5, 1.05, 1.4), rgb(162, 34, 40),  rgb(212, 178, 86),  0.35 },
+            { V3(-2.1, 0, 1.5),  V3(1.3, 1.25, 1.3), rgb(44, 92, 148),  rgb(228, 224, 216), -0.45 },
+            { V3(0.4, 0, -2.25), V3(1.8, 0.90, 1.3), rgb(34, 98, 62),   rgb(168, 38, 44),   0.85 },
+            { V3(-1.8, 0, -1.6), V3(1.2, 0.95, 1.2), rgb(186, 152, 72), rgb(138, 30, 36),   0.20 },
+            { V3(2.4, 0, -0.75), V3(1.1, 1.35, 1.1), rgb(96, 56, 118),  rgb(216, 184, 96),  -0.30 },
+        }
+        for _, g in ipairs(underGifts) do
+            local gp, gs, bc, rc, rot = g[1], g[2], g[3], g[4], g[5]
+            local c = V3(gp.X, gs.Y * 0.5 + 0.12, gp.Z)
+            B.box(gs, bc, c, ANG(0, rot, 0), FABRIC)
+            B.box(V3(gs.X + 0.08, gs.Y + 0.05, 0.20), rc, c, ANG(0, rot, 0), Enum.Material.Sand)
+            B.box(V3(0.20, gs.Y + 0.05, gs.Z + 0.08), rc, c, ANG(0, rot, 0), Enum.Material.Sand)
+            B.box(V3(0.32, 0.18, 0.32), rc, V3(gp.X, gs.Y + 0.20, gp.Z), ANG(0, rot + 0.4, 0), FABRIC)
+        end
+
         local step = -1
         return function(t)
             local s = math.floor(t * 2)
@@ -10594,49 +10774,344 @@ end)()
         end
     end
 
-    local function reindeer(B)
-        local fur, tan, dark = rgb(146, 96, 56), rgb(224, 200, 158), rgb(56, 36, 26)
-        local red = rnd() < 0.35
-        B.rod(V3(0, 2.4, -1.1), V3(0, 2.4, 1.2), 1.6, fur)
-        B.ball(1.7, fur, V3(0, 2.45, -1.1))
-        B.ball(1.65, fur, V3(0, 2.4, 1.2))
-        B.oval(V3(1.1, 0.9, 1.2), tan, V3(0, 2.2, -1.55))
-        B.ball(0.45, WHITE, V3(0, 2.9, 2.05), FABRIC)
-        for sx = -1, 1, 2 do
-            for _, z in ipairs({ -1.0, 1.1 }) do
-                B.rod(V3(sx * 0.48, 2.1, z), V3(sx * 0.55, 0.3, z), 0.34, fur)
-                B.ball(0.42, dark, V3(sx * 0.55, 0.22, z))
+    --// Rusa Realistis Faceted (Fabric/Sand/Slate, 3-segment digitigrade legs, jalan MAJU)
+    local function reindeer(B, model, lookCF, sc)
+        local K = sc or 1
+        local origin = lookCF or model:GetPivot()
+        local furMain  = rgb(118, 86, 62)   -- Dorsal chestnut matte
+        local furMid   = rgb(138, 102, 74)  -- Midtone flank
+        local furShade = rgb(88, 62, 44)    -- Joint shadow
+        local belly    = rgb(212, 198, 178) -- Cream underbelly / chest ruff
+        local hoofCol  = rgb(38, 34, 34)    -- Dark slate hoofs
+        local antlerC  = rgb(186, 170, 144) -- Bone/horn antlers
+        local eyeCol   = rgb(28, 24, 24)    -- Deep-set dark eyes
+        local redNose  = (rnd() < 0.35)
+
+        local bodyParts = {}
+        local function bp(p) bodyParts[#bodyParts + 1] = p; return p end
+
+        -- Torso faceted: barrel ribcage, shoulder withers hump, tucked belly wedge, sloped croup
+        bp(B.box(V3(1.56, 1.38, 1.85), furMain,  V3(0, 2.68, -0.58), nil, FABRIC))
+        bp(B.box(V3(1.42, 1.18, 1.55), furMid,   V3(0, 2.58, 0.85), nil, FABRIC))
+        bp(B.wedge(V3(1.48, 0.42, 1.25), furMain, V3(0, 3.50, -0.88), nil, FABRIC))                  -- Withers ridge
+        bp(B.wedge(V3(1.38, 0.40, 1.35), furMain, V3(0, 3.28, 1.12), ANG(0, PI, 0), FABRIC))        -- Sloped croup/rump
+        bp(B.wedge(V3(1.30, 0.50, 1.65), belly,   V3(0, 2.02, 0.35), ANG(PI, 0, 0), Enum.Material.Sand)) -- Tucked belly
+        bp(B.wedge(V3(1.22, 0.92, 0.82), belly,   V3(0, 2.50, -1.62), ANG(0, PI, 0), Enum.Material.Sand)) -- Chest ruff
+        bp(B.wedge(V3(0.42, 0.45, 0.72), belly,   V3(0, 2.75, 1.82), ANG(0.35, PI, 0), Enum.Material.Sand)) -- Fluffy tail
+
+        -- 4 Kaki 3-segmen digitigrade (exact ground contact math at Y = 0)
+        local legs = {}
+        local legDefs = {
+            { sx = -1, z = -1.08, isFront = true,  phase = 0 },
+            { sx =  1, z =  1.12, isFront = false, phase = 0 },
+            { sx =  1, z = -1.08, isFront = true,  phase = PI },
+            { sx = -1, z =  1.12, isFront = false, phase = PI },
+        }
+        for _, ld in ipairs(legDefs) do
+            local hipPos = V3(ld.sx * 0.56, 2.28, ld.z)
+            local hipW = origin * CF(hipPos * K)
+            local lp = {}
+            if ld.isFront then
+                -- Front: humerus (-14 deg back) -> forearm (+6 deg) -> pastern (+16 deg) -> hoof
+                lp[#lp + 1] = B.box(V3(0.42, 0.96, 0.46), furShade, V3(ld.sx * 0.56, 1.86, ld.z + 0.12), ANG(-0.24, 0, 0), FABRIC)
+                lp[#lp + 1] = B.box(V3(0.30, 0.98, 0.34), furMain,  V3(ld.sx * 0.56, 1.00, ld.z + 0.18), ANG(0.10, 0, 0), FABRIC)
+                lp[#lp + 1] = B.box(V3(0.24, 0.42, 0.26), furShade, V3(ld.sx * 0.56, 0.36, ld.z + 0.10), ANG(0.26, 0, 0), FABRIC)
+                lp[#lp + 1] = B.box(V3(0.28, 0.22, 0.36), hoofCol,  V3(ld.sx * 0.56, 0.11, ld.z + 0.04), nil, Enum.Material.Slate)
+            else
+                -- Hind: femur (+18 deg forward) -> tibia (-28 deg back to hock) -> metatarsus (+12 deg) -> hoof
+                lp[#lp + 1] = B.box(V3(0.46, 0.98, 0.56), furMain,  V3(ld.sx * 0.56, 1.88, ld.z - 0.12), ANG(0.30, 0, 0), FABRIC)
+                lp[#lp + 1] = B.box(V3(0.32, 0.96, 0.36), furShade, V3(ld.sx * 0.56, 1.06, ld.z + 0.02), ANG(-0.46, 0, 0), FABRIC)
+                lp[#lp + 1] = B.box(V3(0.24, 0.48, 0.26), furMid,   V3(ld.sx * 0.56, 0.40, ld.z + 0.14), ANG(0.20, 0, 0), FABRIC)
+                lp[#lp + 1] = B.box(V3(0.28, 0.22, 0.36), hoofCol,  V3(ld.sx * 0.56, 0.11, ld.z + 0.08), nil, Enum.Material.Slate)
+            end
+            local offs = {}
+            for i, p in ipairs(lp) do offs[i] = hipW:ToObjectSpace(p.CFrame) end
+            legs[#legs + 1] = { parts = lp, offs = offs, hipLocal = CF(hipPos * K), phase = ld.phase }
+        end
+
+        -- Kepala & leher faceted + tanduk bercabang realistis
+        local head = {}
+        local function h(p) head[#head + 1] = p; return p end
+        h(B.box(V3(0.84, 1.48, 0.88), furMain, V3(0, 3.55, -1.78), ANG(0.46, 0, 0), FABRIC))           -- Neck
+        h(B.wedge(V3(0.76, 0.55, 0.92), belly, V3(0, 3.30, -2.08), ANG(PI + 0.42, 0, 0), Enum.Material.Sand)) -- Throat ruff
+        h(B.box(V3(0.92, 0.78, 0.96), furMain, V3(0, 4.35, -2.35), nil, FABRIC))                      -- Cranium
+        h(B.wedge(V3(0.86, 0.34, 0.82), furMid, V3(0, 4.82, -2.38), nil, FABRIC))                     -- Flat sloped brow
+        h(B.box(V3(0.58, 0.46, 0.98), furMid,  V3(0, 4.14, -3.02), ANG(0.08, 0, 0), FABRIC))          -- Muzzle bridge
+        h(B.wedge(V3(0.54, 0.26, 0.76), furMain, V3(0, 4.42, -2.98), nil, FABRIC))                    -- Nasal slope
+        local nose = h(B.box(V3(0.42, 0.28, 0.24), redNose and rgb(235, 42, 42) or hoofCol,
+            V3(0, 4.16, -3.52), nil, redNose and NEON or Enum.Material.Slate))
+        if redNose then B.light(nose, rgb(255, 65, 65), 9, 1.3) end
+
+        for s = -1, 1, 2 do
+            -- Mata kecil dalam di bawah brow ridge
+            h(B.box(V3(0.14, 0.16, 0.18), eyeCol, V3(s * 0.44, 4.40, -2.62), nil, Enum.Material.Slate))
+            -- Telinga runcing ke belakang
+            h(B.wedge(V3(0.22, 0.58, 0.34), furMain, V3(s * 0.52, 4.82, -2.02), ANG(-0.35, s * 0.35, -s * 0.48), FABRIC))
+            -- Tanduk tajam bercabang (antlers)
+            h(B.rod(V3(s * 0.28, 4.78, -2.20), V3(s * 0.68, 5.58, -2.08), 0.14, antlerC, Enum.Material.Marble))
+            h(B.rod(V3(s * 0.68, 5.58, -2.08), V3(s * 0.96, 6.45, -1.78), 0.10, antlerC, Enum.Material.Marble))
+            h(B.rod(V3(s * 0.52, 5.26, -2.14), V3(s * 0.88, 5.58, -2.68), 0.09, antlerC, Enum.Material.Marble))
+            h(B.rod(V3(s * 0.78, 5.92, -1.96), V3(s * 1.35, 6.18, -2.24), 0.08, antlerC, Enum.Material.Marble))
+            h(B.rod(V3(s * 0.86, 6.15, -1.88), V3(s * 1.24, 6.62, -1.62), 0.07, antlerC, Enum.Material.Marble))
+        end
+
+        local neckLocal = CF(V3(0, 2.85, -1.38) * K)
+        local neckW = origin * neckLocal
+        local headOffs = {}
+        for i, p in ipairs(head) do headOffs[i] = neckW:ToObjectSpace(p.CFrame) end
+
+        local bodyOffs = {}
+        for i, p in ipairs(bodyParts) do bodyOffs[i] = origin:ToObjectSpace(p.CFrame) end
+
+        local ph = rnd() * 6
+        local walkRadius = (4.2 + rnd() * 3.0) * K
+        local walkSpeed  = 0.48 + rnd() * 0.18
+        local strideSpeed = 5.2 + rnd() * 1.0
+        local dirSign = (rnd() < 0.5) and 1 or -1
+
+        return function(t)
+            local a = (t * walkSpeed * dirSign) + ph
+            local aNext = a + 0.06 * dirSign
+            local bounce = math.abs(math.sin(t * strideSpeed + ph)) * 0.14 * K
+            local curPos = origin:PointToWorldSpace(V3(math.cos(a) * walkRadius, bounce, math.sin(a) * walkRadius))
+            local nxtPos = origin:PointToWorldSpace(V3(math.cos(aNext) * walkRadius, bounce, math.sin(aNext) * walkRadius))
+            -- CFrame.lookAt mengarahkan -Z (kepala rusa) 100% MAJU ke arah gerak!
+            local walkCF = CFrame.lookAt(curPos, nxtPos)
+
+            for i, p in ipairs(bodyParts) do
+                p.CFrame = walkCF * bodyOffs[i]
+            end
+
+            local headBob = math.sin(t * strideSpeed * 0.5 + ph) * 0.09
+            local headSway = math.sin(t * 1.05 + ph) * 0.12
+            local headPivot = walkCF * neckLocal * ANG(headBob, headSway, 0)
+            for i, p in ipairs(head) do
+                p.CFrame = headPivot * headOffs[i]
+            end
+
+            for _, l in ipairs(legs) do
+                local swing = math.sin(t * strideSpeed + ph + l.phase) * 0.42
+                local hp = walkCF * l.hipLocal * ANG(swing, 0, 0)
+                for i, p in ipairs(l.parts) do
+                    p.CFrame = hp * l.offs[i]
+                end
             end
         end
-        B.disc(0.3, 1.15, RED, V3(0, 3.05, -1.55), FABRIC)
-        B.ball(0.42, GOLD, V3(0, 2.75, -2.15), Enum.Material.Metal)
+    end
 
-        local head = {}
-        local function h(p)
-            head[#head + 1] = p
-            return p
+    --// Boneka Salju (Snowman) dengan syal, topi, hidung wortel & tangan ranting
+    local function snowman(B, model)
+        local twig = rgb(98, 66, 40)
+        local carrot = rgb(255, 130, 32)
+        local hatCol = rgb(36, 38, 44)
+        local scarfCol = (rnd() < 0.5) and RED or rgb(28, 148, 76)
+
+        -- 3 bola salju berlapis
+        B.oval(V3(3.4, 3.0, 3.4), SNOW, V3(0, 1.4, 0), nil, MSNOW)
+        B.oval(V3(2.5, 2.3, 2.5), SNOW, V3(0, 3.55, 0), nil, MSNOW)
+        B.ball(1.85, SNOW, V3(0, 5.25, 0), MSNOW)
+
+        -- Kancing arang di perut
+        for i, y in ipairs({ 3.95, 3.45, 2.95 }) do
+            B.ball(0.20, BLACK, V3(0, y, -1.16 - (i == 2 and 0.06 or 0)))
         end
-        h(B.rod(V3(0, 2.7, -1.3), V3(0, 4.0, -2.05), 0.8, fur))
-        h(B.ball(1.05, fur, V3(0, 4.25, -2.2)))
-        h(B.rod(V3(0, 4.15, -2.4), V3(0, 3.95, -3.0), 0.65, tan))
-        local nose = h(B.ball(red and 0.55 or 0.4, red and rgb(255, 40, 40) or dark, V3(0, 3.95, -3.3), red and NEON or nil))
-        if red then
-            B.light(nose, rgb(255, 60, 60), 10, 1.5)
-        end
+
+        -- Mata arang, hidung wortel & senyum arang
         for s = -1, 1, 2 do
-            h(B.ball(0.17, BLACK, V3(s * 0.3, 4.45, -2.65)))
-            h(B.oval(V3(0.3, 0.8, 0.2), fur, V3(s * 0.65, 4.7, -2.05), ANG(0, 0, -s * 0.8)))
-            local a0, a1, a2 = V3(s * 0.3, 4.65, -2.15), V3(s * 0.75, 5.55, -2.3), V3(s * 1.05, 6.45, -2.0)
-            h(B.rod(a0, a1, 0.16, tan))
-            h(B.rod(a1, a2, 0.12, tan))
-            h(B.rod(a1, V3(s * 1.35, 5.95, -2.75), 0.1, tan))
-            h(B.rod(V3(s * 0.9, 6.0, -2.15), V3(s * 1.6, 6.35, -2.35), 0.09, tan))
+            B.ball(0.18, BLACK, V3(s * 0.34, 5.45, -0.82))
         end
-        local move = B.rig(head, V3(0, 2.8, -1.3))
+        B.rod(V3(0, 5.22, -0.86), V3(0, 5.14, -1.72), 0.24, carrot)
+        B.ball(0.16, carrot, V3(0, 5.14, -1.72))
+        for k = -2, 2 do
+            B.ball(0.11, BLACK, V3(k * 0.16, 4.90 + k * k * 0.035, -0.86))
+        end
+
+        -- Syal hangat + ujung menjuntai
+        B.disc(0.38, 1.95, scarfCol, V3(0, 4.46, 0), FABRIC)
+        B.box(V3(0.42, 1.25, 0.16), scarfCol, V3(0.62, 3.88, -1.06), ANG(0.14, 0.12, -0.18), FABRIC)
+        B.box(V3(0.42, 0.16, 0.18), GOLD, V3(0.73, 3.30, -1.14), ANG(0.14, 0.12, -0.18), FABRIC)
+
+        -- Topi hitam dengan pita merah & salju tipis di atas
+        B.disc(0.14, 2.15, hatCol, V3(0, 6.02, 0), FABRIC)
+        B.disc(1.25, 1.38, hatCol, V3(0, 6.68, 0), FABRIC)
+        B.disc(0.24, 1.44, RED, V3(0, 6.24, 0), FABRIC)
+        B.disc(0.10, 1.22, SNOW, V3(0, 7.33, 0), MSNOW)
+
+        -- Tangan ranting kiri & kanan
+        for s = -1, 1, 2 do
+            B.rod(V3(s * 1.15, 3.72, 0), V3(s * 2.55, 4.35, -0.2), 0.16, twig, WOODM)
+            B.rod(V3(s * 2.20, 4.18, -0.15), V3(s * 2.68, 4.78, -0.25), 0.10, twig, WOODM)
+            B.rod(V3(s * 2.25, 4.20, -0.15), V3(s * 2.75, 4.02, -0.35), 0.10, twig, WOODM)
+        end
+
+        local move = B.rig(allParts(model), V3(0, 0, 0))
         local ph = rnd() * 6
         return function(t)
-            local graze = math.max(0, math.sin(t * 0.6 + ph))
-            move(ANG(-graze * 0.75, math.sin(t * 0.9 + ph) * 0.12 * (1 - graze), 0))
+            move(ANG(0, 0, math.sin(t * 1.8 + ph) * 0.055))
+        end
+    end
+
+    --// Tumpukan Kado Natal warna-warni dengan pita & simpul
+    local function giftPile(B)
+        local palettes = {
+            { RED, GOLD },
+            { rgb(36, 130, 235), WHITE },
+            { rgb(34, 152, 82), RED },
+            { GOLD, RED },
+            { rgb(168, 72, 224), GOLD },
+        }
+        local boxes = {
+            { V3(0, 0, 0),      V3(2.2, 1.5, 2.0),  0.15 },
+            { V3(1.85, 0, 0.7), V3(1.5, 1.9, 1.5), -0.45 },
+            { V3(-1.6, 0, 0.9), V3(1.6, 1.2, 1.4),  0.65 },
+            { V3(0.3, 1.5, 0),  V3(1.2, 0.9, 1.2), -0.25 },
+        }
+        for i, bx in ipairs(boxes) do
+            local pal = palettes[((i + rnd(4)) % #palettes) + 1]
+            local bc, rc = pal[1], pal[2]
+            local pos, sz, rot = bx[1], bx[2], bx[3]
+            local c = V3(pos.X, pos.Y + sz.Y * 0.5, pos.Z)
+            B.box(sz, bc, c, ANG(0, rot, 0))
+            -- Tutup kotak sedikit lebih lebar
+            B.box(V3(sz.X + 0.14, 0.24, sz.Z + 0.14), bc:Lerp(WHITE, 0.12), V3(pos.X, pos.Y + sz.Y - 0.10, pos.Z), ANG(0, rot, 0))
+            -- Pita silang
+            B.box(V3(sz.X + 0.18, sz.Y + 0.06, 0.28), rc, c, ANG(0, rot, 0))
+            B.box(V3(0.28, sz.Y + 0.06, sz.Z + 0.18), rc, c, ANG(0, rot, 0))
+            -- Simpul pita (bow)
+            local topY = pos.Y + sz.Y + 0.16
+            B.ball(0.26, rc, V3(pos.X, topY, pos.Z))
+            B.oval(V3(0.55, 0.28, 0.28), rc, V3(pos.X + 0.32, topY + 0.04, pos.Z), ANG(0, rot, 0.35))
+            B.oval(V3(0.55, 0.28, 0.28), rc, V3(pos.X - 0.32, topY + 0.04, pos.Z), ANG(0, rot, -0.35))
+        end
+    end
+
+    --// Santa Claus & Kereta Rusa Terbang di atas langit!
+    local function santaSleigh(B, model, lookCF, sc)
+        local K = sc or 1
+        local origin = lookCF or model:GetPivot()
+        local flyHeight = 28 * K
+        local allP = {}
+        local function sp(p) allP[#allP + 1] = p; return p end
+
+        local fur, tan, dark = rgb(146, 94, 54), rgb(228, 204, 162), rgb(52, 34, 24)
+        local sleighRed = rgb(196, 26, 36)
+
+        -- Kereta Luncur (Sleigh) merah emas
+        sp(B.box(V3(3.4, 0.45, 5.2), sleighRed, V3(0, 1.35, 1.8)))
+        sp(B.box(V3(3.55, 0.22, 5.35), GOLD, V3(0, 1.55, 1.8), nil, Enum.Material.Metal))
+        -- Sandaran belakang & samping
+        sp(B.box(V3(3.4, 2.2, 0.45), sleighRed, V3(0, 2.6, 4.2), ANG(-0.2, 0, 0)))
+        sp(B.box(V3(3.55, 0.28, 0.55), GOLD, V3(0, 3.65, 4.4), ANG(-0.2, 0, 0), Enum.Material.Metal))
+        for s = -1, 1, 2 do
+            sp(B.box(V3(0.32, 1.5, 4.8), sleighRed, V3(s * 1.58, 2.2, 1.8)))
+            sp(B.box(V3(0.36, 0.24, 5.0), GOLD, V3(s * 1.58, 2.95, 1.8), nil, Enum.Material.Metal))
+            -- Rel ski melengkung emas
+            sp(B.rod(V3(s * 1.35, 0.45, 4.5), V3(s * 1.35, 0.45, -1.2), 0.26, GOLD, Enum.Material.Metal))
+            sp(B.rod(V3(s * 1.35, 0.45, -1.2), V3(s * 1.35, 1.35, -2.0), 0.24, GOLD, Enum.Material.Metal))
+            sp(B.rod(V3(s * 1.35, 0.45, 3.2), V3(s * 1.35, 1.30, 3.2), 0.22, GOLD, Enum.Material.Metal))
+            sp(B.rod(V3(s * 1.35, 0.45, 0.2), V3(s * 1.35, 1.30, 0.2), 0.22, GOLD, Enum.Material.Metal))
+        end
+
+        -- Karung kado penuh di belakang kereta
+        sp(B.oval(V3(2.3, 2.2, 1.9), rgb(138, 88, 52), V3(0, 2.7, 3.15), nil, FABRIC))
+        sp(B.box(V3(0.9, 0.9, 0.9), rgb(40, 140, 235), V3(-0.75, 3.55, 3.1), ANG(0.2, 0.4, 0.1)))
+        sp(B.box(V3(0.85, 0.8, 0.85), GOLD, V3(0.7, 3.5, 3.0), ANG(-0.15, 0.3, -0.2)))
+
+        -- Santa Claus di dalam kereta
+        local skin = rgb(252, 204, 172)
+        sp(B.oval(V3(1.9, 2.1, 1.6), RED, V3(0, 2.85, 1.1), nil, FABRIC))
+        sp(B.box(V3(1.88, 0.34, 1.64), BLACK, V3(0, 2.45, 1.1)))
+        sp(B.box(V3(0.45, 0.40, 0.15), GOLD, V3(0, 2.45, 0.25), nil, Enum.Material.Metal))
+        sp(B.ball(1.15, skin, V3(0, 4.15, 1.0)))
+        -- Janggut putih & topi Santa
+        sp(B.oval(V3(1.2, 1.05, 0.9), WHITE, V3(0, 3.82, 0.58), nil, FABRIC))
+        sp(B.disc(0.32, 1.28, WHITE, V3(0, 4.62, 1.0), FABRIC))
+        sp(B.rod(V3(0, 4.72, 1.0), V3(0, 5.52, 1.48), 0.95, RED, FABRIC))
+        sp(B.ball(0.42, WHITE, V3(0, 5.58, 1.56), FABRIC))
+        for s = -1, 1, 2 do
+            sp(B.ball(0.14, BLACK, V3(s * 0.26, 4.25, 0.48)))
+        end
+        -- Tangan Santa (kanan melambai ke atas)
+        sp(B.rod(V3(0.95, 3.25, 1.0), V3(1.65, 4.45, 0.7), 0.48, RED, FABRIC))
+        sp(B.ball(0.44, WHITE, V3(1.68, 4.55, 0.68), FABRIC))
+        sp(B.rod(V3(-0.95, 3.25, 1.0), V3(-1.35, 3.05, -0.1), 0.46, RED, FABRIC))
+        sp(B.ball(0.42, WHITE, V3(-1.35, 3.05, -0.2), FABRIC))
+
+        -- Lentera ajaib di depan kereta
+        local lantern = sp(B.ball(0.46, rgb(255, 224, 120), V3(0, 2.25, -0.85), NEON))
+        B.light(lantern, rgb(255, 212, 120), 26, 2.0)
+
+        -- Jejak partikel emas di belakang kereta
+        local tailPart = sp(B.box(V3(0.4, 0.4, 0.4), GOLD, V3(0, 1.4, 4.6), nil, NEON))
+        tailPart.Transparency = 1
+        local pe = Instance.new("ParticleEmitter")
+        pe.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, rgb(255, 238, 155)),
+            ColorSequenceKeypoint.new(1, rgb(255, 175, 65)),
+        })
+        pe.LightEmission = 1
+        pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0) })
+        pe.Lifetime = NumberRange.new(0.8, 1.5)
+        pe.Rate = 24
+        pe.Speed = NumberRange.new(0.5, 2.0)
+        pe.SpreadAngle = Vector2.new(25, 25)
+        pe.Parent = tailPart
+
+        -- 2 Rusa Terbang penarik kereta + tali kekang emas
+        local flyLegs = {}
+        local teamOffsets = { { z = -5.8, rudolph = false }, { z = -10.8, rudolph = true } }
+        for _, tm in ipairs(teamOffsets) do
+            local tz = tm.z
+            -- Tali emas dari kereta ke rusa
+            for s = -1, 1, 2 do
+                sp(B.rod(V3(s * 0.9, 1.85, (tz == -5.8) and -0.7 or -5.8), V3(s * 0.55, 2.35, tz + 1.1), 0.10, GOLD, NEON))
+            end
+            sp(B.rod(V3(0, 2.25, tz - 1.1), V3(0, 2.22, tz + 1.1), 1.45, fur))
+            sp(B.ball(1.52, fur, V3(0, 2.28, tz - 1.1)))
+            sp(B.ball(1.46, fur, V3(0, 2.22, tz + 1.1)))
+            sp(B.rod(V3(0, 2.45, tz - 1.2), V3(0, 3.65, tz - 1.95), 0.72, fur))
+            sp(B.ball(0.92, fur, V3(0, 3.85, tz - 2.1)))
+            sp(B.rod(V3(0, 3.76, tz - 2.25), V3(0, 3.58, tz - 2.82), 0.56, tan))
+            local nPart = sp(B.ball(tm.rudolph and 0.48 or 0.30, tm.rudolph and rgb(255, 38, 38) or dark, V3(0, 3.58, tz - 3.08), tm.rudolph and NEON or nil))
+            if tm.rudolph then
+                B.light(nPart, rgb(255, 60, 60), 18, 2.2)
+            end
+            for s = -1, 1, 2 do
+                sp(B.rod(V3(s * 0.28, 4.15, tz - 2.05), V3(s * 0.72, 5.05, tz - 2.15), 0.13, tan))
+                sp(B.rod(V3(s * 0.72, 5.05, tz - 2.15), V3(s * 1.10, 5.75, tz - 1.9), 0.10, tan))
+                -- 4 kaki terbang
+                for _, lz in ipairs({ tz - 0.9, tz + 0.95 }) do
+                    local legP = sp(B.rod(V3(s * 0.45, 2.0, lz), V3(s * 0.5, 0.75, lz + 0.75), 0.28, fur))
+                    flyLegs[#flyLegs + 1] = { p = legP, off = origin:ToObjectSpace(legP.CFrame), ph = (lz < tz) and 0 or PI }
+                end
+            end
+        end
+
+        local baseOffs = {}
+        for i, p in ipairs(allP) do
+            baseOffs[i] = origin:ToObjectSpace(p.CFrame)
+        end
+
+        local ph = rnd() * 6
+        local orbitR = 38 + rnd() * 14
+        local speed = 0.24
+
+        return function(t)
+            local a = t * speed + ph
+            local aNext = a + 0.05
+            local py = flyHeight + math.sin(t * 1.4 + ph) * 2.6
+            local pyNext = flyHeight + math.sin(t * 1.4 + ph + 0.05) * 2.6
+            local curPos = origin:PointToWorldSpace(V3(math.cos(a) * orbitR, py, math.sin(a) * orbitR))
+            local nxtPos = origin:PointToWorldSpace(V3(math.cos(aNext) * orbitR, pyNext, math.sin(aNext) * orbitR))
+            -- CFrame.lookAt mengarahkan -Z (rusa penarik di depan) 100% TERBANG MAJU!
+            local flyCF = CFrame.lookAt(curPos, nxtPos) * ANG(0, 0, -0.08)
+            for i, p in ipairs(allP) do
+                p.CFrame = flyCF * baseOffs[i]
+            end
+            for _, fl in ipairs(flyLegs) do
+                local kick = math.sin(t * 7.5 + ph + fl.ph) * 0.38
+                fl.p.CFrame = flyCF * fl.off * ANG(kick, 0, 0)
+            end
         end
     end
 
@@ -10835,12 +11310,14 @@ end)()
     --// =================================================================
     local SEASONS = {
         xmas = {
-            { fn = xmasTree, n = 3, near = 24, far = 80 },
-            { fn = reindeer, n = 4, near = 16, far = 70 },
-            { fn = candyCane, n = 5, near = 12, far = 65 },
+            { fn = xmasTree,    n = 3, near = 22, far = 75 },
+            { fn = reindeer,    n = 4, near = 16, far = 65 },
+            { fn = snowman,     n = 3, near = 14, far = 60 },
+            { fn = giftPile,    n = 4, near = 12, far = 55 },
+            { fn = santaSleigh, n = 1, near = 20, far = 38 },
+            { fn = candyCane,   n = 4, near = 12, far = 60 },
             { fn = gingerbread, n = 2, near = 14, far = 55 },
-            { fn = streetLamp, n = 4, near = 14, far = 70 },
-            { fn = penguin, n = 4, near = 10, far = 55 },
+            { fn = penguin,     n = 3, near = 10, far = 55 },
         },
         spring = {
             { fn = sakura, n = 5, near = 22, far = 85 },
@@ -10868,11 +11345,32 @@ end)()
         return p, p.Y - 6
     end
 
+    local function isWaterAt(pos)
+        local ok, isW = pcall(function()
+            local r = Region3.new(pos - V3(4, 6, 4), pos + V3(4, 4, 4)):ExpandToGrid(4)
+            local mats = Workspace.Terrain:ReadVoxels(r, 4)
+            local sz = mats.Size
+            for ix = 1, sz.X do
+                for iy = 1, sz.Y do
+                    for iz = 1, sz.Z do
+                        if mats[ix][iy][iz] == Enum.Material.Water then
+                            return true
+                        end
+                    end
+                end
+            end
+            return false
+        end)
+        return ok and isW == true
+    end
+
     local function groundAt(x, z, refY)
         ray.FilterDescendantsInstances = { Workspace.CurrentCamera, LocalPlayer.Character }
         local hit = Workspace:Raycast(V3(x, refY + 60, z), V3(0, -130, 0), ray)
         if not hit or hit.Material == Enum.Material.Water or hit.Normal.Y < 0.9 then return nil end
         if math.abs(hit.Position.Y - refY) > 16 then return nil end
+        -- Blokir spawn kalau titik berada di Terrain Water
+        if isWaterAt(hit.Position) then return nil end
         local m = hit.Instance:FindFirstAncestorOfClass("Model")
         if m and m:FindFirstChildOfClass("Humanoid") then return nil end
         return hit.Position
@@ -10902,7 +11400,8 @@ end)()
                 local model = Instance.new("Model")
                 model.Name = "HamaVisualSeasonModel"
                 local look = CFrame.lookAt(pos, V3(center.X, pos.Y, center.Z)) * ANG(0, (rnd() - 0.5) * 1.6, 0)
-                local update = spec.fn(builder(model, look, 0.85 + rnd() * 0.3), model)
+                local sc = (spec.fn == santaSleigh) and 1.0 or (0.85 + rnd() * 0.3)
+                local update = spec.fn(builder(model, look, sc), model, look, sc)
                 model.Parent = folder
                 items[#items + 1] = { model = model, pos = pos, spec = spec, update = update }
                 return true
@@ -14369,6 +14868,1497 @@ do
 end
 
 --// =====================================================================
+--// HAMA ADD-ON: TAB MUSIC (SUPPORT DIRECT MP3 / OGG / WAV TANPA rbxassetid)
+--// =====================================================================
+--// Cara tambah lagu bawaan agar otomatis bisa diputar oleh SEMUA pengguna script:
+--//   Upload file .mp3 / .ogg / .wav ke GitHub / Catbox (direct link), lalu
+--//   masukkan ke tabel MUSIC_LIBRARY di bawah.
+--// Format file lokal: taruh file di folder workspace/HamaMusic/ lalu isi
+--//   source dengan nama filenya saja (misal: "lagu.mp3").
+local MusicTab = {}
+;(function()
+    local TAB = "Music"
+    local MUSIC_DIR = "HamaMusic"
+    local ICON_DIR = MUSIC_DIR .. "/icons"
+
+    --// >>> DAFTAR LAGU BAWAAN SCRIPT (EDIT DI SINI) <<<
+    --// Contoh:
+    --//   { title = "Lo-Fi Chill", source = "https://raw.githubusercontent.com/username/repo/main/lofi.mp3" },
+    --//   { title = "Lagu Lokal",  source = "lagu_ku.mp3" },
+    local MUSIC_LIBRARY = {
+        { title = "I Miss You", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/I%20Miss%20You.mp3" },
+        { title = "Keane - Everybody's Changing", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Keane%20-%20Everybody's%20Changing%20(Lyrics).mp3" },
+        { title = "Bleachers - Merry Christmas, Please Don't Call", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Merry%20Christmas%2C%20Please%20Don%E2%80%99t%20Call%20-%20Bleachers%20Lirik%20Terjemahan%20Indonesia.mp3" },
+        { title = "Alex Crichton - Merry Christmas, i miss you", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Merry%20Christmas%2C%20i%20miss%20you%20-%20Alex%20Crichton%20Lirik%20Terjemahan%20Indonesia.mp3" },
+        { title = "Patience", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Patience.mp3" },
+        { title = "Somewhere Only We Know", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Somewhere%20Only%20We%20Know.mp3" },
+        { title = "The 1975 - About You", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/The%201975%20-%20About%20You%20(Official).mp3" },
+        { title = "What If I Call (Stripped)", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/What%20If%20I%20Call%20(Merry%20Christmas%2C%20i%20miss%20you)%20(Stripped).mp3" },
+    }
+
+    --// >>> SLOT ICON CUSTOM (OPSIONAL - TARUH LINK RAW GITHUB .PNG TRANSPARAN) <<<
+    --// Kosongkan ("") kalau mau pakai tampilan teks/simbol bawaan.
+    --// Contoh: prev = "https://raw.githubusercontent.com/user/repo/main/prev.png"
+    local MUSIC_ICONS = {
+        prev     = "",
+        play     = "",
+        pause    = "",
+        stop     = "",
+        next     = "",
+        shuffle  = "",
+        autoNext = "",
+        addPl    = "",
+        inPl     = "",
+    }
+
+    local getAsset = (typeof(getcustomasset) == "function" and getcustomasset)
+        or (typeof(getsynasset) == "function" and getsynasset)
+    local canWrite = (typeof(writefile) == "function")
+    local canRead  = (typeof(isfile) == "function")
+    local canMkdir = (typeof(makefolder) == "function")
+    local canIsdir = (typeof(isfolder) == "function")
+
+    if canMkdir and canIsdir then
+        pcall(function()
+            if not isfolder(MUSIC_DIR) then makefolder(MUSIC_DIR) end
+            if not isfolder(ICON_DIR) then makefolder(ICON_DIR) end
+        end)
+    end
+
+    -- Muat pengaturan & playlist tersimpan
+    local customTracks = (type(Settings.data.customMusic) == "table") and Settings.data.customMusic or {}
+    local savedPlaylist = (type(Settings.data.musicSavedPlaylist) == "table") and Settings.data.musicSavedPlaylist or {}
+    local volPct = tonumber(Settings.data.musicTabVol) or 200
+    local loopOn = (Settings.data.musicTabLoop ~= false)
+    local autoNextOn = (Settings.data.musicTabAutoNext ~= false)
+    local shuffleOn = (Settings.data.musicTabShuffle == true)
+    local viewMode = "all" -- "all" atau "playlist"
+    local beatFxOn = (Settings.data.musicTabBeatFX ~= false)
+    local eqEnabled = (Settings.data.musicEqEnabled == true)
+    local eqLow  = math.clamp(tonumber(Settings.data.musicEqLow) or 0, -20, 10)
+    local eqMid  = math.clamp(tonumber(Settings.data.musicEqMid) or 0, -20, 10)
+    local eqHigh = math.clamp(tonumber(Settings.data.musicEqHigh) or 0, -20, 10)
+    local activeSubTab = "player" -- "player" | "playlist" | "eq" 
+
+    local currentSound = nil
+    local currentIndex = nil
+    local isPaused = false
+    local loadingBusy = false
+
+    -- Buat tab "Music" di sidebar kiri (tepat sebelum Owner jika ada)
+    table.insert(TAB_ORDER, TAB)
+    local tab = create("TextButton", {
+        Name = TAB, ZIndex = 2, BackgroundColor3 = C.Text, BackgroundTransparency = 1,
+        AutoButtonColor = false, Text = "", Parent = TabList,
+    })
+    corner(tab, 10)
+    tabs[TAB], pages[TAB] = tab, newPage(TAB)
+    tabLabels[TAB] = label({
+        Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -14, 1, 0),
+        Text = "Music", Font = F.Semi, Parent = tab,
+    })
+    tab.MouseEnter:Connect(function()
+        if currentTab ~= TAB then
+            tween(tab, { BackgroundTransparency = 0.93 }, 0.12)
+        end
+    end)
+    tab.MouseLeave:Connect(function()
+        if currentTab ~= TAB then
+            tween(tab, { BackgroundTransparency = 1 }, 0.12)
+        end
+    end)
+    tab.MouseButton1Click:Connect(function()
+        selectTab(TAB)
+    end)
+
+    local function allTracks()
+        local list = {}
+        for _, t in ipairs(MUSIC_LIBRARY) do
+            if type(t) == "table" and type(t.source) == "string" and t.source ~= "" then
+                list[#list + 1] = { title = tostring(t.title or "Untitled"), source = t.source, custom = false }
+            end
+        end
+        for i, t in ipairs(customTracks) do
+            if type(t) == "table" and type(t.source) == "string" and t.source ~= "" then
+                list[#list + 1] = { title = tostring(t.title or "Untitled"), source = t.source, custom = true, cIdx = i }
+            end
+        end
+        return list
+    end
+
+    local function isInPlaylist(src)
+        return savedPlaylist[tostring(src)] == true
+    end
+
+    local function togglePlaylistTrack(src)
+        local key = tostring(src)
+        if savedPlaylist[key] then
+            savedPlaylist[key] = nil
+        else
+            savedPlaylist[key] = true
+        end
+        Settings.set("musicSavedPlaylist", savedPlaylist)
+        return savedPlaylist[key] == true
+    end
+
+    local function countPlaylist()
+        local n = 0
+        for _, t in ipairs(allTracks()) do
+            if isInPlaylist(t.source) then n = n + 1 end
+        end
+        return n
+    end
+
+    local function activeTracks()
+        local full = allTracks()
+        if viewMode ~= "playlist" then return full end
+        local filtered = {}
+        for _, t in ipairs(full) do
+            if isInPlaylist(t.source) then
+                filtered[#filtered + 1] = t
+            end
+        end
+        return filtered
+    end
+
+    local function pickNextIndex(list, curIdx)
+        if #list == 0 then return 1 end
+        if shuffleOn and #list > 1 then
+            local nextIdx = curIdx or 1
+            local tries = 0
+            while nextIdx == curIdx and tries < 10 do
+                nextIdx = math.random(1, #list)
+                tries = tries + 1
+            end
+            return nextIdx
+        end
+        return ((curIdx or 0) % #list) + 1
+    end
+
+    local function fmtTime(sec)
+        sec = math.max(0, math.floor(tonumber(sec) or 0))
+        return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+    end
+
+    local function safeName(str)
+        local clean = string.gsub(tostring(str or "track"), "[^%w_%-]", "_")
+        clean = string.gsub(clean, "_+", "_")
+        clean = string.gsub(clean, "^_+", "")
+        clean = string.gsub(clean, "_+$", "")
+        if clean == "" then clean = "track" end
+        if #clean > 28 then clean = string.sub(clean, 1, 28) end
+        return clean
+    end
+
+    local function httpGetBinary(url)
+        -- Prioritaskan request() supaya data binary MP3/OGG/WAV aman & dapat status code
+        local req = (typeof(request) == "function" and request)
+            or (typeof(http_request) == "function" and http_request)
+            or (typeof(syn) == "table" and syn.request)
+            or (typeof(fluxus) == "table" and fluxus.request)
+        if req then
+            local okR, res = pcall(req, { Url = url, Method = "GET" })
+            if okR and type(res) == "table" then
+                local code = res.StatusCode or res.status_code
+                local body = res.Body or res.body
+                if code and code ~= 200 and code ~= 206 then
+                    return nil, "HTTP " .. tostring(code)
+                end
+                if type(body) == "string" and #body > 0 then
+                    return body, nil
+                end
+            end
+        end
+        local okG, bodyG = pcall(function()
+            return game:HttpGet(url, true)
+        end)
+        if okG and type(bodyG) == "string" and #bodyG > 0 then
+            return bodyG, nil
+        end
+        return nil, "Download gagal"
+    end
+
+    local function looksLikeHtml(data)
+        if type(data) ~= "string" then return true end
+        local head = string.lower(string.sub(data, 1, 160))
+        return (string.find(head, "<!doctype", 1, true) ~= nil)
+            or (string.find(head, "<html", 1, true) ~= nil)
+    end
+
+    local function tryGetCustomAsset(path)
+        if not getAsset then return nil, "getcustomasset tidak tersedia" end
+        local lastErr = nil
+        local tries = { path }
+        local backslash = string.gsub(path, "/", "\\")
+        if backslash ~= path then
+            table.insert(tries, backslash)
+        end
+        for _, p in ipairs(tries) do
+            local okA, resA = pcall(getAsset, p)
+            if okA and type(resA) == "string" and #resA > 0 then
+                return resA, nil
+            end
+            lastErr = resA
+        end
+        return nil, tostring(lastErr or "unknown")
+    end
+
+    -- Cache icon custom dari MUSIC_ICONS (link GitHub raw / rbxassetid / file lokal)
+    local iconCache = {}
+    local function loadCustomIcon(key, callback)
+        local raw = string.gsub(tostring(MUSIC_ICONS[key] or ""), "^%s*(.-)%s*$", "%1")
+        if raw == "" then return end
+        if iconCache[key] then
+            callback(iconCache[key])
+            return
+        end
+        if string.match(raw, "^rbxassetid://%d+$") then
+            iconCache[key] = raw
+            callback(raw)
+            return
+        end
+        if string.match(raw, "^%d+$") then
+            local id = "rbxassetid://" .. raw
+            iconCache[key] = id
+            callback(id)
+            return
+        end
+        if not getAsset then return end
+        if string.match(raw, "^https?://github%.com/.+/blob/.+") then
+            raw = string.gsub(raw, "^https?://github%.com/([^/]+/[^/]+)/blob/(.+)$", "https://raw.githubusercontent.com/%1/%2")
+        end
+        task.spawn(function()
+            if string.match(raw, "^https?://") then
+                local lower = string.lower(raw)
+                local ext = ".png"
+                if string.find(lower, ".jpg", 1, true) or string.find(lower, ".jpeg", 1, true) then
+                    ext = ".jpg"
+                elseif string.find(lower, ".webp", 1, true) then
+                    ext = ".webp"
+                end
+                local hash = 0
+                for i = 1, #raw do
+                    hash = (hash * 31 + string.byte(raw, i)) % 999999
+                end
+                local iconPath = ICON_DIR .. "/" .. safeName(key) .. "_" .. tostring(hash) .. ext
+                local flatIcon = "hama_icon_" .. safeName(key) .. "_" .. tostring(hash) .. ext
+
+                if not (canRead and isfile(iconPath)) and not (canRead and isfile(flatIcon)) then
+                    if not canWrite then return end
+                    local data = httpGetBinary(raw)
+                    if not data or #data < 64 or looksLikeHtml(data) then return end
+                    local okW = pcall(function() writefile(iconPath, data) end)
+                    if not (okW and canRead and isfile(iconPath)) then
+                        pcall(function() writefile(flatIcon, data) end)
+                    end
+                end
+
+                local target = (canRead and isfile(iconPath)) and iconPath or flatIcon
+                local asset = tryGetCustomAsset(target)
+                if not asset and target ~= flatIcon and canWrite and typeof(readfile) == "function" then
+                    local okRF, content = pcall(readfile, target)
+                    if okRF and type(content) == "string" and #content >= 64 then
+                        if pcall(function() writefile(flatIcon, content) end) then
+                            asset = tryGetCustomAsset(flatIcon)
+                        end
+                    end
+                end
+                if asset then
+                    iconCache[key] = asset
+                    callback(asset)
+                end
+            else
+                for _, p in ipairs({ ICON_DIR .. "/" .. raw, MUSIC_DIR .. "/" .. raw, raw }) do
+                    if canRead and isfile(p) then
+                        local asset = tryGetCustomAsset(p)
+                        if asset then
+                            iconCache[key] = asset
+                            callback(asset)
+                            return
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    local function applyIconToButton(btn, iconKey, iconSize, tintCol)
+        local sz = iconSize or 18
+        local img = create("ImageLabel", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            Size = UDim2.fromOffset(sz, sz),
+            BackgroundTransparency = 1,
+            ImageColor3 = tintCol or btn.TextColor3,
+            ScaleType = Enum.ScaleType.Fit,
+            Visible = false,
+            Parent = btn,
+        })
+        loadCustomIcon(iconKey, function(asset)
+            if img and img.Parent then
+                img.Image = asset
+                img.Visible = true
+                btn.Text = ""
+            end
+        end)
+        return img
+    end
+
+    local function resolveAudioSource(trackItem)
+        local src = string.gsub(tostring(trackItem.source or ""), "^%s*(.-)%s*$", "%1")
+        if src == "" then return nil, "Sumber kosong" end
+
+        -- Auto-convert link GitHub blob -> raw.githubusercontent.com
+        if string.match(src, "^https?://github%.com/.+/blob/.+") then
+            src = string.gsub(src, "^https?://github%.com/([^/]+/[^/]+)/blob/(.+)$", "https://raw.githubusercontent.com/%1/%2")
+        end
+
+        -- 1. rbxassetid:// atau angka saja
+        if string.match(src, "^rbxassetid://%d+$") then
+            return src, nil
+        end
+        if string.match(src, "^%d+$") then
+            return "rbxassetid://" .. src, nil
+        end
+
+        if not getAsset then
+            return nil, "Executor tidak mendukung getcustomasset"
+        end
+
+        -- 2. Direct URL http / https -> download & cache ke workspace/HamaMusic/ (fallback ke root workspace/)
+        if string.match(src, "^https?://") then
+            local lower = string.lower(src)
+            local ext = ".mp3"
+            if string.find(lower, ".ogg", 1, true) then
+                ext = ".ogg"
+            elseif string.find(lower, ".wav", 1, true) then
+                ext = ".wav"
+            end
+            local hash = 0
+            for i = 1, #src do
+                hash = (hash * 31 + string.byte(src, i)) % 999999
+            end
+            local baseName = safeName(trackItem.title) .. "_" .. tostring(hash) .. ext
+            local filePath = MUSIC_DIR .. "/" .. baseName
+            local flatPath = "hama_music_" .. tostring(hash) .. ext
+
+            local function isValidCache(p)
+                if not (canRead and isfile(p)) then return false end
+                if typeof(readfile) == "function" then
+                    local okRF, content = pcall(readfile, p)
+                    if okRF and type(content) == "string" then
+                        return (#content >= 512) and (not looksLikeHtml(content))
+                    end
+                end
+                return true
+            end
+
+            local cachedPath = nil
+            if isValidCache(filePath) then
+                cachedPath = filePath
+            elseif isValidCache(flatPath) then
+                cachedPath = flatPath
+            end
+
+            if not cachedPath then
+                if not canWrite then
+                    return nil, "Executor tidak mendukung writefile"
+                end
+                local data, dlErr = httpGetBinary(src)
+                if not data or #data < 512 then
+                    return nil, "Gagal download audio (" .. tostring(dlErr or "file terlalu kecil") .. ")"
+                end
+                if looksLikeHtml(data) then
+                    return nil, "Link mengembalikan halaman HTML, bukan file MP3"
+                end
+                local okW = pcall(function() writefile(filePath, data) end)
+                if okW and canRead and isfile(filePath) then
+                    cachedPath = filePath
+                else
+                    local okW2 = pcall(function() writefile(flatPath, data) end)
+                    if okW2 and canRead and isfile(flatPath) then
+                        cachedPath = flatPath
+                    else
+                        return nil, "Gagal menyimpan file audio"
+                    end
+                end
+            end
+
+            local asset, assetErr = tryGetCustomAsset(cachedPath)
+            if asset then return asset, nil end
+
+            -- Fallback: salin ke root workspace/ jika executor tidak support subfolder di getcustomasset
+            if cachedPath ~= flatPath and canWrite and typeof(readfile) == "function" then
+                local okRF, content = pcall(readfile, cachedPath)
+                if okRF and type(content) == "string" and #content >= 512 then
+                    local okW2 = pcall(function() writefile(flatPath, content) end)
+                    if okW2 then
+                        local asset2, assetErr2 = tryGetCustomAsset(flatPath)
+                        if asset2 then return asset2, nil end
+                        assetErr = assetErr2
+                    end
+                end
+            end
+
+            return nil, "Gagal memuat file audio: " .. tostring(assetErr)
+        end
+
+        -- 3. File lokal di workspace/HamaMusic/<nama> atau workspace/<nama>
+        local candidates = { MUSIC_DIR .. "/" .. src, src }
+        for _, p in ipairs(candidates) do
+            if canRead and isfile(p) then
+                local asset, assetErr = tryGetCustomAsset(p)
+                if asset then return asset, nil end
+                return nil, "Gagal memuat file audio: " .. tostring(assetErr)
+            end
+        end
+        return nil, "File tidak ditemukan di workspace/" .. MUSIC_DIR .. "/"
+    end
+
+    --// ----- UI HALAMAN MUSIC (3 SUB-HALAMAN: PLAYER / PLAYLIST / EQUALIZER) -----
+    local page = pages[TAB]
+    local o = seq()
+    pageHeader(page, o(), "HAMA MUSIC")
+
+    -- Bar navigasi sub-halaman agar rapi & tidak menumpuk
+    local subNavGroup = newGroup(page, o())
+    local subNavRow = newRow(subNavGroup, 42)
+    local function mkSubTab(xScale, wScale, labelTxt)
+        local b = create("TextButton", {
+            Position = UDim2.new(xScale, 8, 0, 6),
+            Size = UDim2.new(wScale, -6, 0, 30),
+            BackgroundColor3 = C.Cell2,
+            AutoButtonColor = false,
+            Text = labelTxt,
+            TextColor3 = C.Text,
+            Font = F.Bold,
+            TextSize = 12,
+            Parent = subNavRow,
+        })
+        corner(b, 8)
+        return b
+    end
+    local tabPlayerBtn   = mkSubTab(0.00, 0.33, "Player")
+    local tabPlaylistBtn = mkSubTab(0.33, 0.34, "Playlist")
+    local tabEqBtn       = mkSubTab(0.67, 0.32, "Equalizer")
+
+    -- Container masing-masing sub-halaman
+    local function mkSubPane(orderIdx)
+        local f = create("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            LayoutOrder = orderIdx,
+            Visible = false,
+            Parent = page,
+        })
+        create("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 10),
+            Parent = f,
+        })
+        return f
+    end
+    local panePlayer   = mkSubPane(o())
+    local panePlaylist = mkSubPane(o())
+    local paneEq       = mkSubPane(o())
+
+    local function syncSubTabs()
+        local isP  = (activeSubTab == "player")
+        local isPl = (activeSubTab == "playlist")
+        local isE  = (activeSubTab == "eq")
+
+        panePlayer.Visible   = isP
+        panePlaylist.Visible = isPl
+        paneEq.Visible       = isE
+
+        tabPlayerBtn.BackgroundColor3   = isP and C.Blue or C.Cell2
+        tabPlayerBtn.TextColor3         = isP and C.White or C.Text
+        tabPlaylistBtn.BackgroundColor3 = isPl and C.Blue or C.Cell2
+        tabPlaylistBtn.TextColor3       = isPl and C.White or C.Text
+        tabEqBtn.BackgroundColor3       = isE and C.Blue or C.Cell2
+        tabEqBtn.TextColor3             = isE and C.White or C.Text
+    end
+
+    tabPlayerBtn.MouseButton1Click:Connect(function() activeSubTab = "player"; syncSubTabs() end)
+    tabPlaylistBtn.MouseButton1Click:Connect(function() activeSubTab = "playlist"; syncSubTabs() end)
+    tabEqBtn.MouseButton1Click:Connect(function() activeSubTab = "eq"; syncSubTabs() end)
+
+    --// ===== SUB-HALAMAN 1: PLAYER =====
+    local op = seq()
+    local npGroup = newGroup(panePlayer, op())
+    local npRow = newRow(npGroup, 162)
+
+    local nowTitle = label({
+        Position = UDim2.new(0, 14, 0, 12),
+        Size = UDim2.new(1, -110, 0, 20),
+        Text = "Tidak ada lagu diputar",
+        TextSize = 15,
+        Font = F.Bold,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = npRow,
+    })
+
+    local statusPill = create("Frame", {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -14, 0, 12),
+        Size = UDim2.fromOffset(82, 20),
+        BackgroundColor3 = C.Cell2,
+        BackgroundTransparency = 0.2,
+        BorderSizePixel = 0,
+        Parent = npRow,
+    })
+    corner(statusPill, 10)
+    local nowStatus = label({
+        Size = UDim2.new(1, 0, 1, 0),
+        Text = "Siap memutar",
+        TextSize = 10,
+        Font = F.Bold,
+        TextColor3 = C.Muted,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = statusPill,
+    })
+
+    local function setStatusVisual(txt, col)
+        nowStatus.Text = txt
+        nowStatus.TextColor3 = col or C.Muted
+    end
+
+    -- Audio Beat Visualizer (36 bar simetris, TERKUNCI rapi di dalam kotak)
+    local VIZ_BARS = 36
+    local VIZ_HEIGHT = 60
+    local vizFrame = create("Frame", {
+        Position = UDim2.new(0, 14, 0, 42),
+        Size = UDim2.new(1, -28, 0, VIZ_HEIGHT),
+        BackgroundColor3 = Color3.fromRGB(14, 15, 18),
+        BackgroundTransparency = 0.22,
+        BorderSizePixel = 0,
+        ClipsDescendants = true, -- Pastikan bar/shake TIDAK PERNAH keluar kotak
+        Parent = npRow,
+    })
+    corner(vizFrame, 10)
+    local vizStroke = create("UIStroke", {
+        Thickness = 1,
+        Color = Color3.fromRGB(175, 180, 188),
+        Transparency = 0.72,
+        Parent = vizFrame,
+    })
+
+    -- Flash halus di dalam kotak saat kick masuk
+    local vizFlash = create("Frame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = 1,
+        Parent = vizFrame,
+    })
+    corner(vizFlash, 10)
+    create("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.35),
+            NumberSequenceKeypoint.new(0.5, 0.75),
+            NumberSequenceKeypoint.new(1, 0.25),
+        }),
+        Parent = vizFlash,
+    })
+
+    -- Garis tipis baseline
+    create("Frame", {
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 10, 1, -6),
+        Size = UDim2.new(1, -20, 0, 1),
+        BackgroundColor3 = Color3.fromRGB(180, 184, 192),
+        BackgroundTransparency = 0.85,
+        BorderSizePixel = 0,
+        ZIndex = 2,
+        Parent = vizFrame,
+    })
+
+    local vizBars = {}
+    local vizCaps = {}
+    local vizLevels = {}
+    local vizCapLevels = {}
+    local vizPeak = 130
+    local vizColorA = Color3.fromRGB(255, 255, 255) -- Pure White
+    local vizColorB = Color3.fromRGB(185, 188, 196) -- Silver Grey
+    local vizColorC = Color3.fromRGB(96, 100, 108)  -- Charcoal Grey
+
+    -- Margin dalam lebih lega agar zoom & shake santai tetap aman di dalam kotak
+    local barHolder = create("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        Size = UDim2.new(1, -26, 1, -16),
+        BackgroundTransparency = 1,
+        ZIndex = 2,
+        Parent = vizFrame,
+    })
+    local vizScale = create("UIScale", {
+        Scale = 1,
+        Parent = barHolder,
+    })
+
+    local halfCenter = (VIZ_BARS + 1) * 0.5
+    for i = 1, VIZ_BARS do
+        local distRatio = math.abs(i - halfCenter) / halfCenter
+        local barCol = (distRatio < 0.5)
+            and vizColorA:Lerp(vizColorB, distRatio * 2)
+            or vizColorB:Lerp(vizColorC, (distRatio - 0.5) * 2)
+
+        local bar = create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.new((i - 0.5) / VIZ_BARS, 0, 1, 0),
+            Size = UDim2.new(1 / VIZ_BARS, -3, 0, 3),
+            BackgroundColor3 = barCol,
+            BackgroundTransparency = 0.12,
+            BorderSizePixel = 0,
+            Parent = barHolder,
+        })
+        corner(bar, 2)
+        create("UIGradient", {
+            Rotation = -90,
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, barCol:Lerp(Color3.new(0, 0, 0), 0.30)),
+                ColorSequenceKeypoint.new(0.65, barCol),
+                ColorSequenceKeypoint.new(1, barCol:Lerp(Color3.new(1, 1, 1), 0.35)),
+            }),
+            Parent = bar,
+        })
+
+        local cap = create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.new((i - 0.5) / VIZ_BARS, 0, 1, -5),
+            Size = UDim2.new(1 / VIZ_BARS, -3, 0, 2),
+            BackgroundColor3 = Color3.fromRGB(230, 245, 255),
+            BackgroundTransparency = 0.55,
+            BorderSizePixel = 0,
+            Parent = barHolder,
+        })
+        corner(cap, 1)
+
+        vizBars[i] = bar
+        vizCaps[i] = cap
+        vizLevels[i] = 3
+        vizCapLevels[i] = 5
+    end
+
+    -- Interactive Seek / Scrub Progress Bar (klik atau geser untuk lompat)
+    local pHit = create("TextButton", {
+        Position = UDim2.new(0, 14, 0, 108),
+        Size = UDim2.new(1, -28, 0, 22),
+        BackgroundTransparency = 1,
+        AutoButtonColor = false,
+        Text = "",
+        Parent = npRow,
+    })
+    local pTrack = create("Frame", {
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        Size = UDim2.new(1, 0, 0, 6),
+        BackgroundColor3 = C.Track,
+        BorderSizePixel = 0,
+        Parent = pHit,
+    })
+    corner(pTrack, 3)
+    local pFill = create("Frame", {
+        Size = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = vizColorA,
+        BorderSizePixel = 0,
+        Parent = pTrack,
+    })
+    corner(pFill, 3)
+    create("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, vizColorB),
+            ColorSequenceKeypoint.new(0.6, vizColorA),
+            ColorSequenceKeypoint.new(1, vizColorC),
+        }),
+        Parent = pFill,
+    })
+
+    local pKnob = create("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        Size = UDim2.fromOffset(12, 12),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BorderSizePixel = 0,
+        ZIndex = 3,
+        Parent = pTrack,
+    })
+    corner(pKnob, 6)
+    create("UIStroke", {
+        Thickness = 2,
+        Color = vizColorA,
+        Transparency = 0.25,
+        Parent = pKnob,
+    })
+
+    local curTimeLbl = label({
+        Position = UDim2.new(0, 14, 0, 134),
+        Size = UDim2.new(0.5, -14, 0, 14),
+        Text = "0:00",
+        TextSize = 11,
+        Font = F.Semi,
+        TextColor3 = C.Text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = npRow,
+    })
+    local durTimeLbl = label({
+        Position = UDim2.new(0.5, 0, 0, 134),
+        Size = UDim2.new(0.5, -14, 0, 14),
+        Text = "0:00",
+        TextSize = 11,
+        TextColor3 = C.Muted,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        Parent = npRow,
+    })
+
+    local isSeeking = false
+    local seekFrac = 0
+    local function updateSeekVisual(frac)
+        frac = math.clamp(frac, 0, 1)
+        pFill.Size = UDim2.new(frac, 0, 1, 0)
+        pKnob.Position = UDim2.new(frac, 0, 0.5, 0)
+        if currentSound and currentSound.Parent and (currentSound.TimeLength or 0) > 0 then
+            curTimeLbl.Text = fmtTime(frac * currentSound.TimeLength)
+        end
+    end
+    local function fracFromInput(inputPosX)
+        local absPos = pTrack.AbsolutePosition.X
+        local absW = math.max(1, pTrack.AbsoluteSize.X)
+        return math.clamp((inputPosX - absPos) / absW, 0, 1)
+    end
+    pHit.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            if not currentSound or not currentSound.Parent or (currentSound.TimeLength or 0) <= 0 then return end
+            isSeeking = true
+            seekFrac = fracFromInput(inp.Position.X)
+            pKnob.Size = UDim2.fromOffset(15, 15)
+            updateSeekVisual(seekFrac)
+        end
+    end)
+    track(UserInputService.InputChanged:Connect(function(inp)
+        if not isSeeking then return end
+        if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+            seekFrac = fracFromInput(inp.Position.X)
+            updateSeekVisual(seekFrac)
+        end
+    end))
+    track(UserInputService.InputEnded:Connect(function(inp)
+        if not isSeeking then return end
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            isSeeking = false
+            pKnob.Size = UDim2.fromOffset(12, 12)
+            if currentSound and currentSound.Parent then
+                local len = currentSound.TimeLength or 0
+                if len > 0 then
+                    pcall(function()
+                        currentSound.TimePosition = math.clamp(seekFrac * len, 0, math.max(0, len - 0.05))
+                    end)
+                end
+            end
+        end
+    end))
+
+    -- Tombol kontrol teks bersih: Prev / Play / Stop / Next / Acak
+    local ctrlRow = newRow(npGroup, 48)
+    local function mkBtn(xScale, wScale, text, bgKey, txtCol)
+        local b = create("TextButton", {
+            Position = UDim2.new(xScale, 12, 0, 8),
+            Size = UDim2.new(wScale, -10, 0, 32),
+            BackgroundColor3 = C[bgKey] or C.Cell2,
+            AutoButtonColor = false,
+            Text = text,
+            TextColor3 = txtCol or C.Text,
+            Font = F.Bold,
+            TextSize = 12,
+            Parent = ctrlRow,
+        })
+        corner(b, 8)
+        return b
+    end
+
+    local prevBtn    = mkBtn(0.00, 0.17, "Prev", "Cell2", C.Text)
+    local playBtn    = mkBtn(0.17, 0.30, "Play", "Blue", C.White)
+    local stopBtn    = mkBtn(0.47, 0.17, "Stop", "Cell2", C.White)
+    local nextBtn    = mkBtn(0.64, 0.17, "Next", "Cell2", C.Text)
+    local shuffleBtn = mkBtn(0.81, 0.18, shuffleOn and "Acak: ON" or "Acak", shuffleOn and "Blue" or "Cell2", shuffleOn and C.White or C.Text)
+
+    local function syncPlayIcon(state)
+        if state == "playing" then
+            playBtn.Text = "Pause"
+        elseif state == "paused" then
+            playBtn.Text = "Resume"
+        else
+            playBtn.Text = "Play"
+        end
+    end
+
+    local function syncShuffleVisual()
+        shuffleBtn.BackgroundColor3 = shuffleOn and C.Blue or C.Cell2
+        shuffleBtn.TextColor3 = shuffleOn and C.White or C.Text
+        shuffleBtn.Text = shuffleOn and "Acak: ON" or "Acak"
+    end
+
+    rowToggle(npGroup, "Efek Jedag-Jedug", "Zoom in/out & shake halus di dalam kotak visualizer", beatFxOn, function(on)
+        beatFxOn = on
+        Settings.set("musicTabBeatFX", on)
+        if not on then
+            vizScale.Scale = 1
+            barHolder.Position = UDim2.new(0.5, 0, 0.5, 0)
+            barHolder.Rotation = 0
+            vizFlash.BackgroundTransparency = 1
+        end
+    end)
+    rowToggle(npGroup, "Putar Selanjutnya", "Otomatis lanjut ke lagu berikutnya", autoNextOn, function(on)
+        autoNextOn = on
+        Settings.set("musicTabAutoNext", on)
+    end)
+    rowToggle(npGroup, "Loop Lagu", "Ulang otomatis saat lagu selesai", loopOn, function(on)
+        loopOn = on
+        Settings.set("musicTabLoop", on)
+        if currentSound then currentSound.Looped = on end
+    end)
+    rowSlider(npGroup, "Volume (Boost)", 0, 500, math.clamp(volPct, 0, 500), function(val)
+        volPct = val
+        Settings.set("musicTabVol", val)
+        if currentSound then
+            currentSound.Volume = math.clamp(volPct / 100, 0, 5)
+        end
+    end, function(v) return v .. "%" end)
+
+    --// ===== SUB-HALAMAN 2: PLAYLIST (SEMUA LAGU vs PLAYLIST SAYA) =====
+    local opl = seq()
+    local filterGroup = newGroup(panePlaylist, opl())
+    local filterRow = newRow(filterGroup, 42)
+    local allFilterBtn = create("TextButton", {
+        Position = UDim2.new(0, 12, 0, 6),
+        Size = UDim2.new(0.5, -16, 0, 30),
+        BackgroundColor3 = C.Blue,
+        AutoButtonColor = false,
+        Text = "Semua Lagu",
+        TextColor3 = C.White,
+        Font = F.Bold,
+        TextSize = 12,
+        Parent = filterRow,
+    })
+    corner(allFilterBtn, 8)
+    local plFilterBtn = create("TextButton", {
+        Position = UDim2.new(0.5, 4, 0, 6),
+        Size = UDim2.new(0.5, -16, 0, 30),
+        BackgroundColor3 = C.Cell2,
+        AutoButtonColor = false,
+        Text = "Playlist Saya (0)",
+        TextColor3 = C.Text,
+        Font = F.Bold,
+        TextSize = 12,
+        Parent = filterRow,
+    })
+    corner(plFilterBtn, 8)
+
+    local listTitleLbl = label({
+        Position = UDim2.new(0, 4, 0, 0),
+        Size = UDim2.new(1, -8, 0, 18),
+        Text = "SEMUA LAGU",
+        TextSize = 11,
+        Font = F.Bold,
+        TextColor3 = C.Muted,
+        LayoutOrder = opl(),
+        Parent = panePlaylist,
+    })
+
+    local listGroup = newGroup(panePlaylist, opl())
+    local listHolder = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 44),
+        BackgroundTransparency = 1,
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Parent = listGroup,
+    })
+    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = listHolder })
+
+    local function syncFilterButtons()
+        local isAll = (viewMode == "all")
+        local plCount = countPlaylist()
+        allFilterBtn.BackgroundColor3 = isAll and C.Blue or C.Cell2
+        allFilterBtn.TextColor3 = isAll and C.White or C.Text
+        plFilterBtn.BackgroundColor3 = (not isAll) and C.Blue or C.Cell2
+        plFilterBtn.TextColor3 = (not isAll) and C.White or C.Text
+        plFilterBtn.Text = "Playlist Saya (" .. tostring(plCount) .. ")"
+        listTitleLbl.Text = isAll and "SEMUA LAGU" or ("PLAYLIST SAYA  •  " .. tostring(plCount) .. " LAGU")
+    end
+
+    --// ===== SUB-HALAMAN 3: EQUALIZER (CUSTOM EQ) =====
+    local function applyEqToSound(snd)
+        if not snd or not snd.Parent then return end
+        local eq = snd:FindFirstChild("HamaMusicEQ")
+        if not eq then
+            eq = Instance.new("EqualizerSoundEffect")
+            eq.Name = "HamaMusicEQ"
+            eq.Parent = snd
+        end
+        eq.Enabled = eqEnabled
+        eq.LowGain = math.clamp(eqLow, -20, 10)
+        eq.MidGain = math.clamp(eqMid, -20, 10)
+        eq.HighGain = math.clamp(eqHigh, -20, 10)
+    end
+
+    do
+    local oeq = seq()
+    local eqGroup = newGroup(paneEq, oeq())
+
+    rowToggle(eqGroup, "Aktifkan Equalizer", "Atur suara Bass, Mid & Treble secara langsung", eqEnabled, function(on)
+        eqEnabled = on
+        Settings.set("musicEqEnabled", on)
+        applyEqToSound(currentSound)
+    end)
+
+    -- Helper slider EQ yang punya .set(val) agar preset langsung menggerakkan slider
+    local function makeEqSlider(group, title, initVal, onChange)
+        local row = newRow(group, 60)
+        label({
+            Position = UDim2.new(0, 14, 0, 8),
+            Size = UDim2.new(0.6, -14, 0, 18),
+            Text = title,
+            TextSize = 13,
+            Font = F.Semi,
+            Parent = row,
+        })
+        local vLbl = label({
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, -14, 0, 8),
+            Size = UDim2.new(0.4, -14, 0, 18),
+            Text = (initVal >= 0 and "+" or "") .. tostring(initVal) .. " dB",
+            TextSize = 12,
+            Font = F.Bold,
+            TextColor3 = C.Blue,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            Parent = row,
+        })
+        local hit = create("TextButton", {
+            Position = UDim2.new(0, 14, 0, 30),
+            Size = UDim2.new(1, -28, 0, 22),
+            BackgroundTransparency = 1,
+            AutoButtonColor = false,
+            Text = "",
+            Parent = row,
+        })
+        local trk = create("Frame", {
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.new(1, 0, 0, 6),
+            BackgroundColor3 = C.Track,
+            BorderSizePixel = 0,
+            Parent = hit,
+        })
+        corner(trk, 3)
+        local fill = create("Frame", {
+            Size = UDim2.new(0, 0, 1, 0),
+            BackgroundColor3 = C.Blue,
+            BorderSizePixel = 0,
+            Parent = trk,
+        })
+        corner(fill, 3)
+        local knob = create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.fromOffset(14, 14),
+            BackgroundColor3 = C.White,
+            BorderSizePixel = 0,
+            Parent = trk,
+        })
+        corner(knob, 7)
+
+        local dragging = false
+        local function setVal(v, silent)
+            v = math.clamp(math.floor(v + 0.5), -20, 10)
+            local frac = (v + 20) / 30
+            fill.Size = UDim2.new(frac, 0, 1, 0)
+            knob.Position = UDim2.new(frac, 0, 0.5, 0)
+            vLbl.Text = (v > 0 and "+" or "") .. tostring(v) .. " dB"
+            if not silent then onChange(v) end
+        end
+        local function fromX(x)
+            local frac = math.clamp((x - trk.AbsolutePosition.X) / math.max(1, trk.AbsoluteSize.X), 0, 1)
+            setVal(-20 + frac * 30, false)
+        end
+        hit.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                fromX(inp.Position.X)
+            end
+        end)
+        track(UserInputService.InputChanged:Connect(function(inp)
+            if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                fromX(inp.Position.X)
+            end
+        end))
+        track(UserInputService.InputEnded:Connect(function(inp)
+            if dragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+                dragging = false
+            end
+        end))
+
+        setVal(initVal, true)
+        return { set = function(v) setVal(v, true) end }
+    end
+
+    local lowSlider = makeEqSlider(eqGroup, "Bass (Low)", eqLow, function(v)
+        eqLow = v; Settings.set("musicEqLow", v); applyEqToSound(currentSound)
+    end)
+    local midSlider = makeEqSlider(eqGroup, "Mid (Vokal)", eqMid, function(v)
+        eqMid = v; Settings.set("musicEqMid", v); applyEqToSound(currentSound)
+    end)
+    local highSlider = makeEqSlider(eqGroup, "Treble (High)", eqHigh, function(v)
+        eqHigh = v; Settings.set("musicEqHigh", v); applyEqToSound(currentSound)
+    end)
+
+    -- Preset EQ cepat
+    sectionTitle(paneEq, oeq(), "Preset Equalizer")
+    local presetGroup = newGroup(paneEq, oeq())
+    local presetRow = newRow(presetGroup, 46)
+    local EQ_PRESETS = {
+        { name = "Flat",       l = 0,  m = 0,  h = 0 },
+        { name = "Bass Boost", l = 8,  m = -2, h = 1 },
+        { name = "Vocal",      l = -3, m = 6,  h = 2 },
+        { name = "Treble",     l = -2, m = 0,  h = 8 },
+        { name = "Club",       l = 9,  m = -3, h = 6 },
+    }
+    for idx, pr in ipairs(EQ_PRESETS) do
+        local x = (idx - 1) / #EQ_PRESETS
+        local w = 1 / #EQ_PRESETS
+        local pb = create("TextButton", {
+            Position = UDim2.new(x, 8, 0, 8),
+            Size = UDim2.new(w, -6, 0, 30),
+            BackgroundColor3 = C.Cell2,
+            AutoButtonColor = false,
+            Text = pr.name,
+            TextColor3 = C.Text,
+            Font = F.Bold,
+            TextSize = 11,
+            Parent = presetRow,
+        })
+        corner(pb, 7)
+        pb.MouseButton1Click:Connect(function()
+            eqLow, eqMid, eqHigh = pr.l, pr.m, pr.h
+            eqEnabled = true
+            Settings.set("musicEqEnabled", true)
+            Settings.set("musicEqLow", pr.l)
+            Settings.set("musicEqMid", pr.m)
+            Settings.set("musicEqHigh", pr.h)
+            lowSlider.set(pr.l)
+            midSlider.set(pr.m)
+            highSlider.set(pr.h)
+            applyEqToSound(currentSound)
+            notify("Equalizer", "Preset: " .. pr.name, C.Blue)
+        end)
+    end
+
+    rowButton(presetGroup, "Reset ke Flat (0 dB)", function()
+        eqLow, eqMid, eqHigh = 0, 0, 0
+        Settings.set("musicEqLow", 0)
+        Settings.set("musicEqMid", 0)
+        Settings.set("musicEqHigh", 0)
+        lowSlider.set(0)
+        midSlider.set(0)
+        highSlider.set(0)
+        applyEqToSound(currentSound)
+        notify("Equalizer", "EQ di-reset ke Flat", C.Muted)
+    end)
+    end -- end Equalizer scope
+
+    --// ===== LOGIKA PEMUTARAN & PLAYLIST =====
+    local renderPlaylist
+    local playAt
+
+    local function stopCurrent()
+        if currentSound then
+            pcall(function()
+                currentSound:Stop()
+                currentSound:Destroy()
+            end)
+            currentSound = nil
+        end
+        isPaused = false
+        pFill.Size = UDim2.new(0, 0, 1, 0)
+        pKnob.Position = UDim2.new(0, 0, 0.5, 0)
+        curTimeLbl.Text = "0:00"
+        durTimeLbl.Text = "0:00"
+        setStatusVisual("Berhenti", C.White)
+        syncPlayIcon("stopped")
+    end
+
+    playAt = function(idx)
+        local list = activeTracks()
+        if #list == 0 then
+            notify("Music", viewMode == "playlist" and "Playlist Saya masih kosong" or "Daftar lagu masih kosong", C.Orange)
+            return
+        end
+        if idx < 1 then idx = #list end
+        if idx > #list then idx = 1 end
+        if loadingBusy then return end
+        loadingBusy = true
+        local item = list[idx]
+        nowTitle.Text = item.title
+        setStatusVisual("Memuat...", C.White)
+        currentIndex = idx
+
+        task.spawn(function()
+            local asset, err = resolveAudioSource(item)
+            if not asset then
+                loadingBusy = false
+                setStatusVisual("Gagal", C.White)
+                notify("Music", err or "Gagal memuat audio", C.Red)
+                return
+            end
+            stopCurrent()
+            local snd = Instance.new("Sound")
+            snd.Name = "HamaMusicPlayer"
+            snd.SoundId = asset
+            snd.Volume = math.clamp(volPct / 100, 0, 5)
+            snd.Looped = loopOn
+            snd.Parent = SoundService
+            applyEqToSound(snd)
+            currentSound = snd
+            snd.Ended:Connect(function()
+                if currentSound ~= snd or loopOn then return end
+                if autoNextOn then
+                    local curList = activeTracks()
+                    if #curList > 0 then
+                        playAt(pickNextIndex(curList, currentIndex))
+                    end
+                else
+                    stopCurrent()
+                    if renderPlaylist then renderPlaylist() end
+                end
+            end)
+            pcall(function() snd:Play() end)
+            nowTitle.Text = item.title
+            setStatusVisual("Diputar", C.White)
+            syncPlayIcon("playing")
+            loadingBusy = false
+            if renderPlaylist then renderPlaylist() end
+        end)
+    end
+
+    renderPlaylist = function()
+        syncFilterButtons()
+        for _, ch in ipairs(listHolder:GetChildren()) do
+            if not ch:IsA("UIListLayout") then ch:Destroy() end
+        end
+        local list = activeTracks()
+        if #list == 0 then
+            local empty = create("Frame", {
+                Size = UDim2.new(1, 0, 0, 52),
+                BackgroundTransparency = 1,
+                Parent = listHolder,
+            })
+            label({
+                Size = UDim2.new(1, -24, 1, 0),
+                Position = UDim2.new(0, 12, 0, 0),
+                Text = (viewMode == "playlist")
+                    and "Playlist Saya masih kosong. Tekan tombol + di 'Semua Lagu' untuk menyimpan lagu."
+                    or "Belum ada lagu di daftar.",
+                TextSize = 11,
+                TextColor3 = C.Muted,
+                TextXAlignment = Enum.TextXAlignment.Center,
+                TextWrapped = true,
+                Parent = empty,
+            })
+            return
+        end
+
+        for i, item in ipairs(list) do
+            local isPlayingThis = (currentIndex == i and currentSound ~= nil)
+            local inPl = isInPlaylist(item.source)
+            local row = create("Frame", {
+                Size = UDim2.new(1, 0, 0, 46),
+                BackgroundTransparency = 1,
+                LayoutOrder = i,
+                Parent = listHolder,
+            })
+            if i > 1 then
+                create("Frame", {
+                    Position = UDim2.new(0, 14, 0, 0),
+                    Size = UDim2.new(1, -28, 0, 1),
+                    BackgroundColor3 = C.Sep,
+                    BackgroundTransparency = 0.85,
+                    BorderSizePixel = 0,
+                    Parent = row,
+                })
+            end
+            local rightPad = item.custom and -170 or -126
+            label({
+                Position = UDim2.new(0, 14, 0, 7),
+                Size = UDim2.new(1, rightPad, 0, 18),
+                Text = item.title,
+                TextSize = 13,
+                TextColor3 = C.White,
+                Font = F.Semi,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                Parent = row,
+            })
+            label({
+                Position = UDim2.new(0, 14, 0, 25),
+                Size = UDim2.new(1, rightPad, 0, 14),
+                Text = (string.match(item.source, "^https?://") and "Link Audio" or "File Lokal")
+                    .. (inPl and "  •  Tersimpan di Playlist" or ""),
+                TextSize = 10,
+                TextColor3 = C.White,
+                Parent = row,
+            })
+
+            local plBtn = create("TextButton", {
+                AnchorPoint = Vector2.new(1, 0.5),
+                Position = UDim2.new(1, item.custom and -118 or -78, 0.5, 0),
+                Size = UDim2.fromOffset(30, 26),
+                BackgroundColor3 = inPl and C.Blue or C.Cell2,
+                AutoButtonColor = false,
+                Text = inPl and "✓" or "+",
+                TextColor3 = inPl and C.White or C.Text,
+                Font = F.Bold,
+                TextSize = 13,
+                Parent = row,
+            })
+            corner(plBtn, 7)
+            plBtn.MouseButton1Click:Connect(function()
+                local added = togglePlaylistTrack(item.source)
+                notify("Playlist", added and ("Disimpan ke Playlist: " .. item.title) or ("Dihapus dari Playlist: " .. item.title), added and C.Green or C.Muted)
+                renderPlaylist()
+            end)
+
+            local pBtn = create("TextButton", {
+                AnchorPoint = Vector2.new(1, 0.5),
+                Position = UDim2.new(1, item.custom and -56 or -12, 0.5, 0),
+                Size = UDim2.fromOffset(60, 26),
+                BackgroundColor3 = isPlayingThis and C.Blue or C.Cell2,
+                AutoButtonColor = false,
+                Text = isPlayingThis and "Diputar" or "Putar",
+                TextColor3 = isPlayingThis and C.White or C.Text,
+                Font = F.Bold,
+                TextSize = 11,
+                Parent = row,
+            })
+            corner(pBtn, 7)
+            pBtn.MouseButton1Click:Connect(function()
+                playAt(i)
+            end)
+
+            if item.custom then
+                local dBtn = create("TextButton", {
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -12, 0.5, 0),
+                    Size = UDim2.fromOffset(38, 26),
+                    BackgroundColor3 = C.Cell2,
+                    AutoButtonColor = false,
+                    Text = "x",
+                    TextColor3 = C.Red,
+                    Font = F.Bold,
+                    TextSize = 12,
+                    Parent = row,
+                })
+                corner(dBtn, 7)
+                dBtn.MouseButton1Click:Connect(function()
+                    table.remove(customTracks, item.cIdx)
+                    Settings.set("customMusic", customTracks)
+                    if currentIndex == i then stopCurrent(); currentIndex = nil end
+                    renderPlaylist()
+                end)
+            end
+        end
+    end
+
+    allFilterBtn.MouseButton1Click:Connect(function()
+        viewMode = "all"
+        renderPlaylist()
+    end)
+    plFilterBtn.MouseButton1Click:Connect(function()
+        viewMode = "playlist"
+        renderPlaylist()
+    end)
+
+    playBtn.MouseButton1Click:Connect(function()
+        if not currentSound then
+            local list = activeTracks()
+            if #list > 0 then
+                playAt(currentIndex or 1)
+            else
+                notify("Music", viewMode == "playlist" and "Playlist Saya masih kosong" or "Daftar lagu masih kosong", C.Orange)
+            end
+            return
+        end
+        if isPaused then
+            pcall(function() currentSound:Resume() end)
+            isPaused = false
+            setStatusVisual("Diputar", C.White)
+            syncPlayIcon("playing")
+        else
+            pcall(function() currentSound:Pause() end)
+            isPaused = true
+            setStatusVisual("Dijeda", C.White)
+            syncPlayIcon("paused")
+        end
+    end)
+    stopBtn.MouseButton1Click:Connect(function()
+        stopCurrent()
+        renderPlaylist()
+    end)
+    prevBtn.MouseButton1Click:Connect(function()
+        playAt((currentIndex or 1) - 1)
+    end)
+    nextBtn.MouseButton1Click:Connect(function()
+        local list = activeTracks()
+        playAt(pickNextIndex(list, currentIndex))
+    end)
+    shuffleBtn.MouseButton1Click:Connect(function()
+        shuffleOn = not shuffleOn
+        Settings.set("musicTabShuffle", shuffleOn)
+        syncShuffleVisual()
+        notify("Music", shuffleOn and "Shuffle aktif (lagu acak)" or "Shuffle mati", shuffleOn and C.Blue or C.Muted)
+    end)
+
+    -- Update seek bar + Visualizer akurat + Efek Jedag-Jedug HALUS (terkunci di dalam kotak)
+    do
+    local vizHistory = {}
+    local halfBins = math.ceil(VIZ_BARS * 0.5)
+    for i = 1, halfBins + 2 do vizHistory[i] = 0 end
+
+    local bassAvg = 0
+    local prevRaw = 0
+    local beatEnergy = 0
+    local kickCooldown = 0
+    local kickDir = 1
+    local histAccum = 0
+    local vizPhase = 0
+
+    track(RunService.Heartbeat:Connect(function(dt)
+        dt = math.min(dt, 0.05)
+        local hasSnd = (currentSound ~= nil and currentSound.Parent ~= nil)
+        local playing = hasSnd and (not isPaused) and currentSound.IsPlaying
+        local rawLoud = 0
+
+        if hasSnd then
+            local len = currentSound.TimeLength or 0
+            local pos = currentSound.TimePosition or 0
+            durTimeLbl.Text = fmtTime(len)
+            if not isSeeking then
+                curTimeLbl.Text = fmtTime(pos)
+                local frac = (len > 0) and math.clamp(pos / len, 0, 1) or 0
+                pFill.Size = UDim2.new(frac, 0, 1, 0)
+                pKnob.Position = UDim2.new(frac, 0, 0.5, 0)
+            end
+            if playing then
+                rawLoud = currentSound.PlaybackLoudness or 0
+            end
+        end
+
+        -- Adaptive transient onset kick detector
+        kickCooldown = math.max(0, kickCooldown - dt)
+        local flux = math.max(0, rawLoud - bassAvg)
+        local delta = math.max(0, rawLoud - prevRaw)
+        prevRaw = rawLoud
+        bassAvg = bassAvg + (rawLoud - bassAvg) * (playing and 0.14 or 0.25)
+
+        vizPeak = math.max(100, vizPeak * 0.992, rawLoud)
+        local norm = playing and math.clamp(rawLoud / vizPeak, 0, 1) or 0
+
+        local kickThresh = math.max(18, bassAvg * 0.22)
+        if playing and kickCooldown <= 0 and (flux > kickThresh or delta > kickThresh * 1.15) and norm > 0.26 then
+            local strength = math.clamp((math.max(flux, delta) / math.max(40, vizPeak * 0.45)), 0.40, 1.0)
+            beatEnergy = math.max(beatEnergy, strength)
+            kickCooldown = 0.14
+            kickDir = -kickDir
+        end
+        beatEnergy = math.max(0, beatEnergy - dt * (3.2 + beatEnergy * 1.6))
+
+        histAccum = histAccum + dt
+        if histAccum >= 0.022 then
+            histAccum = 0
+            local sample = playing and math.clamp(norm * 0.88 + beatEnergy * 0.30, 0, 1) or 0
+            table.insert(vizHistory, 1, sample)
+            vizHistory[#vizHistory] = nil
+        end
+        vizPhase = vizPhase + dt * (3.2 + norm * 8.5)
+
+        local maxBarH = VIZ_HEIGHT - 18
+        local center = (VIZ_BARS + 1) * 0.5
+        for i = 1, VIZ_BARS do
+            local targetH = 3
+            if playing then
+                local distIdx = math.clamp(math.floor(math.abs(i - center)) + 1, 1, halfBins)
+                local distNorm = math.abs(i - center) / center
+                local histVal = vizHistory[distIdx] or norm
+                local bassBoost = math.exp(-((distNorm * 2.1) ^ 2)) * (beatEnergy * 0.36)
+                local microDetail = 0.90 + 0.10 * math.sin(vizPhase + i * 0.9)
+                local energy = math.clamp((histVal * (1 - distNorm * 0.22) + bassBoost) * microDetail, 0, 1)
+                targetH = math.clamp(3 + energy * maxBarH, 3, maxBarH)
+            end
+
+            local cur = vizLevels[i]
+            local alpha = (targetH > cur) and 0.55 or 0.18
+            local nextH = cur + (targetH - cur) * alpha
+            vizLevels[i] = nextH
+
+            local capH = vizCapLevels[i]
+            if nextH + 2 >= capH then
+                capH = nextH + 2
+            else
+                capH = math.max(5, capH - dt * 28)
+            end
+            vizCapLevels[i] = capH
+
+            local ratio = math.clamp(nextH / maxBarH, 0, 1)
+            vizBars[i].Size = UDim2.new(1 / VIZ_BARS, -3, 0, nextH)
+            vizBars[i].BackgroundTransparency = playing and math.clamp(0.38 - ratio * 0.34, 0.03, 0.38) or 0.72
+            vizCaps[i].Position = UDim2.new((i - 0.5) / VIZ_BARS, 0, 1, -capH)
+            vizCaps[i].BackgroundTransparency = playing and math.clamp(0.60 - ratio * 0.52, 0.06, 0.60) or 0.82
+        end
+
+        -- Efek Jedag-Jedug HALUS & SANTAI (zoom in/out kecil + shake tipis di dalam kotak)
+        if playing and beatFxOn then
+            local targetZoom = 1 + (beatEnergy * 0.042)
+            vizScale.Scale = vizScale.Scale + (targetZoom - vizScale.Scale) * 0.35
+
+            local shakeAmp = beatEnergy * 1.25
+            local sx = (math.random() * 2 - 1) * shakeAmp
+            local sy = (math.random() * 2 - 1) * (shakeAmp * 0.75)
+            barHolder.Position = UDim2.new(0.5, sx, 0.5, sy)
+            barHolder.Rotation = kickDir * beatEnergy * 0.45
+
+            vizFlash.BackgroundTransparency = math.clamp(1 - (beatEnergy * 0.22), 0.76, 1)
+            vizFlash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            vizScale.Scale = vizScale.Scale + (1 - vizScale.Scale) * 0.22
+            barHolder.Position = UDim2.new(0.5, 0, 0.5, 0)
+            barHolder.Rotation = 0
+            vizFlash.BackgroundTransparency = 1
+        end
+
+        -- Border glow lembut (posisi kotak vizFrame TIDAK pernah digeser)
+        if playing then
+            local glow = math.clamp(norm * 0.40 + beatEnergy * 0.55, 0, 1)
+            vizStroke.Transparency = math.clamp(0.82 - glow * 0.62, 0.14, 0.82)
+            vizStroke.Thickness = 1 + (beatEnergy * 0.8)
+            vizStroke.Color = (beatEnergy > 0.55) and vizColorA or vizColorB
+        else
+            vizStroke.Transparency = 0.82
+            vizStroke.Thickness = 1
+            vizStroke.Color = vizColorB
+        end
+    end))
+    end -- end Visualizer Heartbeat scope
+
+    syncSubTabs()
+    renderPlaylist()
+    sectionFooter(page, o(), "Musik hanya terdengar di layar sendiri (client-side).")
+
+    function MusicTab.shutdown()
+        stopCurrent()
+    end
+end)()
+
+--// =====================================================================
 --// HAMA ADD-ON: TAB OWNER (ANNOUNCEMENT + TARIK PENGGUNA HAMA)
 --// Hanya tampil untuk akun di daftar CREATORS (Owner).
 --// =====================================================================
@@ -15883,6 +17873,11 @@ end)()
             title = "v" .. VERSION .. "  -  Terbaru",
             date = "19 Des 2026",
             lines = {
+                "Mode Natal: fix arah jalan maju rusa & Santa, model pohon/rusa realistis faceted, anti-spawn di air (Water Terrain) & hapus lampu jalan.",
+                "Ikan 3D: fix bug spawn (support air dangkal & dalam), model faceted matte + tombol ukuran.",
+                "Tema UI: full Dark only (hapus Light), semua teks putih bersih, visualizer putih/silver, border putih tipis tiap tab & stroke luar putih-abu-hitam berputar.",
+                "Mode Tahun Baru: lampu sorot anti-spawn di air, drone quadcopter faceted + cahaya LED tajam & terang.",
+                "Tab Music: 8 lagu bawaan, 3 halaman (Player, Playlist, Equalizer), visualizer terkunci rapi + zoom/shake halus, seek lagu, volume boost 500%, Auto-Next & Shuffle.",
                 "Tab Sidebar Kiri: deretan tab dipindah vertikal ke kiri agar rapi & mudah di-scroll.",
                 "NameTag Pengguna, klik badge untuk teleport.",
                 "Tab Fly: dropdown preset animasi & no clip",
@@ -16496,11 +18491,11 @@ end)()
     })
     local edgeG = rawCreate("UIGradient", {
         Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, rgb(222, 52, 64)),
-            ColorSequenceKeypoint.new(0.25, rgb(255, 236, 190)),
-            ColorSequenceKeypoint.new(0.5, rgb(52, 168, 98)),
-            ColorSequenceKeypoint.new(0.75, rgb(255, 200, 90)),
-            ColorSequenceKeypoint.new(1, rgb(222, 52, 64)),
+            ColorSequenceKeypoint.new(0,    rgb(255, 255, 255)),
+            ColorSequenceKeypoint.new(0.25, rgb(138, 142, 150)),
+            ColorSequenceKeypoint.new(0.50, rgb(18, 20, 24)),
+            ColorSequenceKeypoint.new(0.75, rgb(138, 142, 150)),
+            ColorSequenceKeypoint.new(1,    rgb(255, 255, 255)),
         }),
         Parent = edge,
     })
@@ -16525,10 +18520,10 @@ end)()
     for _, c in ipairs(TabIndicator:GetChildren()) do
         if c:IsA("UIGradient") then c:Destroy() end
     end
-    TabIndicator.BackgroundColor3, TabIndicator.ZIndex = rgb(190, 36, 52), 1
-    rawCreate("UIGradient", { Color = ColorSequence.new(rgb(226, 58, 70), rgb(150, 24, 40)), Rotation = 90, Parent = TabIndicator })
+    TabIndicator.BackgroundColor3, TabIndicator.ZIndex = rgb(58, 61, 68), 1
+    rawCreate("UIGradient", { Color = ColorSequence.new(rgb(76, 80, 88), rgb(44, 46, 52)), Rotation = 90, Parent = TabIndicator })
     local ist = TabIndicator:FindFirstChildOfClass("UIStroke")
-    if ist then ist.Thickness, ist.Transparency, ist.Color = 1.5, 0.1, GOLD end
+    if ist then ist.Thickness, ist.Transparency, ist.Color = 1.1, 0.25, rgb(152, 158, 170) end
 
     local EXTRA = { World = { "🌍", C.Teal }, Larping = { "🎭", C.Purple } }
     local boxes = {}
@@ -16874,13 +18869,24 @@ end)()
     --// =================================================================
     local function paintPanel()
         local dark = (Theme.name == "Dark")
-        PanelGradient.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, dark and rgb(24, 58, 50) or rgb(222, 242, 230)),
-            ColorSequenceKeypoint.new(0.55, dark and rgb(28, 36, 44) or rgb(240, 238, 240)),
-            ColorSequenceKeypoint.new(1, dark and rgb(66, 24, 36) or rgb(250, 224, 228)),
-        })
-        PanelGradient.Rotation = 62
-        Panel.BackgroundTransparency = 0
+        if dark then
+            Panel.BackgroundColor3 = rgb(255, 255, 255)
+            PanelGradient.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0,    rgb(9, 10, 12)),
+                ColorSequenceKeypoint.new(0.5,  rgb(48, 50, 56)),
+                ColorSequenceKeypoint.new(1,    rgb(9, 10, 12)),
+            })
+            PanelGradient.Rotation = 135
+            Panel.BackgroundTransparency = 0
+        else
+            PanelGradient.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0,    rgb(228, 230, 236)),
+                ColorSequenceKeypoint.new(0.5,  rgb(244, 245, 248)),
+                ColorSequenceKeypoint.new(1,    rgb(226, 228, 234)),
+            })
+            PanelGradient.Rotation = 135
+            Panel.BackgroundTransparency = 0
+        end
     end
 
     local function soften()
@@ -16911,7 +18917,47 @@ end)()
             if not titleBusy then L.l.TextColor3 = base end
         end
         for _, d in ipairs(gripDots) do
-            d.BackgroundColor3 = (Theme.name == "Dark") and rgb(70, 90, 86) or rgb(110, 130, 124)
+            d.BackgroundColor3 = (Theme.name == "Dark") and rgb(110, 114, 122) or rgb(120, 124, 132)
+        end
+        -- Garis kotak putih tipis di setiap tab sidebar (Home, Dunia, Larping ... Music, Owner)
+        for _, tb in pairs(tabs) do
+            if tb and tb.Parent then
+                local st = tb:FindFirstChild("TabBoxStroke")
+                if not st then
+                    st = Instance.new("UIStroke")
+                    st.Name = "TabBoxStroke"
+                    st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    st.Parent = tb
+                end
+                st.Color = rgb(255, 255, 255)
+                st.Thickness = 1
+                st.Transparency = 0.65
+            end
+        end
+
+        -- Konsisten penuh: SEMUA teks warna putih bersih, hilangkan warna biru/hijau/abu-abu nyangkut
+        for _, obj in ipairs(Main:GetDescendants()) do
+            if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+                obj.TextColor3 = rgb(255, 255, 255)
+                if obj:IsA("TextBox") then
+                    obj.PlaceholderColor3 = rgb(220, 222, 226)
+                end
+                if obj:IsA("TextButton") and obj.BackgroundTransparency < 0.8 then
+                    local bc = obj.BackgroundColor3
+                    -- Ubah tombol biru terang jadi charcoal grey elegan
+                    if bc.B > bc.R + 0.20 and bc.B > 0.50 then
+                        obj.BackgroundColor3 = rgb(68, 72, 80)
+                    -- Netralkan background kehijauan sisa tema lama (kecuali switch hijau toggle!)
+                    elseif bc.G > bc.R + 0.03 and bc.B > bc.R + 0.01 and bc.R < 0.22 and bc.G < 0.30 then
+                        obj.BackgroundColor3 = rgb(30, 32, 36)
+                    end
+                end
+            elseif obj:IsA("Frame") and obj.BackgroundTransparency < 0.8 and obj ~= Panel then
+                local bc = obj.BackgroundColor3
+                if bc.G > bc.R + 0.03 and bc.B > bc.R + 0.01 and bc.R < 0.22 and bc.G < 0.30 then
+                    obj.BackgroundColor3 = rgb(22, 23, 27)
+                end
+            end
         end
     end
 
@@ -17259,6 +19305,7 @@ end)()
     -- 2. Ikan 3D Model khusus Air TERRAIN (bukan water Part)
     local fishOn = false
     local fishTargetCount = 10
+    local fishSizeMult = tonumber(Settings.data.fishSizeMult) or 1.0
     local fishFolder = nil
     local fishList = {}
     local fishConn = nil
@@ -17267,30 +19314,32 @@ end)()
     local statusLbl = nil
 
     local FISH_PALETTES = {
-        { body = Color3.fromRGB(255, 118, 42),  fin = Color3.fromRGB(255, 238, 220) }, -- koi / clown
-        { body = Color3.fromRGB(56, 189, 248),  fin = Color3.fromRGB(190, 235, 255) }, -- blue tang
-        { body = Color3.fromRGB(250, 204, 21),  fin = Color3.fromRGB(255, 140, 20)  }, -- gold carp
-        { body = Color3.fromRGB(236, 72, 153),  fin = Color3.fromRGB(253, 186, 220) }, -- pink betta
-        { body = Color3.fromRGB(52, 211, 153),  fin = Color3.fromRGB(190, 255, 225) }, -- jade fish
+        -- Natural multi-tone counter-shaded palettes (dorsal, flank, belly, fin, stripe, iris)
+        { dorsal = Color3.fromRGB(168, 56, 38),  body = Color3.fromRGB(204, 104, 62), belly = Color3.fromRGB(232, 224, 210), fin = Color3.fromRGB(214, 152, 106), stripe = Color3.fromRGB(236, 228, 214), iris = Color3.fromRGB(214, 168, 72) }, -- Koi Terracotta
+        { dorsal = Color3.fromRGB(36, 78, 96),   body = Color3.fromRGB(68, 124, 142), belly = Color3.fromRGB(216, 224, 228), fin = Color3.fromRGB(142, 182, 194), stripe = Color3.fromRGB(186, 156, 86),  iris = Color3.fromRGB(210, 184, 96) }, -- Slate Teal
+        { dorsal = Color3.fromRGB(96, 86, 52),   body = Color3.fromRGB(156, 134, 78), belly = Color3.fromRGB(228, 222, 204), fin = Color3.fromRGB(192, 168, 104), stripe = Color3.fromRGB(218, 198, 122), iris = Color3.fromRGB(228, 178, 66) }, -- Golden Trout
+        { dorsal = Color3.fromRGB(34, 54, 108),  body = Color3.fromRGB(58, 96, 162),  belly = Color3.fromRGB(208, 216, 228), fin = Color3.fromRGB(198, 172, 74),  stripe = Color3.fromRGB(224, 200, 96),  iris = Color3.fromRGB(222, 196, 110) }, -- Cobalt Tang
+        { dorsal = Color3.fromRGB(48, 76, 58),   body = Color3.fromRGB(82, 118, 92),  belly = Color3.fromRGB(218, 222, 210), fin = Color3.fromRGB(132, 158, 134), stripe = Color3.fromRGB(196, 204, 182), iris = Color3.fromRGB(204, 172, 78) }, -- Forest Bass
+        { dorsal = Color3.fromRGB(148, 72, 68),  body = Color3.fromRGB(192, 116, 104),belly = Color3.fromRGB(234, 224, 218), fin = Color3.fromRGB(222, 178, 146), stripe = Color3.fromRGB(240, 232, 224), iris = Color3.fromRGB(218, 186, 86) }, -- Muted Coral
     }
 
     local function isTerrainWater(pos)
-        local ok, mats = pcall(function()
-            local r = Region3.new(pos - Vector3.new(2, 2, 2), pos + Vector3.new(2, 2, 2)):ExpandToGrid(4)
-            return Workspace.Terrain:ReadVoxels(r, 4)
-        end)
-        if not ok or not mats then return false end
-        local sz = mats.Size
-        for x = 1, sz.X do
-            for y = 1, sz.Y do
-                for z = 1, sz.Z do
-                    if mats[x][y][z] == Enum.Material.Water then
-                        return true
+        local ok, res = pcall(function()
+            local reg = Region3.new(pos - Vector3.new(2, 2, 2), pos + Vector3.new(2, 2, 2)):ExpandToGrid(4)
+            local m = Workspace.Terrain:ReadVoxels(reg, 4)
+            local sz = m.Size
+            for x = 1, sz.X do
+                for y = 1, sz.Y do
+                    for z = 1, sz.Z do
+                        if m[x][y][z] == Enum.Material.Water then
+                            return true
+                        end
                     end
                 end
             end
-        end
-        return false
+            return false
+        end)
+        return ok and res == true
     end
 
     local function scanTerrainWater()
@@ -17299,10 +19348,10 @@ end)()
             or (Workspace.CurrentCamera and Workspace.CurrentCamera.CFrame.Position)
         if not center then return end
 
-        local radius = 64
-        local found = {}
-        local ok, mats = pcall(function()
-            local minP = center - Vector3.new(radius, 24, radius)
+        local radius = 84
+        local deepFound, shallowFound = {}, {}
+        local ok = pcall(function()
+            local minP = center - Vector3.new(radius, 28, radius)
             local maxP = center + Vector3.new(radius, 12, radius)
             local reg = Region3.new(minP, maxP):ExpandToGrid(4)
             local m = Workspace.Terrain:ReadVoxels(reg, 4)
@@ -17312,9 +19361,11 @@ end)()
                 for y = 1, sz.Y do
                     for z = 1, sz.Z, 2 do
                         if m[x][y][z] == Enum.Material.Water then
-                            -- skip voxel paling atas (permukaan) biar ikan tidak lompat keluar air
+                            local wp = origin + Vector3.new((x - 0.5) * 4, (y - 0.5) * 4, (z - 0.5) * 4)
                             if y < sz.Y and m[x][y + 1][z] == Enum.Material.Water then
-                                found[#found + 1] = origin + Vector3.new((x - 0.5) * 4, (y - 0.5) * 4, (z - 0.5) * 4)
+                                deepFound[#deepFound + 1] = wp
+                            else
+                                shallowFound[#shallowFound + 1] = wp - Vector3.new(0, 1.4, 0)
                             end
                         end
                     end
@@ -17322,7 +19373,7 @@ end)()
             end
         end)
         if ok then
-            waterPoints = found
+            waterPoints = (#deepFound > 0) and deepFound or shallowFound
         end
     end
 
@@ -17346,14 +19397,28 @@ end)()
     -- isi angka Asset ID Roblox di bawah (link Sketchfab tidak bisa di-load langsung di Roblox).
     local CUSTOM_FISH_ASSET_ID = ""
 
-    local function makeWedge(parent, name, size, color, trans)
+    local function makeBox(parent, name, size, color, mat, trans)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Size = size
+        p.Color = color
+        p.Material = mat or Enum.Material.Fabric
+        p.Transparency = trans or 0
+        p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+        p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Massless, p.CastShadow = true, false, false, false, true, false
+        p.Parent = parent
+        return p
+    end
+
+    local function makeWedge(parent, name, size, color, mat, trans)
         local w = Instance.new("WedgePart")
         w.Name = name
         w.Size = size
         w.Color = color
-        w.Material = Enum.Material.SmoothPlastic
+        w.Material = mat or Enum.Material.Fabric
         w.Transparency = trans or 0
-        w.Anchored, w.CanCollide, w.CanQuery, w.CanTouch, w.CastShadow = true, false, false, false, false
+        w.TopSurface, w.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+        w.Anchored, w.CanCollide, w.CanQuery, w.CanTouch, w.Massless, w.CastShadow = true, false, false, false, true, false
         w.Parent = parent
         return w
     end
@@ -17361,13 +19426,13 @@ end)()
     local function spawnFish(pos)
         if not fishFolder then return nil end
         local pal = FISH_PALETTES[math.random(1, #FISH_PALETTES)]
-        local sc = 0.72 + math.random() * 0.62
+        local baseVar = 0.80 + math.random() * 0.42
+        local sc = baseVar * fishSizeMult
 
         local mdl = Instance.new("Model")
         mdl.Name = "TerrainFish"
         mdl.Parent = fishFolder
 
-        -- Jika ada CUSTOM_FISH_ASSET_ID Roblox yang diisi user, coba load model itu
         if CUSTOM_FISH_ASSET_ID ~= "" then
             local ok, objs = pcall(function()
                 return game:GetObjects("rbxassetid://" .. string.match(CUSTOM_FISH_ASSET_ID, "%d+"))
@@ -17379,7 +19444,7 @@ end)()
                 if primary then
                     for _, d in ipairs(mdl:GetDescendants()) do
                         if d:IsA("BasePart") then
-                            d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch, d.CastShadow = true, false, false, false, false
+                            d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch, d.Massless, d.CastShadow = true, false, false, false, true, false
                         end
                     end
                     return {
@@ -17388,50 +19453,74 @@ end)()
                         primary = primary,
                         body = primary,
                         sc = sc,
+                        baseVar = baseVar,
                         pos = pos,
                         yaw = math.random() * math.pi * 2,
-                        speed = 2.8 + math.random() * 2.2,
+                        speed = 2.6 + math.random() * 2.0,
                         phase = math.random() * math.pi * 2,
-                        turnRate = (math.random() * 2 - 1) * 0.45,
+                        turnRate = (math.random() * 2 - 1) * 0.42,
                         bobBase = pos.Y,
                     }
                 end
             end
         end
 
-        -- Model ikan 3D sculpted berlapis: kepala, badan depan, perut, ekor meruncing, sirip ekor bercabang (forked)
-        local body   = makePart(mdl, "Body",   Vector3.new(0.56, 0.88, 1.45) * sc, pal.body, Enum.PartType.Ball)
-        local head   = makePart(mdl, "Head",   Vector3.new(0.46, 0.68, 0.82) * sc, pal.body:Lerp(Color3.fromRGB(255, 255, 255), 0.14), Enum.PartType.Ball)
-        local rear   = makePart(mdl, "Rear",   Vector3.new(0.36, 0.58, 1.05) * sc, pal.body:Lerp(pal.fin, 0.25), Enum.PartType.Ball)
-        local stripe = makePart(mdl, "Stripe", Vector3.new(0.58, 0.16, 1.05) * sc, pal.fin, Enum.PartType.Ball)
-        local ped    = makePart(mdl, "Ped",    Vector3.new(0.20, 0.34, 0.55) * sc, pal.body:Lerp(pal.fin, 0.35), Enum.PartType.Ball)
+        --// Ikan 3D Realistis Faceted (Part + WedgePart, matte counter-shading, sirip berlapis)
+        local body       = makeBox(mdl, "Body",        Vector3.new(0.46, 0.62, 0.96) * sc, pal.body,   Enum.Material.Fabric)
+        local dorsalBack = makeWedge(mdl, "DorsalBack",Vector3.new(0.42, 0.28, 0.92) * sc, pal.dorsal, Enum.Material.Fabric)
+        local belly      = makeWedge(mdl, "Belly",     Vector3.new(0.40, 0.26, 0.92) * sc, pal.belly,  Enum.Material.Sand)
 
-        -- Sirip ekor bercabang (2 bilah WedgePart transparan elegan)
-        local tailUp   = makeWedge(mdl, "TailUp",   Vector3.new(0.06, 0.68, 0.82) * sc, pal.fin, 0.12)
-        local tailDown = makeWedge(mdl, "TailDown", Vector3.new(0.06, 0.62, 0.78) * sc, pal.fin, 0.12)
-        -- Sirip punggung & sirip perut
-        local dorsal   = makeWedge(mdl, "Dorsal",   Vector3.new(0.06, 0.48, 0.95) * sc, pal.fin, 0.16)
-        local analFin  = makeWedge(mdl, "AnalFin",  Vector3.new(0.06, 0.28, 0.48) * sc, pal.fin, 0.2)
-        -- Sirip samping melengkung
-        local finL     = makeWedge(mdl, "FinL",     Vector3.new(0.06, 0.32, 0.58) * sc, pal.fin, 0.18)
-        local finR     = makeWedge(mdl, "FinR",     Vector3.new(0.06, 0.32, 0.58) * sc, pal.fin, 0.18)
-        -- Mata glossy + kilau putih
-        local eyeL     = makePart(mdl, "EyeL",   Vector3.new(0.13, 0.13, 0.13) * sc, Color3.fromRGB(12, 14, 20), Enum.PartType.Ball)
-        local eyeR     = makePart(mdl, "EyeR",   Vector3.new(0.13, 0.13, 0.13) * sc, Color3.fromRGB(12, 14, 20), Enum.PartType.Ball)
-        local glintL   = makePart(mdl, "GlintL", Vector3.new(0.05, 0.05, 0.05) * sc, Color3.fromRGB(255, 255, 255), Enum.PartType.Ball)
-        local glintR   = makePart(mdl, "GlintR", Vector3.new(0.05, 0.05, 0.05) * sc, Color3.fromRGB(255, 255, 255), Enum.PartType.Ball)
+        -- Kepala meruncing angular + rahang bawah + insang (gill plates)
+        local head       = makeWedge(mdl, "Head",      Vector3.new(0.40, 0.48, 0.72) * sc, pal.dorsal, Enum.Material.Fabric)
+        local jaw        = makeWedge(mdl, "Jaw",       Vector3.new(0.36, 0.24, 0.64) * sc, pal.belly,  Enum.Material.Sand)
+        local gillL      = makeBox(mdl, "GillL",       Vector3.new(0.05, 0.42, 0.22) * sc, pal.dorsal:Lerp(Color3.new(0, 0, 0), 0.35), Enum.Material.Slate)
+        local gillR      = makeBox(mdl, "GillR",       Vector3.new(0.05, 0.42, 0.22) * sc, pal.dorsal:Lerp(Color3.new(0, 0, 0), 0.35), Enum.Material.Slate)
+
+        -- Garis lateral tipis di sisi kiri & kanan
+        local stripeL    = makeBox(mdl, "StripeL",     Vector3.new(0.04, 0.11, 0.88) * sc, pal.stripe, Enum.Material.Sand)
+        local stripeR    = makeBox(mdl, "StripeR",     Vector3.new(0.04, 0.11, 0.88) * sc, pal.stripe, Enum.Material.Sand)
+
+        -- Mata dalam (deep-set dark pupil + amber/gold iris rim)
+        local irisL      = makeBox(mdl, "IrisL",       Vector3.new(0.05, 0.14, 0.14) * sc, pal.iris, Enum.Material.Slate)
+        local irisR      = makeBox(mdl, "IrisR",       Vector3.new(0.05, 0.14, 0.14) * sc, pal.iris, Enum.Material.Slate)
+        local eyeL       = makeBox(mdl, "EyeL",        Vector3.new(0.06, 0.08, 0.08) * sc, Color3.fromRGB(16, 18, 22), Enum.Material.SmoothPlastic)
+        local eyeR       = makeBox(mdl, "EyeR",        Vector3.new(0.06, 0.08, 0.08) * sc, Color3.fromRGB(16, 18, 22), Enum.Material.SmoothPlastic)
+
+        -- Badan belakang & pangkal ekor (peduncle) berartikulasi S-wave
+        local rear       = makeBox(mdl, "Rear",        Vector3.new(0.32, 0.44, 0.72) * sc, pal.body:Lerp(pal.dorsal, 0.3), Enum.Material.Fabric)
+        local rearTop    = makeWedge(mdl, "RearTop",   Vector3.new(0.28, 0.18, 0.68) * sc, pal.dorsal, Enum.Material.Fabric)
+        local rearBelly  = makeWedge(mdl, "RearBelly", Vector3.new(0.26, 0.16, 0.68) * sc, pal.belly,  Enum.Material.Sand)
+        local ped        = makeBox(mdl, "Ped",         Vector3.new(0.18, 0.28, 0.46) * sc, pal.dorsal:Lerp(pal.fin, 0.25), Enum.Material.Fabric)
+
+        -- Sirip ekor bercabang (forked translucent wedges)
+        local tailUp     = makeWedge(mdl, "TailUp",    Vector3.new(0.05, 0.56, 0.78) * sc, pal.fin, Enum.Material.Sand, 0.18)
+        local tailDown   = makeWedge(mdl, "TailDown",  Vector3.new(0.05, 0.50, 0.72) * sc, pal.fin, Enum.Material.Sand, 0.18)
+
+        -- Sirip punggung, perut, anal, dan dada kiri-kanan
+        local dorsal     = makeWedge(mdl, "Dorsal",    Vector3.new(0.05, 0.42, 0.86) * sc, pal.fin, Enum.Material.Sand, 0.20)
+        local analFin    = makeWedge(mdl, "AnalFin",   Vector3.new(0.05, 0.26, 0.46) * sc, pal.fin, Enum.Material.Sand, 0.22)
+        local pelvicL    = makeWedge(mdl, "PelvicL",   Vector3.new(0.04, 0.22, 0.36) * sc, pal.fin, Enum.Material.Sand, 0.25)
+        local pelvicR    = makeWedge(mdl, "PelvicR",   Vector3.new(0.04, 0.22, 0.36) * sc, pal.fin, Enum.Material.Sand, 0.25)
+        local finL       = makeWedge(mdl, "FinL",      Vector3.new(0.04, 0.28, 0.62) * sc, pal.fin, Enum.Material.Sand, 0.22)
+        local finR       = makeWedge(mdl, "FinR",      Vector3.new(0.04, 0.28, 0.62) * sc, pal.fin, Enum.Material.Sand, 0.22)
 
         return {
             model = mdl,
-            body = body, head = head, rear = rear, stripe = stripe, ped = ped,
-            tailUp = tailUp, tailDown = tailDown, dorsal = dorsal, analFin = analFin,
-            finL = finL, finR = finR, eyeL = eyeL, eyeR = eyeR, glintL = glintL, glintR = glintR,
+            body = body, dorsalBack = dorsalBack, belly = belly,
+            head = head, jaw = jaw, gillL = gillL, gillR = gillR,
+            stripeL = stripeL, stripeR = stripeR,
+            irisL = irisL, irisR = irisR, eyeL = eyeL, eyeR = eyeR,
+            rear = rear, rearTop = rearTop, rearBelly = rearBelly, ped = ped,
+            tailUp = tailUp, tailDown = tailDown,
+            dorsal = dorsal, analFin = analFin, pelvicL = pelvicL, pelvicR = pelvicR,
+            finL = finL, finR = finR,
             sc = sc,
+            baseVar = baseVar,
             pos = pos,
             yaw = math.random() * math.pi * 2,
-            speed = 2.8 + math.random() * 2.4,
+            speed = 2.6 + math.random() * 2.0,
             phase = math.random() * math.pi * 2,
-            turnRate = (math.random() * 2 - 1) * 0.45,
+            turnRate = (math.random() * 2 - 1) * 0.42,
             bobBase = pos.Y,
         }
     end
@@ -17467,9 +19556,26 @@ end)()
             if #waterPoints == 0 then
                 statusLbl.Text = "Menunggu air Terrain..."
             else
-                statusLbl.Text = #fishList .. " ikan berenang"
+                statusLbl.Text = #fishList .. " ikan berenang (" .. string.format("%.1fx", fishSizeMult) .. ")"
             end
         end
+    end
+
+    local function respawnFishWithNewSize()
+        if not fishOn then return end
+        local oldPositions = {}
+        for i, f in ipairs(fishList) do
+            oldPositions[i] = f.pos
+        end
+        clearFish()
+        fishFolder = Instance.new("Folder")
+        fishFolder.Name = "HamaTerrainFish"
+        fishFolder.Parent = Workspace
+        for _, p in ipairs(oldPositions) do
+            local f = spawnFish(p)
+            if f then fishList[#fishList + 1] = f end
+        end
+        syncFishCount()
     end
 
     local function setFishEnabled(state)
@@ -17496,48 +19602,64 @@ end)()
             end
             for _, f in ipairs(fishList) do
                 if f.body and f.body.Parent then
-                    f.phase = f.phase + dt * (f.speed * 2.2)
+                    f.phase = f.phase + dt * (f.speed * 2.1)
                     if math.random() < dt * 0.6 then
-                        f.turnRate = (math.random() * 2 - 1) * 0.7
+                        f.turnRate = (math.random() * 2 - 1) * 0.65
                     end
                     local fwd = Vector3.new(-math.sin(f.yaw), 0, -math.cos(f.yaw))
                     local nextPos = f.pos + fwd * (f.speed * dt)
-                    nextPos = Vector3.new(nextPos.X, f.bobBase + math.sin(f.phase * 0.45) * 0.35, nextPos.Z)
+                    nextPos = Vector3.new(nextPos.X, f.bobBase + math.sin(f.phase * 0.42) * 0.30, nextPos.Z)
 
-                    if isTerrainWater(nextPos + fwd * 3) then
+                    if isTerrainWater(nextPos + fwd * (3 * math.max(1, fishSizeMult * 0.6))) then
                         f.pos = nextPos
                         f.yaw = f.yaw + f.turnRate * dt
                     else
-                        -- belok agar tetap di dalam air Terrain
                         f.yaw = f.yaw + math.pi * 0.75 * dt * 2.5
                         f.turnRate = -f.turnRate
                     end
 
                     local sc = f.sc
-                    local wag = math.sin(f.phase) * 0.28
-                    local cf = CFrame.new(f.pos) * CFrame.Angles(0, f.yaw, math.sin(f.phase * 0.5) * 0.06)
+                    local wag = math.sin(f.phase) * 0.26
+                    local flap = math.sin(f.phase * 0.85) * 0.22
+                    local cf = CFrame.new(f.pos) * CFrame.Angles(0, f.yaw, math.sin(f.phase * 0.5) * 0.05)
+
                     if f.custom then
                         pcall(function() f.model:PivotTo(cf) end)
                     else
-                        local tailCF = cf * CFrame.new(0, 0, 0.62 * sc) * CFrame.Angles(0, wag * 0.65, 0)
-                        local pedCF  = tailCF * CFrame.new(0, 0, 0.52 * sc) * CFrame.Angles(0, wag * 0.9, 0)
-                        local finCF  = pedCF * CFrame.new(0, 0, 0.42 * sc) * CFrame.Angles(0, wag * 1.15, 0)
+                        local rearCF = cf * CFrame.new(0, 0, 0.78 * sc) * CFrame.Angles(0, wag * 0.65, 0)
+                        local pedCF  = rearCF * CFrame.new(0, 0, 0.52 * sc) * CFrame.Angles(0, wag * 0.95, 0)
+                        local finCF  = pedCF * CFrame.new(0, 0, 0.36 * sc) * CFrame.Angles(0, wag * 1.25, 0)
 
-                        f.body.CFrame   = cf
-                        f.head.CFrame   = cf * CFrame.new(0, -0.02 * sc, -0.56 * sc)
-                        f.stripe.CFrame = cf * CFrame.new(0, 0.05 * sc, -0.08 * sc)
-                        f.rear.CFrame   = tailCF
-                        f.ped.CFrame    = pedCF
-                        f.tailUp.CFrame   = finCF * CFrame.new(0, 0.32 * sc, 0.24 * sc) * CFrame.Angles(0.32, math.pi, 0)
-                        f.tailDown.CFrame = finCF * CFrame.new(0, -0.28 * sc, 0.22 * sc) * CFrame.Angles(-0.32, math.pi, math.pi)
-                        f.dorsal.CFrame   = cf * CFrame.new(0, 0.56 * sc, 0.18 * sc) * CFrame.Angles(0, math.pi, 0)
-                        f.analFin.CFrame  = tailCF * CFrame.new(0, -0.34 * sc, 0.12 * sc) * CFrame.Angles(0, math.pi, math.pi)
-                        f.finL.CFrame     = cf * CFrame.new(-0.32 * sc, -0.14 * sc, -0.18 * sc) * CFrame.Angles(0, 0.65 + wag * 0.35, -0.95)
-                        f.finR.CFrame     = cf * CFrame.new(0.32 * sc, -0.14 * sc, -0.18 * sc) * CFrame.Angles(0, -0.65 - wag * 0.35, 0.95)
-                        f.eyeL.CFrame     = cf * CFrame.new(-0.20 * sc, 0.11 * sc, -0.74 * sc)
-                        f.eyeR.CFrame     = cf * CFrame.new(0.20 * sc, 0.11 * sc, -0.74 * sc)
-                        f.glintL.CFrame   = cf * CFrame.new(-0.23 * sc, 0.14 * sc, -0.78 * sc)
-                        f.glintR.CFrame   = cf * CFrame.new(0.23 * sc, 0.14 * sc, -0.78 * sc)
+                        f.body.CFrame       = cf
+                        f.dorsalBack.CFrame = cf * CFrame.new(0, 0.44 * sc, 0.02 * sc)
+                        f.belly.CFrame      = cf * CFrame.new(0, -0.43 * sc, 0.02 * sc) * CFrame.Angles(math.pi, 0, 0)
+
+                        f.head.CFrame       = cf * CFrame.new(0, 0.14 * sc, -0.82 * sc)
+                        f.jaw.CFrame        = cf * CFrame.new(0, -0.22 * sc, -0.78 * sc) * CFrame.Angles(math.pi, 0, 0)
+                        f.gillL.CFrame      = cf * CFrame.new(-0.24 * sc, 0.02 * sc, -0.46 * sc) * CFrame.Angles(0, 0.18, 0)
+                        f.gillR.CFrame      = cf * CFrame.new(0.24 * sc, 0.02 * sc, -0.46 * sc) * CFrame.Angles(0, -0.18, 0)
+
+                        f.stripeL.CFrame    = cf * CFrame.new(-0.24 * sc, 0.04 * sc, -0.02 * sc)
+                        f.stripeR.CFrame    = cf * CFrame.new(0.24 * sc, 0.04 * sc, -0.02 * sc)
+
+                        f.irisL.CFrame      = cf * CFrame.new(-0.19 * sc, 0.12 * sc, -0.72 * sc)
+                        f.irisR.CFrame      = cf * CFrame.new(0.19 * sc, 0.12 * sc, -0.72 * sc)
+                        f.eyeL.CFrame       = cf * CFrame.new(-0.21 * sc, 0.12 * sc, -0.73 * sc)
+                        f.eyeR.CFrame       = cf * CFrame.new(0.21 * sc, 0.12 * sc, -0.73 * sc)
+
+                        f.rear.CFrame       = rearCF
+                        f.rearTop.CFrame    = rearCF * CFrame.new(0, 0.30 * sc, 0.02 * sc) * CFrame.Angles(0, math.pi, 0)
+                        f.rearBelly.CFrame  = rearCF * CFrame.new(0, -0.29 * sc, 0.02 * sc) * CFrame.Angles(math.pi, math.pi, 0)
+                        f.ped.CFrame        = pedCF
+
+                        f.tailUp.CFrame     = finCF * CFrame.new(0, 0.28 * sc, 0.28 * sc) * CFrame.Angles(0.32, math.pi, 0)
+                        f.tailDown.CFrame   = finCF * CFrame.new(0, -0.24 * sc, 0.25 * sc) * CFrame.Angles(-0.32, math.pi, math.pi)
+                        f.dorsal.CFrame     = cf * CFrame.new(0, 0.68 * sc, 0.16 * sc) * CFrame.Angles(0, math.pi, 0)
+                        f.analFin.CFrame    = rearCF * CFrame.new(0, -0.34 * sc, 0.12 * sc) * CFrame.Angles(0, math.pi, math.pi)
+                        f.pelvicL.CFrame    = cf * CFrame.new(-0.18 * sc, -0.44 * sc, -0.18 * sc) * CFrame.Angles(0, 0.3 + flap * 0.4, -0.65)
+                        f.pelvicR.CFrame    = cf * CFrame.new(0.18 * sc, -0.44 * sc, -0.18 * sc) * CFrame.Angles(0, -0.3 - flap * 0.4, 0.65)
+                        f.finL.CFrame       = cf * CFrame.new(-0.28 * sc, -0.14 * sc, -0.22 * sc) * CFrame.Angles(0, 0.72 + flap, -0.95)
+                        f.finR.CFrame       = cf * CFrame.new(0.28 * sc, -0.14 * sc, -0.22 * sc) * CFrame.Angles(0, -0.72 - flap, 0.95)
                     end
                 end
             end
@@ -17557,6 +19679,48 @@ end)()
             fishTargetCount = v
             if fishOn then syncFishCount() end
         end)
+
+        -- Tombol preset Ukuran Ikan (Kecil / Normal / Besar / Raksasa)
+        local szRow = newRow(fg, 44)
+        local szBtns = {}
+        local SIZE_PRESETS = {
+            { name = "Kecil",   val = 0.60 },
+            { name = "Normal",  val = 1.00 },
+            { name = "Besar",   val = 1.75 },
+            { name = "Raksasa", val = 2.65 },
+        }
+        local function paintSizeBtns()
+            for _, entry in ipairs(szBtns) do
+                local active = math.abs(fishSizeMult - entry.val) < 0.05
+                entry.btn.BackgroundColor3 = active and C.Blue or C.Cell2
+                entry.btn.TextColor3 = active and C.White or C.Text
+            end
+        end
+        for idx, sp in ipairs(SIZE_PRESETS) do
+            local x = (idx - 1) / #SIZE_PRESETS
+            local w = 1 / #SIZE_PRESETS
+            local b = create("TextButton", {
+                Position = UDim2.new(x, 10, 0, 7),
+                Size = UDim2.new(w, -8, 0, 30),
+                BackgroundColor3 = C.Cell2,
+                AutoButtonColor = false,
+                Text = sp.name,
+                TextColor3 = C.Text,
+                Font = F.Bold,
+                TextSize = 11,
+                Parent = szRow,
+            })
+            corner(b, 8)
+            szBtns[idx] = { btn = b, val = sp.val }
+            b.MouseButton1Click:Connect(function()
+                fishSizeMult = sp.val
+                Settings.set("fishSizeMult", sp.val)
+                paintSizeBtns()
+                respawnFishWithNewSize()
+                notify("Ikan 3D", "Ukuran ikan: " .. sp.name .. " (" .. string.format("%.1fx", sp.val) .. ")", C.Blue)
+            end)
+        end
+        paintSizeBtns()
     end)
 
     track(ScreenGui.Destroying:Connect(function()
@@ -18779,6 +20943,7 @@ ScreenGui.Destroying:Connect(function()
     pcall(Visual.shutdown)
     pcall(Boost.shutdown)
     pcall(NameTag.shutdown)
+    pcall(MusicTab.shutdown)
     pcall(function()
         if Music.sound then
             Music.sound:Destroy()
