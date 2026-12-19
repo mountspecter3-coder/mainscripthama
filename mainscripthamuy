@@ -620,13 +620,111 @@ local Panel = create("Frame", {
 corner(Panel, 26)
 local PanelGradient = create("UIGradient", {
     Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0,   Color3.fromRGB(9, 10, 12)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(48, 50, 56)),
-        ColorSequenceKeypoint.new(1,   Color3.fromRGB(9, 10, 12)),
+        ColorSequenceKeypoint.new(0,    Color3.fromRGB(7, 8, 10)),
+        ColorSequenceKeypoint.new(0.28, Color3.fromRGB(15, 16, 19)),
+        ColorSequenceKeypoint.new(0.48, Color3.fromRGB(36, 38, 44)),
+        ColorSequenceKeypoint.new(0.68, Color3.fromRGB(16, 17, 20)),
+        ColorSequenceKeypoint.new(1,    Color3.fromRGB(6, 7, 9)),
     }),
-    Rotation = 135,
+    Rotation = 16,
     Parent = Panel,
 })
+
+-- Tekstur Diagonal Cross-Brushed Anodized Satin 100% prosedural (tanpa AssetId eksternal)
+local BrushedMetalLayer = create("Frame", {
+    Name = "BrushedMetalLayer",
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+    Active = false,
+    ZIndex = 2,
+    Parent = Panel,
+})
+corner(BrushedMetalLayer, 26)
+do
+    -- 2 pita pantulan diagonal lembut ala logam anodized satin
+    local band1 = create("Frame", {
+        Name = "AnodizedBand1",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.46, 0, 0.34, 0),
+        Size = UDim2.new(1.35, 0, 0.34, 0),
+        Rotation = -22,
+        BackgroundColor3 = Color3.fromRGB(178, 184, 198),
+        BackgroundTransparency = 0.945,
+        BorderSizePixel = 0,
+        ZIndex = 2,
+        Parent = BrushedMetalLayer,
+    })
+    create("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0,    1),
+            NumberSequenceKeypoint.new(0.35, 0.45),
+            NumberSequenceKeypoint.new(0.55, 0.05),
+            NumberSequenceKeypoint.new(0.78, 0.55),
+            NumberSequenceKeypoint.new(1,    1),
+        }),
+        Rotation = 90,
+        Parent = band1,
+    })
+
+    local band2 = create("Frame", {
+        Name = "AnodizedBand2",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.74, 0, 0.72, 0),
+        Size = UDim2.new(1.15, 0, 0.22, 0),
+        Rotation = -22,
+        BackgroundColor3 = Color3.fromRGB(150, 156, 170),
+        BackgroundTransparency = 0.96,
+        BorderSizePixel = 0,
+        ZIndex = 2,
+        Parent = BrushedMetalLayer,
+    })
+    create("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0,    1),
+            NumberSequenceKeypoint.new(0.50, 0.15),
+            NumberSequenceKeypoint.new(1,    1),
+        }),
+        Rotation = 90,
+        Parent = band2,
+    })
+
+    -- Goresan silang diagonal halus (cross-brush -22° utama + +22° sekunder)
+    local rng = Random.new(90210)
+    local function addDiagStreak(idx, angleDeg, count, isPrimary)
+        local xFrac = (idx - 0.5) / count + rng:NextNumber(-0.025, 0.025)
+        local yFrac = rng:NextNumber(0.18, 0.82)
+        local wFrac = rng:NextNumber(0.42, 0.95)
+        local isLight = (idx % 3 ~= 0)
+        local s = create("Frame", {
+            Name = (isPrimary and "DiagA_" or "DiagB_") .. idx,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(math.clamp(xFrac, 0.04, 0.96), 0, yFrac, 0),
+            Size = UDim2.new(wFrac, 0, 0, 1),
+            Rotation = angleDeg,
+            BackgroundColor3 = isLight and Color3.fromRGB(214, 220, 232) or Color3.fromRGB(0, 0, 0),
+            BackgroundTransparency = isPrimary
+                and (isLight and rng:NextNumber(0.955, 0.982) or rng:NextNumber(0.87, 0.93))
+                or  (isLight and rng:NextNumber(0.968, 0.988) or rng:NextNumber(0.90, 0.95)),
+            BorderSizePixel = 0,
+            ZIndex = 2,
+            Parent = BrushedMetalLayer,
+        })
+        create("UIGradient", {
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0,    1),
+                NumberSequenceKeypoint.new(0.28, 0.35),
+                NumberSequenceKeypoint.new(0.50, 0),
+                NumberSequenceKeypoint.new(0.72, 0.35),
+                NumberSequenceKeypoint.new(1,    1),
+            }),
+            Parent = s,
+        })
+    end
+    for i = 1, 22 do addDiagStreak(i, -22, 22, true) end
+    for i = 1, 12 do addDiagStreak(i,  22, 12, false) end
+end
 do
     local edge = create("UIStroke", {
         Color = C.White,
@@ -14894,6 +14992,13 @@ local MusicTab = {}
         { title = "Somewhere Only We Know", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Somewhere%20Only%20We%20Know.mp3" },
         { title = "The 1975 - About You", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/The%201975%20-%20About%20You%20(Official).mp3" },
         { title = "What If I Call (Stripped)", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/What%20If%20I%20Call%20(Merry%20Christmas%2C%20i%20miss%20you)%20(Stripped).mp3" },
+        { title = "This December", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/This%20December.mp3" },
+        { title = "There She Goes", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/There%20She%20Goes.mp3" },
+        { title = "Slipping Through My Fingers", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Slipping%20Through%20My%20Fingers.mp3" },
+        { title = "My Chemical Romance - Disenchanted", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/My%20Chemical%20Romance%20-%20Disenchanted.mp3" },
+        { title = "Line Without a Hook", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Line%20Without%20a%20Hook.mp3" },
+        { title = "I Don't Love You", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/I%20Don't%20Love%20You.mp3" },
+        { title = "Creep", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Creep.mp3" },
     }
 
     --// >>> SLOT ICON CUSTOM (OPSIONAL - TARUH LINK RAW GITHUB .PNG TRANSPARAN) <<<
@@ -15318,7 +15423,24 @@ local MusicTab = {}
     --// ----- UI HALAMAN MUSIC (3 SUB-HALAMAN: PLAYER / PLAYLIST / EQUALIZER) -----
     local page = pages[TAB]
     local o = seq()
-    pageHeader(page, o(), "HAMA MUSIC")
+    do
+        local hdr = create("Frame", {
+            LayoutOrder = o(),
+            Size = UDim2.new(1, 0, 0, 48),
+            BackgroundTransparency = 1,
+            Parent = page,
+        })
+        label({
+            Position = UDim2.new(0, 4, 0, 0),
+            Size = UDim2.new(1, -8, 1, 0),
+            Text = "HAMA MUSIC",
+            TextSize = 38,
+            Font = F.Bold,
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            TextYAlignment = Enum.TextYAlignment.Bottom,
+            Parent = hdr,
+        })
+    end
 
     -- Bar navigasi sub-halaman agar rapi & tidak menumpuk
     local subNavGroup = newGroup(page, o())
@@ -15327,15 +15449,23 @@ local MusicTab = {}
         local b = create("TextButton", {
             Position = UDim2.new(xScale, 8, 0, 6),
             Size = UDim2.new(wScale, -6, 0, 30),
-            BackgroundColor3 = C.Cell2,
+            BackgroundColor3 = Color3.fromRGB(22, 23, 27),
             AutoButtonColor = false,
             Text = labelTxt,
-            TextColor3 = C.Text,
+            TextColor3 = Color3.fromRGB(255, 255, 255),
             Font = F.Bold,
             TextSize = 12,
             Parent = subNavRow,
         })
         corner(b, 8)
+        create("UIStroke", {
+            Name = "SubTabStroke",
+            Color = Color3.fromRGB(255, 255, 255),
+            Thickness = 1,
+            Transparency = 0.72,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+            Parent = b,
+        })
         return b
     end
     local tabPlayerBtn   = mkSubTab(0.00, 0.33, "Player")
@@ -15372,12 +15502,17 @@ local MusicTab = {}
         panePlaylist.Visible = isPl
         paneEq.Visible       = isE
 
-        tabPlayerBtn.BackgroundColor3   = isP and C.Blue or C.Cell2
-        tabPlayerBtn.TextColor3         = isP and C.White or C.Text
-        tabPlaylistBtn.BackgroundColor3 = isPl and C.Blue or C.Cell2
-        tabPlaylistBtn.TextColor3       = isPl and C.White or C.Text
-        tabEqBtn.BackgroundColor3       = isE and C.Blue or C.Cell2
-        tabEqBtn.TextColor3             = isE and C.White or C.Text
+        local subActiveBg   = Color3.fromRGB(62, 66, 74)
+        local subInactiveBg = Color3.fromRGB(22, 23, 27)
+        local function applySub(btn, active)
+            btn.BackgroundColor3 = active and subActiveBg or subInactiveBg
+            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            local st = btn:FindFirstChild("SubTabStroke")
+            if st then st.Transparency = active and 0.25 or 0.72 end
+        end
+        applySub(tabPlayerBtn, isP)
+        applySub(tabPlaylistBtn, isPl)
+        applySub(tabEqBtn, isE)
     end
 
     tabPlayerBtn.MouseButton1Click:Connect(function() activeSubTab = "player"; syncSubTabs() end)
@@ -17873,14 +18008,9 @@ end)()
             title = "v" .. VERSION .. "  -  Terbaru",
             date = "19 Des 2026",
             lines = {
-                "Mode Natal: fix arah jalan maju rusa & Santa, model pohon/rusa realistis faceted, anti-spawn di air (Water Terrain) & hapus lampu jalan.",
-                "Ikan 3D: fix bug spawn (support air dangkal & dalam), model faceted matte + tombol ukuran.",
-                "Tema UI: full Dark only (hapus Light), semua teks putih bersih, visualizer putih/silver, border putih tipis tiap tab & stroke luar putih-abu-hitam berputar.",
-                "Mode Tahun Baru: lampu sorot anti-spawn di air, drone quadcopter faceted + cahaya LED tajam & terang.",
-                "Tab Music: 8 lagu bawaan, 3 halaman (Player, Playlist, Equalizer), visualizer terkunci rapi + zoom/shake halus, seek lagu, volume boost 500%, Auto-Next & Shuffle.",
-                "Tab Sidebar Kiri: deretan tab dipindah vertikal ke kiri agar rapi & mudah di-scroll.",
                 "NameTag Pengguna, klik badge untuk teleport.",
-                "Tab Fly: dropdown preset animasi & no clip",
+                "Tab Music: tambah 7 lagu baru (total 15 lagu), Playlist + Equalizer.",
+                "Tab Fly: dropdown + toogle untuk mobile & preset animasi & no clip",
                 "Mode Tahun Baru",
                 "Tab Freecam: gerakan lebih smooth & scroll mouse untuk zoom in/out FOV (Ctrl+scroll untuk speed).",
                 "Tab Home: deteksi region server",
@@ -18212,7 +18342,7 @@ end)()
     local rgb, rnd = Color3.fromRGB, math.random
 
     local MINW, MINH, MAXW, MAXH = 520, 330, 1100, 700
-    local DEF_W, DEF_H = 760, 440
+    local DEF_W, DEF_H = 1030, 530
     local BAR_H, TABBAR_H, TAB_H2, GAP = 46, 46, 34, 10
     local MARGIN = 6
     local GOLD = rgb(255, 214, 102)
@@ -18221,6 +18351,10 @@ end)()
     if type(saved) ~= "table" then
         saved = {}
         Settings.data.uiSize = saved
+    end
+    if not Settings.data.uiSizeV2 then
+        saved.w, saved.h = DEF_W, DEF_H
+        Settings.set("uiSizeV2", true)
     end
     saved.w = math.clamp(tonumber(saved.w) or DEF_W, MINW, MAXW)
     saved.h = math.clamp(tonumber(saved.h) or DEF_H, MINH, MAXH)
@@ -18237,11 +18371,11 @@ end)()
     --// PALET NATAL (Dark) + DEFAULT DARK
     --// =================================================================
     local XMAS = {
-        Bg = rgb(15, 23, 23), BgTop = rgb(26, 58, 50), BgBottom = rgb(62, 24, 34),
-        Cell = rgb(30, 44, 42), Cell2 = rgb(39, 56, 53), Press = rgb(23, 35, 33),
-        Sep = rgb(112, 142, 132), Track = rgb(12, 20, 20), SwitchOff = rgb(21, 31, 31),
-        Thumb = rgb(52, 70, 66), Stroke = rgb(254, 254, 253),
-        Text = rgb(236, 243, 238), Muted = rgb(146, 168, 158),
+        Bg = rgb(10, 11, 13), BgTop = rgb(18, 19, 22), BgBottom = rgb(8, 9, 11),
+        Cell = rgb(20, 21, 25), Cell2 = rgb(28, 30, 35), Press = rgb(16, 17, 20),
+        Sep = rgb(84, 88, 96), Track = rgb(14, 15, 18), SwitchOff = rgb(24, 26, 30),
+        Thumb = rgb(52, 55, 62), Stroke = rgb(240, 242, 246),
+        Text = rgb(255, 255, 255), Muted = rgb(255, 255, 255),
     }
     do
         local wanted = Settings.data.xmasInit and Theme.name or "Dark"
@@ -18262,7 +18396,7 @@ end)()
     local strokes = {}
     local function shades()
         if Theme.name == "Dark" then
-            return rgb(66, 94, 86), rgb(8, 14, 14)
+            return rgb(92, 96, 106), rgb(10, 11, 14)
         end
         return rgb(255, 255, 255), rgb(188, 198, 192)
     end
@@ -18469,20 +18603,7 @@ end)()
         bulbs[i] = { b = b, halo = halo }
     end
 
-    -- salju menumpuk di bawah
-    local drift = rawCreate("Frame", {
-        Name = "Drift", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 12),
-        BackgroundTransparency = 1, ZIndex = 0, Parent = XBg,
-    })
-    for i = 1, 16 do
-        local d = rnd(22, 40)
-        local c = rawCreate("Frame", {
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new((i - 0.5) / 16, 0, 1, 6 + rnd(-2, 3)),
-            Size = UDim2.fromOffset(d, d), BackgroundColor3 = rgb(238, 245, 252),
-            BackgroundTransparency = 0.2 + rnd() * 0.15, BorderSizePixel = 0, ZIndex = 0, Parent = drift,
-        })
-        corner(c, d)
-    end
+    -- (tumpukan salju bawah / Drift dihapus agar UI bersih)
 
     -- garis tepi merah - emas - hijau yang berputar pelan
     local edge = rawCreate("UIStroke", {
@@ -18872,11 +18993,13 @@ end)()
         if dark then
             Panel.BackgroundColor3 = rgb(255, 255, 255)
             PanelGradient.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0,    rgb(9, 10, 12)),
-                ColorSequenceKeypoint.new(0.5,  rgb(48, 50, 56)),
-                ColorSequenceKeypoint.new(1,    rgb(9, 10, 12)),
+                ColorSequenceKeypoint.new(0,    rgb(7, 8, 10)),
+                ColorSequenceKeypoint.new(0.28, rgb(15, 16, 19)),
+                ColorSequenceKeypoint.new(0.48, rgb(36, 38, 44)),
+                ColorSequenceKeypoint.new(0.68, rgb(16, 17, 20)),
+                ColorSequenceKeypoint.new(1,    rgb(6, 7, 9)),
             })
-            PanelGradient.Rotation = 135
+            PanelGradient.Rotation = 16
             Panel.BackgroundTransparency = 0
         else
             PanelGradient.Color = ColorSequence.new({
@@ -18952,7 +19075,7 @@ end)()
                         obj.BackgroundColor3 = rgb(30, 32, 36)
                     end
                 end
-            elseif obj:IsA("Frame") and obj.BackgroundTransparency < 0.8 and obj ~= Panel then
+            elseif obj:IsA("Frame") and obj.BackgroundTransparency < 0.8 and obj ~= Panel and obj.Name ~= "BrushedMetalLayer" and not obj:IsDescendantOf(BrushedMetalLayer) then
                 local bc = obj.BackgroundColor3
                 if bc.G > bc.R + 0.03 and bc.B > bc.R + 0.01 and bc.R < 0.22 and bc.G < 0.30 then
                     obj.BackgroundColor3 = rgb(22, 23, 27)
