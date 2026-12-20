@@ -24896,8 +24896,13 @@ end)()
     --// Cross-user Larping sync registry (visible to fellow HAMA users in the same server)
     local remoteLarpState = {} -- [userId] = { b = ..., it = ... }
     local remoteLarpReg = {}   -- [userId] = { [itemName] = entry }
+    local remoteLarpLoading = {} -- [userId] = { [itemName] = true }
     local larpDirty = false
     local larpPushPending = false
+
+    local function safeFbKey(name)
+        return (tostring(name):gsub("[%.%$#%[%]/]", "_"))
+    end
 
     local function buildMyLarpPayload()
         local it = {}
@@ -24905,7 +24910,8 @@ end)()
             local d = entry.ItemData
             local c = entry.Config or defaultTransform()
             if d then
-                it[name] = {
+                it[safeFbKey(name)] = {
+                    n = name,
                     id = d.AssetId,
                     m = d.MeshId,
                     tex = d.TextureId,
@@ -24939,7 +24945,7 @@ end)()
 
     local function pushLarpNow()
         if not (LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "") then
-            return false
+            return false, "no_http_or_jobid"
         end
         local url = string.format("%s/hama_larp/%s/%d.json", LARP_SYNC_URL, game.JobId, LocalPlayer.UserId)
         local payload = buildMyLarpPayload()
@@ -24951,7 +24957,16 @@ end)()
                 Body = HttpService:JSONEncode(payload),
             })
         end)
-        return ok and res ~= nil
+        if not ok or type(res) ~= "table" then
+            warn("[HAMA LarpSync] PUT error:", tostring(res))
+            return false, "req_err"
+        end
+        local code = tonumber(res.StatusCode or res.Status) or 0
+        if code >= 200 and code < 300 then
+            return true, tostring(code)
+        end
+        warn(string.format("[HAMA LarpSync] PUT gagal HTTP %d | %s", code, tostring(res.Body or "")))
+        return false, "HTTP " .. tostring(code)
     end
 
     scheduleLarpSync = function()
@@ -24991,7 +25006,16 @@ end)()
         applyKorblox(char, "Right", b.r == true)
         applyKorblox(char, "Left", b.l == true)
 
-        local incoming = type(data.it) == "table" and data.it or {}
+        remoteLarpLoading[uid] = remoteLarpLoading[uid] or {}
+        local loading = remoteLarpLoading[uid]
+        local rawIncoming = type(data.it) == "table" and data.it or {}
+        local incoming = {}
+        for key, info in pairs(rawIncoming) do
+            if type(info) == "table" and tonumber(info.id) then
+                local realName = (type(info.n) == "string" and info.n ~= "") and info.n or tostring(key)
+                incoming[realName] = info
+            end
+        end
         for name, entry in pairs(reg) do
             if not incoming[name] then
                 if entry.Model then pcall(function() entry.Model:Destroy() end) end
@@ -24999,34 +25023,34 @@ end)()
             end
         end
         for name, info in pairs(incoming) do
-            if type(info) == "table" and tonumber(info.id) then
-                local c = info.c or {}
-                local cfg = {
-                    Scale = tonumber(c.s) or 100,
-                    PosX = tonumber(c.px) or 0,
-                    PosY = tonumber(c.py) or 0,
-                    PosZ = tonumber(c.pz) or 0,
-                    RotX = tonumber(c.rx) or 0,
-                    RotY = tonumber(c.ry) or 0,
-                    RotZ = tonumber(c.rz) or 0,
-                    ShowEffects = (c.fx ~= false),
+            local c = info.c or {}
+            local cfg = {
+                Scale = tonumber(c.s) or 100,
+                PosX = tonumber(c.px) or 0,
+                PosY = tonumber(c.py) or 0,
+                PosZ = tonumber(c.pz) or 0,
+                RotX = tonumber(c.rx) or 0,
+                RotY = tonumber(c.ry) or 0,
+                RotZ = tonumber(c.rz) or 0,
+                ShowEffects = (c.fx ~= false),
+            }
+            if reg[name] and reg[name].Model and reg[name].Model.Parent == char then
+                reg[name].Config = cfg
+                applyEntryTransform(reg[name])
+            elseif not loading[name] then
+                loading[name] = true
+                local itemData = {
+                    Name = name,
+                    AssetId = tonumber(info.id),
+                    MeshId = info.m,
+                    TextureId = info.tex,
+                    EffectType = info.e or "Native",
+                    IsGear = info.g == true,
                 }
-                if reg[name] and reg[name].Model and reg[name].Model.Parent == char then
-                    reg[name].Config = cfg
-                    applyEntryTransform(reg[name])
-                else
-                    local itemData = {
-                        Name = name,
-                        AssetId = tonumber(info.id),
-                        MeshId = info.m,
-                        TextureId = info.tex,
-                        EffectType = info.e or "Native",
-                        IsGear = info.g == true,
-                    }
-                    task.spawn(function()
-                        attachItem(char, itemData, cfg, reg)
-                    end)
-                end
+                task.spawn(function()
+                    pcall(function() attachItem(char, itemData, cfg, reg) end)
+                    loading[name] = nil
+                end)
             end
         end
     end
@@ -25052,12 +25076,21 @@ end)()
 
     local function pullLarpNow()
         if not (LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "") then
-            return 0
+            return 0, "no_http_or_jobid"
         end
         local roomLarpUrl = string.format("%s/hama_larp/%s.json", LARP_SYNC_URL, game.JobId)
         local ok, res = pcall(function() return larpHttp({ Url = roomLarpUrl, Method = "GET" }) end)
+        if not ok or type(res) ~= "table" then
+            warn("[HAMA LarpSync] GET error:", tostring(res))
+            return 0, "req_err"
+        end
+        local code = tonumber(res.StatusCode or res.Status) or 0
+        if code < 200 or code >= 300 then
+            warn(string.format("[HAMA LarpSync] GET gagal HTTP %d | %s", code, tostring(res.Body or "")))
+            return 0, "HTTP " .. tostring(code)
+        end
         local syncedCount = 0
-        if ok and type(res) == "table" and type(res.Body) == "string" and res.Body ~= "" and res.Body ~= "null" then
+        if type(res.Body) == "string" and res.Body ~= "" and res.Body ~= "null" then
             local okJ, map = pcall(function() return HttpService:JSONDecode(res.Body) end)
             if okJ and type(map) == "table" then
                 local now = os.time()
@@ -25076,7 +25109,7 @@ end)()
                 end
             end
         end
-        return syncedCount
+        return syncedCount, tostring(code)
     end
 
     -- Background Firebase polling + 20s heartbeat so items never expire!
@@ -25173,12 +25206,13 @@ end)()
             return
         end
         task.spawn(function()
-            local pushed = pushLarpNow()
-            local count = pullLarpNow()
-            if pushed then
-                notify("Larping Sync", string.format("Berhasil sync! (%d pengguna lain terdeteksi)", count), C.Green)
+            local pushed, pStatus = pushLarpNow()
+            local count, gStatus = pullLarpNow()
+            print(string.format("[HAMA LarpSync] PUT=%s | GET=%s | remoteUsers=%d | myItems=%s", tostring(pStatus), tostring(gStatus), count, tostring(hasActiveLarp())))
+            if pushed and (gStatus == "200" or gStatus == "204") then
+                notify("Larping Sync", string.format("Sync OK! (%d pengguna lain terdeteksi)", count), C.Green)
             else
-                notify("Larping Sync", string.format("Gagal kirim data (%d pengguna lain terbaca)", count), C.Orange)
+                notify("Larping Sync", string.format("PUT: %s | GET: %s (%d user)", tostring(pStatus), tostring(gStatus), count), C.Orange)
             end
         end)
     end, "blue")
