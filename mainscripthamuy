@@ -24925,21 +24925,33 @@ end)()
         }
     end
 
+    local LARP_SYNC_URL = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app"
+    local larpHttp = (typeof(request) == "function" and request)
+        or (typeof(http_request) == "function" and http_request)
+        or (typeof(syn) == "table" and syn.request)
+        or (typeof(fluxus) == "table" and fluxus.request)
+
+    local function hasActiveLarp()
+        if Body.Headless or Body.Right or Body.Left then return true end
+        for _ in pairs(ActiveItems) do return true end
+        return false
+    end
+
     local function pushLarpNow()
-        if not (NT_CONFIG and NT_CONFIG.SYNC_URL and NT_CONFIG.SYNC_URL ~= "" and httpRequest and game.JobId ~= "") then
-            return
+        if not (LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "") then
+            return false
         end
-        local baseUrl = string.gsub(NT_CONFIG.SYNC_URL, "/+$", "")
-        local url = string.format("%s/hama_larp/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
+        local url = string.format("%s/hama_larp/%s/%d.json", LARP_SYNC_URL, game.JobId, LocalPlayer.UserId)
         local payload = buildMyLarpPayload()
-        pcall(function()
-            httpRequest({
+        local ok, res = pcall(function()
+            return larpHttp({
                 Url = url,
                 Method = "PUT",
                 Headers = { ["Content-Type"] = "application/json" },
                 Body = HttpService:JSONEncode(payload),
             })
         end)
+        return ok and res ~= nil
     end
 
     scheduleLarpSync = function()
@@ -25038,41 +25050,55 @@ end)()
         end
     end
 
-    -- Background Firebase polling for fellow HAMA users' Larping outfits (every 4s)
-    local larpSyncRunning = true
-    ScreenGui.Destroying:Connect(function()
-        larpSyncRunning = false
-        if NT_CONFIG and NT_CONFIG.SYNC_URL and NT_CONFIG.SYNC_URL ~= "" and httpRequest and game.JobId ~= "" then
-            local baseUrl = string.gsub(NT_CONFIG.SYNC_URL, "/+$", "")
-            local url = string.format("%s/hama_larp/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
-            pcall(function() httpRequest({ Url = url, Method = "DELETE" }) end)
+    local function pullLarpNow()
+        if not (LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "") then
+            return 0
         end
-    end)
-    task.spawn(function()
-        task.wait(2.5)
-        while larpSyncRunning do
-            if NT_CONFIG and NT_CONFIG.SYNC_URL and NT_CONFIG.SYNC_URL ~= "" and httpRequest and game.JobId ~= "" then
-                local baseUrl = string.gsub(NT_CONFIG.SYNC_URL, "/+$", "")
-                local roomLarpUrl = string.format("%s/hama_larp/%s.json", baseUrl, game.JobId)
-                local ok, res = pcall(function() return httpRequest({ Url = roomLarpUrl, Method = "GET" }) end)
-                if ok and type(res) == "table" and type(res.Body) == "string" and res.Body ~= "" and res.Body ~= "null" then
-                    local okJ, map = pcall(function() return HttpService:JSONDecode(res.Body) end)
-                    if okJ and type(map) == "table" then
-                        local now = os.time()
-                        for _, plr in ipairs(Players:GetPlayers()) do
-                            if plr ~= LocalPlayer then
-                                local d = map[tostring(plr.UserId)]
-                                if type(d) == "table" and type(d.t) == "number" and (now - d.t) <= 60 then
-                                    remoteLarpState[plr.UserId] = d
-                                    applyRemoteLarpForPlayer(plr, d)
-                                elseif remoteLarpState[plr.UserId] then
-                                    remoteLarpState[plr.UserId] = nil
-                                    applyRemoteLarpForPlayer(plr, nil)
-                                end
-                            end
+        local roomLarpUrl = string.format("%s/hama_larp/%s.json", LARP_SYNC_URL, game.JobId)
+        local ok, res = pcall(function() return larpHttp({ Url = roomLarpUrl, Method = "GET" }) end)
+        local syncedCount = 0
+        if ok and type(res) == "table" and type(res.Body) == "string" and res.Body ~= "" and res.Body ~= "null" then
+            local okJ, map = pcall(function() return HttpService:JSONDecode(res.Body) end)
+            if okJ and type(map) == "table" then
+                local now = os.time()
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if plr ~= LocalPlayer then
+                        local d = map[tostring(plr.UserId)]
+                        if type(d) == "table" and type(d.t) == "number" and math.abs(now - d.t) <= 180 then
+                            remoteLarpState[plr.UserId] = d
+                            applyRemoteLarpForPlayer(plr, d)
+                            syncedCount = syncedCount + 1
+                        elseif remoteLarpState[plr.UserId] then
+                            remoteLarpState[plr.UserId] = nil
+                            applyRemoteLarpForPlayer(plr, nil)
                         end
                     end
                 end
+            end
+        end
+        return syncedCount
+    end
+
+    -- Background Firebase polling + 20s heartbeat so items never expire!
+    local larpSyncRunning = true
+    local lastHeartbeat = 0
+    ScreenGui.Destroying:Connect(function()
+        larpSyncRunning = false
+        if LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "" then
+            local url = string.format("%s/hama_larp/%s/%d.json", LARP_SYNC_URL, game.JobId, LocalPlayer.UserId)
+            pcall(function() larpHttp({ Url = url, Method = "DELETE" }) end)
+        end
+    end)
+    task.spawn(function()
+        task.wait(1.5)
+        while larpSyncRunning do
+            if LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "" then
+                local now = os.time()
+                if hasActiveLarp() and (now - lastHeartbeat) >= 20 then
+                    lastHeartbeat = now
+                    task.spawn(pushLarpNow)
+                end
+                pullLarpNow()
             end
             task.wait(4)
         end
@@ -25133,7 +25159,29 @@ end)()
     end
 
     local o = seq()
-    local _, subtitle = pageHeader(page, o(), "Larping", "Client Only")
+    local _, subtitle = pageHeader(page, o(), "Larping", "Sync Sesama Pengguna HAMA")
+
+    --// ----- sync sesama pengguna -----
+    local syncGroup = newGroup(page, o())
+    rowButton(syncGroup, "Sync Larping", function()
+        if not larpHttp then
+            notify("Larping Sync", "Executor tidak mendukung HTTP request", C.Red)
+            return
+        end
+        if game.JobId == "" then
+            notify("Larping Sync", "Server belum siap (JobId kosong)", C.Orange)
+            return
+        end
+        task.spawn(function()
+            local pushed = pushLarpNow()
+            local count = pullLarpNow()
+            if pushed then
+                notify("Larping Sync", string.format("Berhasil sync! (%d pengguna lain terdeteksi)", count), C.Green)
+            else
+                notify("Larping Sync", string.format("Gagal kirim data (%d pengguna lain terbaca)", count), C.Orange)
+            end
+        end)
+    end, "blue")
 
     --// ----- body part -----
     sectionTitle(page, o(), "Body part")
@@ -25902,6 +25950,7 @@ end)()
                 "NameTag pengguna.",
                 "Spawn Pasangan & Carry.",
                 "Tab Animasi: update All Emote ke KurooEmote v1.2.0 (bawaan, 62.000+ emote).",
+                "Tab Larping: fix sync Firebase sesama pengguna + tambah tombol Sync Larping.",
             },
         },
     }
