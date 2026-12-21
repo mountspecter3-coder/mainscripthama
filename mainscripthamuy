@@ -958,7 +958,7 @@ end
 
 local TAB_ORDER = { "Copy", "Fly", "Nuke", "Teleport", "Utility", "Visual", "Theme", "About" }
 local TAB_TEXT = {
-    Copy = "Copy Maps", Fly = "Fly", Nuke = "Anti Nuke",
+    Copy = "Copy Maps", Fly = "Fly", Nuke = "Anti All",
     Teleport = "Teleport", Utility = "Utility", Visual = "Visual", Theme = "Theme", About = "About",
 }
 local TAB_ICON = {
@@ -2156,7 +2156,7 @@ end
 do
     local page = pages.Nuke
     local o = seq()
-    pageHeader(page, o(), "Anti Nuke", "Protect your client from remote, sound, and effect spam")
+    pageHeader(page, o(), "Anti All", "Proteksi lengkap client, karakter & anti-attach")
 
     local statusGroup = newGroup(page, o())
     local statusRow = newRow(statusGroup, 84)
@@ -5577,7 +5577,7 @@ do
     sectionTitle(page, o(), "Info")
     local infoGroup = newGroup(page, o())
     rowInfo(infoGroup, "Version", VERSION)
-    rowText(infoGroup, "Copy Maps, Fly, Anti Nuke, Teleport, Utility (Explorer, Anti AFK, FPS Boost, Rejoin, Server Hop), Visual, Theme", 44, 12)
+    rowText(infoGroup, "Copy Maps, Fly, Anti All, Teleport, Utility (Explorer, Anti AFK, FPS Boost, Rejoin, Server Hop), Visual, Theme", 44, 12)
 
     sectionFooter(page, o(), "Map copy engine: UniversalSynSaveInstance. Thanks for using HAMA UNIVERSAL.")
 end
@@ -25819,50 +25819,6 @@ end)()
     end)
     paintDropdown()
 
-    -- NoClip
-    sectionTitle(page, 8, "NoClip")
-    local noclipGroup = newGroup(page, 9)
-    local noclipOn = false
-    local noclipConn = nil
-    local savedCollide = setmetatable({}, { __mode = "k" })
-
-    local function restoreCollide()
-        for part, oldVal in pairs(savedCollide) do
-            if part and part.Parent and part:IsA("BasePart") then
-                pcall(function() part.CanCollide = oldVal end)
-            end
-            savedCollide[part] = nil
-        end
-    end
-
-    local function setNoClip(state)
-        noclipOn = state and true or false
-        if noclipConn then
-            noclipConn:Disconnect()
-            noclipConn = nil
-        end
-        if noclipOn then
-            noclipConn = RunService.Stepped:Connect(function()
-                local char = LocalPlayer.Character
-                if not char then return end
-                for _, part in ipairs(char:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        if savedCollide[part] == nil then
-                            savedCollide[part] = part.CanCollide
-                        end
-                        part.CanCollide = false
-                    end
-                end
-            end)
-        else
-            restoreCollide()
-        end
-    end
-
-    rowToggle(noclipGroup, "NoClip", "Tembus tembok & objek saat berjalan atau terbang", false, function(on)
-        setNoClip(on)
-    end)
-
     -- Tombol shortcut F untuk Mobile
     sectionTitle(page, 10, "Shortcut Mobile (Tombol F)")
     local mobGroup = newGroup(page, 11)
@@ -25963,9 +25919,6 @@ end)()
 
     sectionFooter(page, 12, "Tekan F (PC) atau tombol F di layar (Mobile) untuk fly.")
 
-    track(ScreenGui.Destroying:Connect(function()
-        setNoClip(false)
-    end))
 end)()
 
 --// ====================== BAGIAN 2: TAB HOME ==========================
@@ -25976,15 +25929,17 @@ end)()
     local CHANGELOG = {
         {
             title = "v" .. VERSION,
-            date = "20 Des 2026",
+            date = "Dec 21, 2026",
             lines = {
-                "Tab Fly V2 baru: mode Hero Fly (takeoff/landing kawah 3D, efek angin, shake layar, 12 Idle & 4 Fly).",
-                "Update Pet: pet baru, trik, & reaksi suara otomatis.",
-                "Update Music: playlist & equalizer baru.",
-                "NameTag pengguna.",
-                "Spawn Pasangan & Carry.",
-                "Tab Animasi: update All Emote ke KurooEmote v1.2.0 (bawaan, 62.000+ emote).",
-                "Tab Larping: fix sync Firebase sesama pengguna + tambah tombol Sync Larping.",
+                "Redesigned Home tab layout with Welcome banner, Server overview, Session info, and compact Update log",
+                "New Accordion Dropdown UI across World, Utility, Anti All, Main, Visual, Camera, Bring, Teleport, WB, and Freecam tabs",
+                "Renamed Anti Nuke to Anti All and moved NoClip from Fly into Anti All",
+                "Added Anti Throw, No Hitbox, Anti Ragdoll, God Mode, Anti Attach (Auto Escape, Detect Range, Panic Key G, Cut Attachment), Anti Crash, Anti Gameplay Paused, and Anti Joker",
+                "Added Tool Click TP and Instant Interact to Utility tab",
+                "Added Fly V2 tab (Hero Fly with takeoff/landing 3D crater, screen wind lines, zero-feedback camera shake, 12 Idle & 4 Fly presets)",
+                "Updated All Emote in Animation tab to embedded KurooEmote v1.2.0 (62,000+ emotes)",
+                "Fixed Larping cross-user Firebase sync and added manual Sync Larping button",
+                "Updated Pets, Music playlist & equalizer, user NameTags, and Partner Spawn & Carry",
             },
         },
     }
@@ -26026,52 +25981,110 @@ end)()
         TabList.Parent.CanvasSize = UDim2.new(0, 0, 0, #TAB_ORDER * 31)
     end
 
-    --// ---------- halaman ----------
+    --// ---------- halaman (clean LowHub-style layout) ----------
     local page = pages[TAB]
     local o = seq()
-    pageHeader(page, o(), "Home", "Ringkasan HAMA Universal v" .. VERSION)
 
-    --// kartu Welcome
-    local pg = newGroup(page, o())
-    local prow = newRow(pg, 84)
-    local ring = create("Frame", {
-        Position = UDim2.new(0, 14, 0, 14), Size = UDim2.fromOffset(56, 56),
-        BackgroundColor3 = C.White, BorderSizePixel = 0, Parent = prow,
-    })
-    corner(ring, 28)
-    create("UIGradient", { Color = ColorSequence.new(C.Blue, C.Purple), Rotation = 45, Parent = ring })
+    local function isHomeOwner()
+        local nm = string.lower(LocalPlayer.Name or "")
+        return nm == "dpnvhr" or nm == "fire6uns" or nm == "bobatumble42"
+    end
+    local accessRole = isHomeOwner() and "Owner" or "User"
+    local execName = "Unknown"
+    pcall(function()
+        if type(identifyexecutor) == "function" then
+            local ex = identifyexecutor()
+            if type(ex) == "string" and ex ~= "" then execName = ex end
+        elseif type(getexecutorname) == "function" then
+            local ex = getexecutorname()
+            if type(ex) == "string" and ex ~= "" then execName = ex end
+        end
+    end)
+
+    --// 1) Compact Welcome Banner
+    local wg = newGroup(page, o())
+    local wrow = newRow(wg, 58)
     local avatar = create("ImageLabel", {
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
-        Size = UDim2.new(1, -4, 1, -4), BackgroundColor3 = C.Cell2,
-        Image = thumbUrl(LocalPlayer.UserId), Parent = ring,
+        AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0),
+        Size = UDim2.fromOffset(36, 36), BackgroundColor3 = C.Cell2,
+        Image = thumbUrl(LocalPlayer.UserId), Parent = wrow,
     })
-    corner(avatar, 26)
+    corner(avatar, 10)
+    create("UIStroke", { Color = C.Stroke, Transparency = 0.85, Thickness = 1, Parent = avatar })
     label({
-        Position = UDim2.new(0, 84, 0, 12), Size = UDim2.new(1, -98, 0, 16),
-        Text = "Welcome,", TextSize = 12, TextColor3 = C.Muted, Parent = prow,
+        Position = UDim2.new(0, 62, 0, 0), Size = UDim2.new(1, -140, 1, 0),
+        Text = "Welcome back, " .. (LocalPlayer.DisplayName ~= "" and LocalPlayer.DisplayName or LocalPlayer.Name),
+        TextSize = 15, Font = F.Semi, TextColor3 = C.White,
+        TextTruncate = Enum.TextTruncate.AtEnd, Parent = wrow,
     })
-    label({
-        Position = UDim2.new(0, 84, 0, 28), Size = UDim2.new(1, -98, 0, 26),
-        Text = LocalPlayer.Name, TextSize = 20, Font = F.Bold,
-        TextTruncate = Enum.TextTruncate.AtEnd, Parent = prow,
+    local roleBadge = create("Frame", {
+        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0),
+        Size = UDim2.fromOffset(58, 22), BackgroundColor3 = C.Cell2,
+        BorderSizePixel = 0, Parent = wrow,
     })
+    corner(roleBadge, 6)
+    create("UIStroke", { Color = C.Stroke, Transparency = 0.85, Thickness = 1, Parent = roleBadge })
     label({
-        Position = UDim2.new(0, 84, 0, 56), Size = UDim2.new(1, -98, 0, 16),
-        Text = (LocalPlayer.DisplayName ~= LocalPlayer.Name)
-            and ("Display name: " .. LocalPlayer.DisplayName)
-            or "Selamat datang di HAMA Universal",
-        TextSize = 12, TextColor3 = C.Muted, TextTruncate = Enum.TextTruncate.AtEnd, Parent = prow,
+        Size = UDim2.new(1, 0, 1, 0), Text = string.upper(accessRole),
+        TextSize = 10, Font = F.Bold, TextColor3 = C.Text,
+        TextXAlignment = Enum.TextXAlignment.Center, Parent = roleBadge,
     })
 
-    --// server overview
-    sectionTitle(page, o(), "Server overview")
-    local sg = newGroup(page, o())
-    local regionValue = rowInfo(sg, "Region", "Mendeteksi...")
-    local playerValue = rowInfo(sg, "Player", "-")
-    local maxValue = rowInfo(sg, "Max Player", tostring(Players.MaxPlayers))
+    --// 2) 2-Column Row: Server Overview + Session
+    local statsWrap = create("Frame", {
+        LayoutOrder = o(), Size = UDim2.new(1, 0, 0, 88),
+        BackgroundTransparency = 1, Parent = page,
+    })
+
+    local function makeMiniCard(posScale, posOff, titleTxt)
+        local card = create("Frame", {
+            Position = UDim2.new(posScale, posOff, 0, 0),
+            Size = UDim2.new(0.5, -4, 1, 0),
+            BackgroundColor3 = C.Cell, BorderSizePixel = 0, Parent = statsWrap,
+        })
+        corner(card, 14)
+        create("UIStroke", {
+            Color = C.Stroke, Transparency = 0.93, Thickness = 1,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card,
+        })
+        label({
+            Position = UDim2.new(0, 14, 0, 12), Size = UDim2.new(1, -28, 0, 16),
+            Text = titleTxt, TextSize = 12, Font = F.Semi, TextColor3 = C.White, Parent = card,
+        })
+        return card
+    end
+
+    local function makeStatCol(parent, xScale, wScale, capTxt, valTxt)
+        local col = create("Frame", {
+            Position = UDim2.new(xScale, 14, 0, 38),
+            Size = UDim2.new(wScale, -10, 0, 38),
+            BackgroundTransparency = 1, Parent = parent,
+        })
+        label({
+            Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 14),
+            Text = capTxt, TextSize = 10, TextColor3 = C.Muted, Parent = col,
+        })
+        local v = label({
+            Position = UDim2.new(0, 0, 0, 16), Size = UDim2.new(1, 0, 0, 18),
+            Text = valTxt, TextSize = 12, Font = F.Semi, TextColor3 = C.White,
+            TextTruncate = Enum.TextTruncate.AtEnd, Parent = col,
+        })
+        return v
+    end
+
+    local srvCard = makeMiniCard(0, 0, "Server overview")
+    local playerValue = makeStatCol(srvCard, 0.00, 0.28, "Players", "- active")
+    local maxValue    = makeStatCol(srvCard, 0.28, 0.24, "Max", tostring(Players.MaxPlayers))
+    local regionValue = makeStatCol(srvCard, 0.52, 0.22, "Region", "...")
+    local pingValue   = makeStatCol(srvCard, 0.74, 0.26, "Latency", "- ms")
+
+    local sesCard = makeMiniCard(0.5, 4, "Session")
+    makeStatCol(sesCard, 0.00, 0.38, "Executor", execName)
+    makeStatCol(sesCard, 0.38, 0.31, "Access", accessRole)
+    makeStatCol(sesCard, 0.69, 0.31, "Build", "v" .. VERSION)
 
     local function refreshPlayers()
-        playerValue.Text = tostring(#Players:GetPlayers())
+        playerValue.Text = tostring(#Players:GetPlayers()) .. " active"
         maxValue.Text = tostring(Players.MaxPlayers)
     end
     refreshPlayers()
@@ -26079,6 +26092,21 @@ end)()
     track(Players.PlayerRemoving:Connect(function()
         task.defer(refreshPlayers)
     end))
+
+    -- Live Latency updater
+    task.spawn(function()
+        local Stats = game:GetService("Stats")
+        while ScreenGui and ScreenGui.Parent do
+            pcall(function()
+                local item = Stats.Network.ServerStatsItem:FindFirstChild("Data Ping")
+                if item then
+                    local ms = math.floor(item:GetValue() + 0.5)
+                    pingValue.Text = tostring(ms) .. " ms"
+                end
+            end)
+            task.wait(1.5)
+        end
+    end)
 
     --// region: minta alamat server ke Roblox, lalu cari lokasinya dari IP
     local regionCache, regionToken, regionBusy = nil, 0, false
@@ -26220,13 +26248,24 @@ end)()
         end)
     end
 
-    rowButton(sg, "Deteksi ulang region", function()
+    --// 3) Compact Update log card (English-only)
+    local ug = newGroup(page, o())
+    local logHead = newRow(ug, 36)
+    label({
+        Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(0.7, 0, 1, 0),
+        Text = "Update log", TextSize = 13, Font = F.Semi, TextColor3 = C.White, Parent = logHead,
+    })
+    local refreshRegBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
+        Size = UDim2.fromOffset(88, 22), BackgroundColor3 = C.Cell2,
+        Text = "Refresh region", TextColor3 = C.Text, Font = F.Medium, TextSize = 10,
+        AutoButtonColor = false, Parent = logHead,
+    })
+    corner(refreshRegBtn, 6)
+    refreshRegBtn.MouseButton1Click:Connect(function()
+        if playUiSfx then pcall(playUiSfx, "click") end
         detectRegion(true)
     end)
-
-    --// update
-    sectionTitle(page, o(), "Update")
-    local ug = newGroup(page, o())
 
     local function entryRow(group)
         local n = (groupCounts[group] or 0) + 1
@@ -26276,7 +26315,7 @@ end)()
         end
     end
 
-    sectionFooter(page, o(), "Region dicari dari alamat server lewat Roblox, jadi hasilnya perkiraan dan butuh fungsi request di executor.")
+    sectionFooter(page, o(), "Region is estimated from server IP and requires executor HTTP request support.")
 
     detectRegion(false)
     selectTab(TAB)
@@ -30321,9 +30360,655 @@ local FlyV2 = { shutdown = function() end }
     end
 end)()
 
+
+--// =====================================================================
+--// HAMA ADD-ON: ANTI ALL (PROTEKSI KARAKTER, ANTI ATTACH, ANTI CRASH/JOKER)
+--// + UTILITY EXTRAS (TOOL CLICK TP & INSTANT INTERACT)
+--// =====================================================================
+local AntiAllAddon = { shutdown = function() end }
+local UtilityExtras = { shutdown = function() end }
+
+;(function()
+    local page = pages.Nuke
+    if not page then return end
+
+    local Lighting = game:GetService("Lighting")
+    local GuiService = game:GetService("GuiService")
+
+    -- State flags
+    local noclipOn = false
+    local antiThrowOn = false
+    local noHitboxOn = false
+    local antiRagdollOn = false
+    local godModeOn = false
+    local antiAttachOn = false
+    local autoEscapeOn = true
+    local detectRange = 7
+    local panicKeyEnabled = true
+    local antiCrashOn = false
+    local antiPausedOn = false
+    local antiJokerOn = false
+
+    local conns = {}
+    local savedCollide = setmetatable({}, { __mode = "k" })
+    local savedTouch = setmetatable({}, { __mode = "k" })
+    local savedQuery = setmetatable({}, { __mode = "k" })
+    local savedPrompts = nil
+    local attachStatusLbl = nil
+    local lastEscapeAt = 0
+
+    local function setAttachStatus(txt, col)
+        if attachStatusLbl and attachStatusLbl.Parent then
+            attachStatusLbl.Text = txt
+            if col then attachStatusLbl.TextColor3 = col end
+        end
+    end
+
+    local function restoreCharProps(tbl, prop)
+        for p, v in pairs(tbl) do
+            if p and p.Parent and p:IsA("BasePart") then
+                pcall(function() p[prop] = v end)
+            end
+            tbl[p] = nil
+        end
+    end
+
+    --// Cut foreign attachments welded/constrained to local character (NO teleport)
+    local function cutAttachments()
+        local char = LocalPlayer.Character
+        if not char then return 0 end
+        local removed = 0
+        local function isForeign(part)
+            if not part or not part:IsA("BasePart") then return false end
+            if part:IsDescendantOf(char) then return false end
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= LocalPlayer and plr.Character and part:IsDescendantOf(plr.Character) then
+                    return true
+                end
+            end
+            return false
+        end
+
+        for _, d in ipairs(char:GetDescendants()) do
+            if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") or d:IsA("SeatWeld") then
+                if isForeign(d.Part0) or isForeign(d.Part1) then
+                    pcall(function() d:Destroy() end)
+                    removed = removed + 1
+                end
+            elseif d:IsA("Constraint") then
+                local p0 = d.Attachment0 and d.Attachment0.Parent
+                local p1 = d.Attachment1 and d.Attachment1.Parent
+                if isForeign(p0) or isForeign(p1) then
+                    pcall(function() d:Destroy() end)
+                    removed = removed + 1
+                end
+            end
+        end
+
+        -- Also check other players' characters for welds pointing at our character
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character then
+                for _, d in ipairs(plr.Character:GetDescendants()) do
+                    if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") or d:IsA("SeatWeld") then
+                        local p0In = d.Part0 and d.Part0:IsDescendantOf(char)
+                        local p1In = d.Part1 and d.Part1:IsDescendantOf(char)
+                        if p0In or p1In then
+                            pcall(function() d:Destroy() end)
+                            removed = removed + 1
+                        end
+                    elseif d:IsA("Constraint") then
+                        local p0 = d.Attachment0 and d.Attachment0.Parent
+                        local p1 = d.Attachment1 and d.Attachment1.Parent
+                        if (p0 and p0:IsDescendantOf(char)) or (p1 and p1:IsDescendantOf(char)) then
+                            pcall(function() d:Destroy() end)
+                            removed = removed + 1
+                        end
+                    end
+                end
+            end
+        end
+        return removed
+    end
+
+    local function findAttacher()
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return nil, 0 end
+        local bestPlr, bestDist = nil, detectRange
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character then
+                local oHrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                if oHrp then
+                    local d = (oHrp.Position - hrp.Position).Magnitude
+                    if d <= bestDist then
+                        bestDist = d
+                        bestPlr = plr
+                    end
+                end
+            end
+        end
+        return bestPlr, bestDist
+    end
+
+    local function performEscape(reason)
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local cut = cutAttachments()
+        if hrp and hum then
+            if hum.Sit then
+                hum.Sit = false
+                hum.Jump = true
+            end
+            local dir = Vector3.new((math.random() - 0.5) * 2, 0, (math.random() - 0.5) * 2)
+            if dir.Magnitude < 0.1 then dir = hrp.CFrame.LookVector end
+            dir = dir.Unit
+            hrp.CFrame = hrp.CFrame + (dir * 18) + Vector3.new(0, 6, 0)
+            hrp.AssemblyLinearVelocity = Vector3.zero
+            hrp.AssemblyAngularVelocity = Vector3.zero
+        end
+        lastEscapeAt = os.clock()
+        setAttachStatus(string.format("Escaped (%s | cut %d)", reason or "manual", cut), C.Green)
+        notify("Anti Attach", string.format("Escape berhasil! (%d sambungan diputus)", cut), C.Green)
+    end
+
+    --// Main physics / protection loop (Stepped)
+    local mainStepConn = RunService.Stepped:Connect(function()
+        local char = LocalPlayer.Character
+        if not char then return end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+
+        if noclipOn then
+            for _, p in ipairs(char:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    if savedCollide[p] == nil then savedCollide[p] = p.CanCollide end
+                    p.CanCollide = false
+                end
+            end
+        end
+
+        if noHitboxOn then
+            for _, p in ipairs(char:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    if savedTouch[p] == nil then savedTouch[p] = p.CanTouch end
+                    if savedQuery[p] == nil then savedQuery[p] = p.CanQuery end
+                    p.CanTouch = false
+                    p.CanQuery = false
+                end
+            end
+        end
+
+        if antiThrowOn and hrp then
+            local v = hrp.AssemblyLinearVelocity
+            if v.Magnitude > 95 then
+                hrp.AssemblyLinearVelocity = v.Unit * 35
+            end
+            local av = hrp.AssemblyAngularVelocity
+            if av.Magnitude > 35 then
+                hrp.AssemblyAngularVelocity = Vector3.zero
+            end
+            -- Disable collision with other players' characters to block fling
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= LocalPlayer and plr.Character then
+                    for _, op in ipairs(plr.Character:GetDescendants()) do
+                        if op:IsA("BasePart") and op.CanCollide then
+                            op.CanCollide = false
+                        end
+                    end
+                end
+            end
+        end
+
+        if antiRagdollOn and hum then
+            pcall(function()
+                hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+                hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+            end)
+            if hum.PlatformStand then
+                hum.PlatformStand = false
+            end
+            for _, d in ipairs(char:GetDescendants()) do
+                if d:IsA("Motor6D") and not d.Enabled then
+                    d.Enabled = true
+                end
+            end
+        end
+
+        if godModeOn and hum then
+            pcall(function()
+                hum.BreakJointsOnDeath = false
+                hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+                if hum.Health < hum.MaxHealth and hum.MaxHealth > 0 then
+                    hum.Health = hum.MaxHealth
+                end
+            end)
+        end
+
+        if antiAttachOn then
+            local attacher = findAttacher()
+            if attacher then
+                setAttachStatus("Attacher: " .. attacher.Name, C.Orange)
+                if autoEscapeOn and (os.clock() - lastEscapeAt) > 1.2 then
+                    performEscape(attacher.Name)
+                end
+            else
+                if (os.clock() - lastEscapeAt) > 2.0 then
+                    setAttachStatus("Watching for attachers", C.Green)
+                end
+            end
+        end
+
+        if antiPausedOn then
+            pcall(function()
+                if LocalPlayer.GameplayPaused then
+                    LocalPlayer.GameplayPaused = false
+                end
+            end)
+            pcall(function() GuiService:ClearError() end)
+        end
+
+        if antiJokerOn then
+            local cam = workspace.CurrentCamera
+            if cam and cam.CameraType == Enum.CameraType.Scriptable then
+                cam.CameraType = Enum.CameraType.Custom
+            end
+            for _, eff in ipairs(Lighting:GetChildren()) do
+                if eff:IsA("BlurEffect") and eff.Size > 10 then
+                    eff.Enabled = false
+                elseif eff:IsA("ColorCorrectionEffect") and (math.abs(eff.Brightness) > 0.6 or eff.Contrast > 1.2) then
+                    eff.Enabled = false
+                end
+            end
+        end
+    end)
+    table.insert(conns, mainStepConn)
+
+    --// Anti Crash watcher (throttle newly spawned spam effects/particles/sounds)
+    local antiCrashConn = nil
+    local function setAntiCrash(on)
+        antiCrashOn = on and true or false
+        if antiCrashConn then antiCrashConn:Disconnect() antiCrashConn = nil end
+        if antiCrashOn then
+            local function sanitize(obj)
+                if obj:IsA("ParticleEmitter") then
+                    if obj.Rate > 40 then obj.Rate = 10 end
+                elseif obj:IsA("Explosion") then
+                    pcall(function() obj.Visible = false; obj.BlastPressure = 0 end)
+                elseif obj:IsA("Trail") or obj:IsA("Beam") then
+                    -- keep reasonable visuals, disable extreme width spam
+                    if obj:IsA("Beam") and (obj.Width0 > 40 or obj.Width1 > 40) then
+                        obj.Enabled = false
+                    end
+                elseif obj:IsA("Sound") and obj.Volume > 2.5 then
+                    obj.Volume = 0.5
+                end
+            end
+            for _, d in ipairs(workspace:GetDescendants()) do
+                sanitize(d)
+            end
+            antiCrashConn = workspace.DescendantAdded:Connect(sanitize)
+        end
+    end
+
+    --// Panic Key G
+    local panicConn = UserInputService.InputBegan:Connect(function(inp, gpe)
+        if gpe or not panicKeyEnabled then return end
+        if inp.KeyCode == Enum.KeyCode.G then
+            performEscape("Panic G")
+        end
+    end)
+    table.insert(conns, panicConn)
+
+    --// =====================================================================
+    --// UI SECTIONS IN TAB "Anti All" (pages.Nuke, LayoutOrder >= 100)
+    --// =====================================================================
+    sectionTitle(page, 100, "Proteksi Karakter")
+    local charGroup = newGroup(page, 101)
+
+    rowToggle(charGroup, "NoClip", "Tembus tembok & objek (dipindah dari Tab Fly)", false, function(on)
+        noclipOn = on
+        if not on then restoreCharProps(savedCollide, "CanCollide") end
+    end)
+
+    rowToggle(charGroup, "Anti Throw", "Tahan lemparan/fling & matikan tabrakan pemain lain", false, function(on)
+        antiThrowOn = on
+    end)
+
+    rowToggle(charGroup, "No Hitbox", "Matikan CanTouch & CanQuery pada karaktermu", false, function(on)
+        noHitboxOn = on
+        if not on then
+            restoreCharProps(savedTouch, "CanTouch")
+            restoreCharProps(savedQuery, "CanQuery")
+        end
+    end)
+
+    rowToggle(charGroup, "Anti Ragdoll", "Cegah ragdoll, falling down & PlatformStand", false, function(on)
+        antiRagdollOn = on
+    end)
+
+    rowToggle(charGroup, "God Mode", "Proteksi HP lokal & cegah BreakJointsOnDeath", false, function(on)
+        godModeOn = on
+    end)
+
+    sectionTitle(page, 102, "Anti Attach")
+    local aaGroup = newGroup(page, 103)
+    attachStatusLbl = rowInfo(aaGroup, "Auto Protection", "State: OFF")
+
+    rowToggle(aaGroup, "Anti Attach", "Deteksi headsit, backpack, drag, hug, piggyback, follow", false, function(on)
+        antiAttachOn = on
+        setAttachStatus(on and "Watching for attachers" or "OFF", on and C.Green or C.Text)
+    end)
+
+    rowToggle(aaGroup, "Auto Escape on Attach", "Otomatis lepas & menghindar saat ada yang nempel", true, function(on)
+        autoEscapeOn = on
+    end)
+
+    rowSlider(aaGroup, "Detect Range (Stud)", 3, 20, detectRange, function(v)
+        detectRange = v
+    end, function(v)
+        return tostring(v) .. " st"
+    end)
+
+    rowToggle(aaGroup, "Panic Key (G)", "Tekan tombol G untuk kabur cepat + putus attach", true, function(on)
+        panicKeyEnabled = on
+    end)
+
+    rowButton(aaGroup, "Manual Escape", function()
+        performEscape("Manual")
+    end, "blue")
+
+    rowButton(aaGroup, "Cut Attachment (No Teleport)", function()
+        local cut = cutAttachments()
+        setAttachStatus(string.format("Cut %d attachment(s)", cut), C.Orange)
+        notify("Anti Attach", string.format("%d sambungan/weld asing diputus", cut), C.Green)
+    end)
+
+    sectionTitle(page, 104, "Proteksi Client & Efek")
+    local clientGroup = newGroup(page, 105)
+
+    rowToggle(clientGroup, "Anti Crash", "Batasi spam partikel, ledakan, beam & suara ekstrem", false, function(on)
+        setAntiCrash(on)
+    end)
+
+    rowToggle(clientGroup, "Anti Gameplay Paused", "Bersihkan status/overlay Gameplay Paused otomatis", false, function(on)
+        antiPausedOn = on
+    end)
+
+    rowToggle(clientGroup, "Anti Joker", "Blokir blur berat, flash layar & bajakan kamera", false, function(on)
+        antiJokerOn = on
+    end)
+
+    AntiAllAddon.shutdown = function()
+        noclipOn = false
+        noHitboxOn = false
+        antiCrashOn = false
+        restoreCharProps(savedCollide, "CanCollide")
+        restoreCharProps(savedTouch, "CanTouch")
+        restoreCharProps(savedQuery, "CanQuery")
+        if antiCrashConn then pcall(function() antiCrashConn:Disconnect() end) antiCrashConn = nil end
+        for _, c in ipairs(conns) do
+            pcall(function() c:Disconnect() end)
+        end
+        table.clear(conns)
+    end
+end)()
+
+;(function()
+    local page = pages.Utility
+    if not page then return end
+
+    local clickTpTool = nil
+    local instantOn = false
+    local promptConn = nil
+    local savedHold = setmetatable({}, { __mode = "k" })
+
+    local function giveClickTpTool()
+        if clickTpTool and clickTpTool.Parent then return end
+        local bp = LocalPlayer:FindFirstChildOfClass("Backpack") or LocalPlayer:WaitForChild("Backpack", 3)
+        if not bp then return end
+        local tool = Instance.new("Tool")
+        tool.Name = "Click TP"
+        tool.RequiresHandle = false
+        tool.CanBeDropped = false
+        tool.Activated:Connect(function()
+            local mouse = LocalPlayer:GetMouse()
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if mouse and mouse.Hit and hrp then
+                hrp.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3.2, 0))
+            end
+        end)
+        tool.Parent = bp
+        clickTpTool = tool
+    end
+
+    local function removeClickTpTool()
+        if clickTpTool then
+            pcall(function() clickTpTool:Destroy() end)
+            clickTpTool = nil
+        end
+        local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+        if bp then
+            local old = bp:FindFirstChild("Click TP")
+            if old then pcall(function() old:Destroy() end) end
+        end
+        local ch = LocalPlayer.Character
+        if ch then
+            local old = ch:FindFirstChild("Click TP")
+            if old then pcall(function() old:Destroy() end) end
+        end
+    end
+
+    local function applyInstantPrompt(p)
+        if p:IsA("ProximityPrompt") then
+            if savedHold[p] == nil then
+                savedHold[p] = p.HoldDuration
+            end
+            p.HoldDuration = 0
+        end
+    end
+
+    local function setInstantInteract(on)
+        instantOn = on and true or false
+        if promptConn then promptConn:Disconnect() promptConn = nil end
+        if instantOn then
+            for _, d in ipairs(workspace:GetDescendants()) do
+                applyInstantPrompt(d)
+            end
+            promptConn = workspace.DescendantAdded:Connect(applyInstantPrompt)
+        else
+            for p, oldDur in pairs(savedHold) do
+                if p and p.Parent and p:IsA("ProximityPrompt") then
+                    pcall(function() p.HoldDuration = oldDur end)
+                end
+                savedHold[p] = nil
+            end
+        end
+    end
+
+    local clickTpOn = false
+    local tpCharConn = LocalPlayer.CharacterAdded:Connect(function()
+        if clickTpOn then
+            task.wait(0.5)
+            giveClickTpTool()
+        end
+    end)
+
+    sectionTitle(page, 100, "Tool & Interaksi")
+    local uGroup = newGroup(page, 101)
+
+    rowToggle(uGroup, "Tool Click TP", "Tambah tool 'Click TP' untuk teleport lewat klik", false, function(on)
+        clickTpOn = on
+        if on then
+            giveClickTpTool()
+            notify("Utility", "Tool 'Click TP' ditambahkan ke Backpack", C.Green)
+        else
+            removeClickTpTool()
+            notify("Utility", "Tool 'Click TP' dihapus", C.Blue)
+        end
+    end)
+
+    rowToggle(uGroup, "Instant Interact", "Semua ProximityPrompt langsung aktif tanpa tahan (Hold 0)", false, function(on)
+        setInstantInteract(on)
+        notify("Utility", on and "Instant Interact aktif" or "Instant Interact dimatikan", on and C.Green or C.Blue)
+    end)
+
+    UtilityExtras.shutdown = function()
+        clickTpOn = false
+        removeClickTpTool()
+        setInstantInteract(false)
+        if tpCharConn then pcall(function() tpCharConn:Disconnect() end) tpCharConn = nil end
+    end
+end)()
+
+
+--// =====================================================================
+--// HAMA ADD-ON: UNIVERSAL ACCORDION DROPDOWN (Dunia, Utility, Anti All, dll)
+--// Mengubah setiap sectionTitle + group menjadi dropdown rapi (v / ^)
+--// =====================================================================
+;(function()
+    local TARGET_PAGES = {
+        "World", "Main", "Utility", "Nuke", "Visual",
+        "Camera", "Bring", "Teleport", "WB", "Freecam",
+    }
+
+    local function isSectionTitle(obj)
+        return obj:IsA("TextLabel")
+            and obj.Size.Y.Offset == 18
+            and type(obj.Text) == "string"
+            and string.sub(obj.Text, 1, 3) == "   "
+    end
+
+    local function isGroupFrame(obj)
+        return obj:IsA("Frame")
+            and obj:FindFirstChildOfClass("UIListLayout") ~= nil
+            and obj:FindFirstChildOfClass("UIStroke") ~= nil
+    end
+
+    local function formatTitle(raw)
+        local clean = (string.gsub(raw or "", "^%s+", ""))
+        -- Convert ALL CAPS to clean Title Case for readability
+        local titled = string.gsub(string.lower(clean), "(%a)([%w_']*)", function(first, rest)
+            return string.upper(first) .. rest
+        end)
+        return titled
+    end
+
+    local function convertPageToAccordions(page)
+        if not page then return end
+        local children = {}
+        for _, ch in ipairs(page:GetChildren()) do
+            if ch:IsA("GuiObject") then
+                table.insert(children, ch)
+            end
+        end
+        table.sort(children, function(a, b)
+            return a.LayoutOrder < b.LayoutOrder
+        end)
+
+        local sections = {}
+        local cur = nil
+        for _, ch in ipairs(children) do
+            if isSectionTitle(ch) then
+                cur = { titleObj = ch, groups = {} }
+                table.insert(sections, cur)
+            elseif cur and isGroupFrame(ch) then
+                table.insert(cur.groups, ch)
+            elseif cur and ch:IsA("Frame") and ch:FindFirstChildOfClass("UIPadding") and not ch:FindFirstChildOfClass("UIListLayout") then
+                -- sectionFooter encountered: end current section so footer stays visible
+                cur = nil
+            end
+        end
+
+        for _, sec in ipairs(sections) do
+            if #sec.groups > 0 then
+                local titleText = formatTitle(sec.titleObj.Text)
+                local order = sec.titleObj.LayoutOrder
+                sec.titleObj.Visible = false
+
+                local isOpen = false
+                for _, g in ipairs(sec.groups) do
+                    g.Visible = false
+                end
+
+                local hdr = create("TextButton", {
+                    Name = "AccHeader_" .. titleText,
+                    LayoutOrder = order,
+                    Size = UDim2.new(1, 0, 0, 40),
+                    BackgroundColor3 = C.Cell,
+                    BackgroundTransparency = 0,
+                    AutoButtonColor = false,
+                    Text = "",
+                    Parent = page,
+                })
+                corner(hdr, 12)
+                create("UIStroke", {
+                    Color = C.Stroke,
+                    Transparency = 0.88,
+                    Thickness = 1,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                    Parent = hdr,
+                })
+
+                label({
+                    Position = UDim2.new(0, 14, 0, 0),
+                    Size = UDim2.new(1, -56, 1, 0),
+                    Text = titleText,
+                    TextSize = 13,
+                    Font = F.Semi,
+                    TextColor3 = C.White,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    Parent = hdr,
+                })
+
+                local arrowLbl = label({
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -14, 0.5, 0),
+                    Size = UDim2.fromOffset(20, 20),
+                    Text = "v",
+                    TextSize = 12,
+                    Font = F.Bold,
+                    TextColor3 = C.White,
+                    TextXAlignment = Enum.TextXAlignment.Center,
+                    Parent = hdr,
+                })
+
+                hdr.MouseEnter:Connect(function()
+                    tween(hdr, { BackgroundColor3 = C.Cell2 }, 0.12)
+                end)
+                hdr.MouseLeave:Connect(function()
+                    tween(hdr, { BackgroundColor3 = C.Cell }, 0.14)
+                end)
+                hdr.MouseButton1Click:Connect(function()
+                    if playUiSfx then pcall(playUiSfx, "click") end
+                    isOpen = not isOpen
+                    arrowLbl.Text = isOpen and "^" or "v"
+                    for _, g in ipairs(sec.groups) do
+                        if g and g.Parent then
+                            g.Visible = isOpen
+                        end
+                    end
+                end)
+            end
+        end
+    end
+
+    task.defer(function()
+        for _, key in ipairs(TARGET_PAGES) do
+            local p = pages[key]
+            if p then
+                pcall(convertPageToAccordions, p)
+            end
+        end
+    end)
+end)()
+
 ScreenGui.Destroying:Connect(function()
     pcall(Guard.shutdown)
     pcall(Fly.stop)
+    pcall(AntiAllAddon.shutdown)
+    pcall(UtilityExtras.shutdown)
     pcall(FlyV2.shutdown)
     pcall(Spectate.stop, true)
     pcall(Dex.shutdown)
