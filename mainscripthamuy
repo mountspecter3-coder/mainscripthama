@@ -25931,15 +25931,16 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 21, 2026",
             lines = {
-                "Redesigned Home tab layout with Welcome banner, Server overview, Session info, and compact Update log",
-                "New Accordion Dropdown UI across World, Utility, Anti All, Main, Visual, Camera, Bring, Teleport, WB, and Freecam tabs",
-                "Renamed Anti Nuke to Anti All and moved NoClip from Fly into Anti All",
-                "Added Anti Throw, No Hitbox, Anti Ragdoll, God Mode, Anti Attach (Auto Escape, Detect Range, Panic Key G, Cut Attachment), Anti Crash, Anti Gameplay Paused, and Anti Joker",
-                "Added Tool Click TP and Instant Interact to Utility tab",
-                "Added Fly V2 tab (Hero Fly with takeoff/landing 3D crater, screen wind lines, zero-feedback camera shake, 12 Idle & 4 Fly presets)",
-                "Updated All Emote in Animation tab to embedded KurooEmote v1.2.0 (62,000+ emotes)",
-                "Fixed Larping cross-user Firebase sync and added manual Sync Larping button",
-                "Updated Pets, Music playlist & equalizer, user NameTags, and Partner Spawn & Carry",
+                "Updated Fly V2 (smoother camera, ground-only landing, takeoff fix)",
+                "Updated Anti Attach protection",
+                "Redesigned Home tab layout",
+                "Added accordion dropdown UI across tabs",
+                "Renamed Anti Nuke to Anti All and moved NoClip into it",
+                "Added Anti Throw, No Hitbox, Anti Ragdoll, God Mode, Anti Crash, Anti Gameplay Paused, and Anti Joker",
+                "Added Tool Click TP and Instant Interact in Utility",
+                "Updated All Emote in Animation tab",
+                "Fixed Larping sync",
+                "Updated Pets, Music, NameTags, and Partner Carry",
             },
         },
     }
@@ -29513,15 +29514,20 @@ local FlyV2 = { shutdown = function() end }
     local idleIdx = 1
     local flyIdx = 1
     local flySpeed = 120
+    local flyEnabled = false
     local isFlying = false
+    local isLanded = false
     local isLandingLocked = false
+    local landedConn = nil
     local windVfxOn = true
     local bodyVel, bodyGyro, flyConn
     local tracks = {}
     local activeChar = nil
     local origFov = 70
+    local origCamSubject = nil
     local mutedSounds = {}
     local smoothVel = Vector3.zero
+    local smoothGyroCF = nil
     local currentShakeAmt = 0
     local impactShakeAmt = 0
     local lastShakeOffset = CFrame.identity
@@ -29893,11 +29899,23 @@ local FlyV2 = { shutdown = function() end }
     end
 
     local function raycastGround(char, hrp, maxDist)
+        local exclude = { char }
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character then
+                table.insert(exclude, plr.Character)
+            end
+        end
         local rp = RaycastParams.new()
         rp.FilterType = Enum.RaycastFilterType.Exclude
-        rp.FilterDescendantsInstances = { char }
-        rp.IgnoreWater = false
-        return workspace:Raycast(hrp.Position, Vector3.new(0, -(maxDist or 6), 0), rp)
+        rp.FilterDescendantsInstances = exclude
+        rp.IgnoreWater = true
+        local res = workspace:Raycast(hrp.Position, Vector3.new(0, -(maxDist or 6), 0), rp)
+        if not res or not res.Instance then return nil end
+        if res.Material == Enum.Material.Water then return nil end
+        if not res.Instance:IsA("Terrain") and not res.Instance.CanCollide then
+            return nil
+        end
+        return res
     end
 
     local function playOneShot(tr, maxLock, onDone)
@@ -29933,9 +29951,18 @@ local FlyV2 = { shutdown = function() end }
         return v
     end
 
+    local startHeroFly
+    local function disconnectLandedWatcher()
+        if landedConn then
+            landedConn:Disconnect()
+            landedConn = nil
+        end
+    end
+
     local function stopHeroFly(isGroundImpact, hitResult)
         if not isFlying then return end
         isFlying = false
+        disconnectLandedWatcher()
         if flyConn then flyConn:Disconnect() flyConn = nil end
         if bodyVel then pcall(function() bodyVel:Destroy() end) bodyVel = nil end
         if bodyGyro then pcall(function() bodyGyro:Destroy() end) bodyGyro = nil end
@@ -29943,22 +29970,30 @@ local FlyV2 = { shutdown = function() end }
         updateScreenWind(0, 0)
         restoreFootsteps()
         smoothVel = Vector3.zero
-
-        local cam = workspace.CurrentCamera
-        if cam then
-            TweenService:Create(cam, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { FieldOfView = origFov }):Play()
-        end
+        smoothGyroCF = nil
 
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
 
+        local cam = workspace.CurrentCamera
+        if cam then
+            TweenService:Create(cam, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { FieldOfView = origFov }):Play()
+            if origCamSubject and origCamSubject.Parent then
+                cam.CameraSubject = origCamSubject
+            elseif hum then
+                cam.CameraSubject = hum
+            end
+        end
+        origCamSubject = nil
+
         if tracks.idle then pcall(function() tracks.idle:Stop(0.16) end) end
         if tracks.move then pcall(function() tracks.move:Stop(0.16) end) end
+        if tracks.takeoff then pcall(function() tracks.takeoff:Stop(0.08) end) end
 
         if isGroundImpact and hrp and hum then
             isLandingLocked = true
-            if flyToggleApi then flyToggleApi.set(false, true) end
+            isLanded = true
             if hitResult then
                 local footOffset = hum.HipHeight + hrp.Size.Y * 0.5
                 hrp.CFrame = CFrame.new(hitResult.Position.X, hitResult.Position.Y + footOffset, hitResult.Position.Z)
@@ -29974,6 +30009,7 @@ local FlyV2 = { shutdown = function() end }
             hum.JumpPower = 0
             impactShakeAmt = 1.4
 
+            if tracks.landing then pcall(function() tracks.landing.TimePosition = 0 end) end
             playOneShot(tracks.landing, 1.65, function()
                 isLandingLocked = false
                 if hrp and hrp.Parent then hrp.Anchored = false end
@@ -29981,14 +30017,32 @@ local FlyV2 = { shutdown = function() end }
                     hum.WalkSpeed = oldWS > 0 and oldWS or 16
                     hum.JumpPower = oldJP > 0 and oldJP or 50
                 end
+                if flyEnabled and not isFlying then
+                    disconnectLandedWatcher()
+                    landedConn = RunService.RenderStepped:Connect(function()
+                        if not flyEnabled or isFlying or isLandingLocked then
+                            disconnectLandedWatcher()
+                            return
+                        end
+                        local mv = getMoveVec()
+                        if mv.Magnitude > 0.08 or UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                            disconnectLandedWatcher()
+                            isLanded = false
+                            if startHeroFly then startHeroFly() end
+                        end
+                    end)
+                end
             end)
         else
+            isLanded = false
             if hum then hum.PlatformStand = false end
         end
     end
 
-    local function startHeroFly()
+    startHeroFly = function()
         if isFlying or isLandingLocked then return end
+        disconnectLandedWatcher()
+        isLanded = false
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -30005,7 +30059,16 @@ local FlyV2 = { shutdown = function() end }
         bindScreenShake()
         ensureTracks(char)
         local cam = workspace.CurrentCamera
-        if cam then origFov = cam.FieldOfView end
+        if cam then
+            origFov = cam.FieldOfView
+            if not origCamSubject then
+                origCamSubject = cam.CameraSubject
+            end
+            local head = char:FindFirstChild("Head")
+            if head then
+                cam.CameraSubject = head
+            end
+        end
 
         isFlying = true
         hum.PlatformStand = true
@@ -30017,24 +30080,34 @@ local FlyV2 = { shutdown = function() end }
         bodyVel.Velocity = smoothVel
         bodyVel.Parent = hrp
 
+        smoothGyroCF = hrp.CFrame
         bodyGyro = Instance.new("BodyGyro")
         bodyGyro.MaxTorque = Vector3.new(9e5, 9e5, 9e5)
-        bodyGyro.P = 8e4
-        bodyGyro.D = 560
-        bodyGyro.CFrame = hrp.CFrame
+        bodyGyro.P = 4e4
+        bodyGyro.D = 900
+        bodyGyro.CFrame = smoothGyroCF
         bodyGyro.Parent = hrp
 
-        if tracks.idle then pcall(function() tracks.idle:Stop(0.1) end) end
-        if tracks.move then pcall(function() tracks.move:Stop(0.1) end) end
+        if tracks.landing then pcall(function() tracks.landing:Stop(0.06) end) end
+        if tracks.idle then pcall(function() tracks.idle:Stop(0.08) end) end
+        if tracks.move then pcall(function() tracks.move:Stop(0.08) end) end
 
         local takeoffDone = false
         local startClock = os.clock()
-        playOneShot(tracks.takeoff, 0.95, function()
+        local takeoffDur = 0.95
+        if tracks.takeoff then
+            pcall(function()
+                tracks.takeoff.Priority = Enum.AnimationPriority.Action3
+                tracks.takeoff.TimePosition = 0
+                if tracks.takeoff.Length and tracks.takeoff.Length > 0 then
+                    takeoffDur = math.clamp(tracks.takeoff.Length, 0.75, 1.35)
+                end
+            end)
+        end
+        local takeoffUntil = startClock + takeoffDur
+        playOneShot(tracks.takeoff, takeoffDur, function()
             if takeoffDone or not isFlying then return end
             takeoffDone = true
-            if tracks.idle and not (tracks.move and tracks.move.IsPlaying) then
-                pcall(function() tracks.idle:Play(0.18, 1, 1) end)
-            end
         end)
 
         flyConn = RunService.RenderStepped:Connect(function(dt)
@@ -30050,14 +30123,17 @@ local FlyV2 = { shutdown = function() end }
             if moveDir.Magnitude > 1 then moveDir = moveDir.Unit end
             local targetVel = moveDir * flySpeed
 
-            smoothVel = smoothVel:Lerp(targetVel, 1 - math.exp(-dt * 20))
+            smoothVel = smoothVel:Lerp(targetVel, 1 - math.exp(-dt * 14))
             if bodyVel then bodyVel.Velocity = smoothVel end
 
             local spdRatio = math.clamp(smoothVel.Magnitude / math.max(flySpeed, 1), 0, 1)
             local bankRoll = math.rad(-mv.X * 14 * spdRatio)
             local pitchLean = math.rad(mv.Z * 8 * spdRatio)
+            local targetGyroCF = cleanCF * CFrame.Angles(pitchLean, 0, bankRoll)
+            if not smoothGyroCF then smoothGyroCF = targetGyroCF end
+            smoothGyroCF = smoothGyroCF:Lerp(targetGyroCF, 1 - math.exp(-dt * 12))
             if bodyGyro then
-                bodyGyro.CFrame = cleanCF * CFrame.Angles(pitchLean, 0, bankRoll)
+                bodyGyro.CFrame = smoothGyroCF
             end
 
             local targetFov = origFov + spdRatio * 14
@@ -30084,7 +30160,7 @@ local FlyV2 = { shutdown = function() end }
                 end
             end
 
-            if takeoffDone or not (tracks.takeoff and tracks.takeoff.IsPlaying) then
+            if takeoffDone or (now >= takeoffUntil and not (tracks.takeoff and tracks.takeoff.IsPlaying)) then
                 takeoffDone = true
                 if mv.Magnitude > 0.06 then
                     if tracks.idle and tracks.idle.IsPlaying then pcall(function() tracks.idle:Stop(0.18) end) end
@@ -30105,8 +30181,15 @@ local FlyV2 = { shutdown = function() end }
     sectionTitle(page, 2, "Kontrol")
     local ctrlGroup = newGroup(page, 3)
 
-    flyToggleApi = rowToggle(ctrlGroup, "Fly V2 (Hero)", "Takeoff, landing kawah 3D, shake layar & mute langkah", false, function(on)
-        if on then startHeroFly() else stopHeroFly(false) end
+    flyToggleApi = rowToggle(ctrlGroup, "Fly V2 (Hero)", "Takeoff, landing kawah 3D (daratan only), auto-resume & kamera smooth", false, function(on)
+        flyEnabled = on and true or false
+        if flyEnabled then
+            startHeroFly()
+        else
+            isLanded = false
+            disconnectLandedWatcher()
+            stopHeroFly(false)
+        end
     end)
 
     rowToggle(ctrlGroup, "Efek Angin & Shake", "Speed lines pinggir layar & getar kamera halus", true, function(on)
@@ -30342,12 +30425,20 @@ local FlyV2 = { shutdown = function() end }
         restoreFootsteps()
         updateScreenWind(0, 0)
         stopAllTracks(0.1)
+        flyEnabled = false
+        isLanded = false
+        disconnectLandedWatcher()
+        smoothGyroCF = nil
+        origCamSubject = nil
         tracks = {}
         activeChar = nil
         if flyToggleApi then flyToggleApi.set(false, true) end
     end)
 
     FlyV2.shutdown = function()
+        flyEnabled = false
+        isLanded = false
+        disconnectLandedWatcher()
         pcall(function() stopHeroFly(false) end)
         currentShakeAmt = 0
         impactShakeAmt = 0
@@ -30500,10 +30591,23 @@ local UtilityExtras = { shutdown = function() end }
                 hum.Sit = false
                 hum.Jump = true
             end
-            local dir = Vector3.new((math.random() - 0.5) * 2, 0, (math.random() - 0.5) * 2)
-            if dir.Magnitude < 0.1 then dir = hrp.CFrame.LookVector end
-            dir = dir.Unit
-            hrp.CFrame = hrp.CFrame + (dir * 18) + Vector3.new(0, 6, 0)
+            hum.PlatformStand = false
+            local attacher = findAttacher()
+            local awayDir
+            if attacher and attacher.Character then
+                local oHrp = attacher.Character:FindFirstChild("HumanoidRootPart")
+                if oHrp then
+                    local delta = hrp.Position - oHrp.Position
+                    awayDir = Vector3.new(delta.X, 0, delta.Z)
+                end
+            end
+            if not awayDir or awayDir.Magnitude < 0.1 then
+                local dir = Vector3.new((math.random() - 0.5) * 2, 0, (math.random() - 0.5) * 2)
+                if dir.Magnitude < 0.1 then dir = hrp.CFrame.LookVector end
+                awayDir = dir
+            end
+            awayDir = awayDir.Unit
+            hrp.CFrame = hrp.CFrame + (awayDir * 26) + Vector3.new(0, 8, 0)
             hrp.AssemblyLinearVelocity = Vector3.zero
             hrp.AssemblyAngularVelocity = Vector3.zero
         end
@@ -30511,6 +30615,8 @@ local UtilityExtras = { shutdown = function() end }
         setAttachStatus(string.format("Escaped (%s | cut %d)", reason or "manual", cut), C.Green)
         notify("Anti Attach", string.format("Escape berhasil! (%d sambungan diputus)", cut), C.Green)
     end
+
+    local lastCutScan = 0
 
     --// Main physics / protection loop (Stepped)
     local mainStepConn = RunService.Stepped:Connect(function()
@@ -30586,14 +30692,33 @@ local UtilityExtras = { shutdown = function() end }
         end
 
         if antiAttachOn then
+            -- Defensive local-only protection: cut foreign welds continuously & disable local collision with other players
+            local nowT = os.clock()
+            if (nowT - lastCutScan) > 0.12 then
+                lastCutScan = nowT
+                cutAttachments()
+            end
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= LocalPlayer and plr.Character then
+                    for _, op in ipairs(plr.Character:GetDescendants()) do
+                        if op:IsA("BasePart") and op.CanCollide then
+                            op.CanCollide = false
+                        end
+                    end
+                end
+            end
             local attacher = findAttacher()
             if attacher then
+                if hum and hum.Sit then
+                    hum.Sit = false
+                    hum.Jump = true
+                end
                 setAttachStatus("Attacher: " .. attacher.Name, C.Orange)
-                if autoEscapeOn and (os.clock() - lastEscapeAt) > 1.2 then
+                if autoEscapeOn and (nowT - lastEscapeAt) > 0.65 then
                     performEscape(attacher.Name)
                 end
             else
-                if (os.clock() - lastEscapeAt) > 2.0 then
+                if (nowT - lastEscapeAt) > 2.0 then
                     setAttachStatus("Watching for attachers", C.Green)
                 end
             end
@@ -30650,6 +30775,23 @@ local UtilityExtras = { shutdown = function() end }
             antiCrashConn = workspace.DescendantAdded:Connect(sanitize)
         end
     end
+
+    --// Instant local weld/constraint watcher for Anti Attach
+    local aaDescConn = nil
+    local function hookCharAA(char)
+        if aaDescConn then aaDescConn:Disconnect() aaDescConn = nil end
+        if not char then return end
+        aaDescConn = char.DescendantAdded:Connect(function(d)
+            if not antiAttachOn then return end
+            if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") or d:IsA("SeatWeld") or d:IsA("Constraint") then
+                task.defer(function()
+                    if antiAttachOn then cutAttachments() end
+                end)
+            end
+        end)
+    end
+    hookCharAA(LocalPlayer.Character)
+    table.insert(conns, LocalPlayer.CharacterAdded:Connect(hookCharAA))
 
     --// Panic Key G
     local panicConn = UserInputService.InputBegan:Connect(function(inp, gpe)
