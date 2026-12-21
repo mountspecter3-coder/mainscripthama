@@ -22480,6 +22480,109 @@ local MainTab = { shutdown = function() end }
     end
   end)
 
+        --// -----------------------------------------------------------------
+    --// ANTI VC BAN (Voice Chat Bypasser - diambil dari Novoline)
+    --// -----------------------------------------------------------------
+    sectionTitle(page, o(), "Anti VC Ban")
+    local vcbg = newGroup(page, o())
+    local vcbActive = false
+    local vcbMuted = false
+
+    local function _ref(v)
+        if type(cloneref) == "function" then
+            local ok, r = pcall(cloneref, v)
+            if ok and r then return r end
+        end
+        return v
+    end
+
+    local function _voice()
+        return _ref(game:GetService("VoiceChatService"))
+    end
+    local function _voiceInternal()
+        return _ref(game:GetService("VoiceChatInternal"))
+    end
+
+    local function vcbPublishMute()
+        pcall(function()
+            local vi = _voiceInternal()
+            if vi and vi.PublishPause then vi:PublishPause(vcbMuted) end
+        end)
+    end
+
+    local function vcbWaitMicUnmuted()
+        local mutedImg = "rbxasset://textures/ui/VoiceChat/MicLight/Muted.png"
+        local cg = _ref(game:GetService("CoreGui"))
+        local tba = cg:FindFirstChild("TopBarApp")
+        if not tba then return end
+        tba = tba:FindFirstChild("TopBarApp") or tba
+        local lf = tba:FindFirstChild("UnibarLeftFrame")
+        local um = lf and lf:FindFirstChild("UnibarMenu")
+        local n2 = um and um:FindFirstChild("2")
+        local n3 = n2 and n2:FindFirstChild("3")
+        local tmi = n3 and n3:FindFirstChild("toggle_mic_mute", true)
+        if not tmi then return end
+        local function getIcon(b)
+            local f = b:FindFirstChild("IntegrationIconFrame", true)
+            local i = f and f:FindFirstChild("IntegrationIcon", true)
+            return i and i:FindFirstChild("1")
+        end
+        local icon = getIcon(tmi)
+        if not icon then return end
+        for _ = 1, 15 do
+            if icon.Image ~= mutedImg then return end
+            task.wait(1)
+        end
+    end
+
+    local vcbToggle
+    local function vcbRunBypass()
+        if vcbActive then
+            notify("Anti VC Ban", "Bypass sudah aktif / sedang berjalan", C.Orange)
+            return
+        end
+        vcbActive = true
+        notify("Anti VC Ban", "Unmute mic kamu untuk lanjut bypass...", C.Blue)
+        task.spawn(function()
+            local ok, err = pcall(function()
+                local v = _voice()
+                local vi = _voiceInternal()
+                pcall(vcbWaitMicUnmuted)
+                pcall(function() v:leaveVoice() end)
+                task.wait(2)
+                if type(getconnections) == "function" and vi and vi.StateChanged then
+                    local h = getconnections(vi.StateChanged)
+                    for i = 7, #h do
+                        pcall(function() h[i]:Disable() end)
+                    end
+                end
+                task.wait(2)
+                pcall(function() v:joinVoice() end)
+                vcbMuted = false
+                if vi and vi.PublishPause then vi:PublishPause(false) end
+            end)
+            if ok then
+                notify("Anti VC Ban", "Voice unlocked! Mic tersedia di top bar.", C.Green)
+            else
+                vcbActive = false
+                if vcbToggle then vcbToggle.set(false, true) end
+                notify("Anti VC Ban", "Bypass gagal: " .. tostring(err), C.Red)
+            end
+        end)
+    end
+
+    vcbToggle = rowToggle(vcbg, "Aktifkan Anti VC Ban", "Cocok buat lu yang suka ngober", false, function(on)
+        if on then
+            vcbRunBypass()
+        else
+            vcbActive = false
+        end
+    end)
+
+    rowToggle(vcbg, "Mute Mic", "Pause publish suara (mute) setelah bypass", false, function(on)
+        vcbMuted = on
+        vcbPublishMute()
+    end)
 
     -- Main heartbeat/render loop
     local espTick = 0
@@ -25931,10 +26034,12 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 21, 2026",
             lines = {
+                "Added Inject Infinite Yield button in Utility",
+                "Added Anti Voice Ban",
+                "Added Troll tab and synced No Delay attachment system",
                 "Updated Fly V2 (smoother camera, ground-only landing, takeoff fix)",
                 "Updated Anti Attach protection",
                 "Redesigned Home tab layout",
-                "Added accordion dropdown UI across tabs",
                 "Renamed Anti Nuke to Anti All and moved NoClip into it",
                 "Added Anti Throw, No Hitbox, Anti Ragdoll, God Mode, Anti Crash, Anti Gameplay Paused, and Anti Joker",
                 "Added Tool Click TP and Instant Interact in Utility",
@@ -30996,6 +31101,20 @@ end)()
         notify("Utility", on and "Instant Interact aktif" or "Instant Interact dimatikan", on and C.Green or C.Blue)
     end)
 
+    rowButton(uGroup, "Inject Infinite Yield", function()
+        notify("Utility", "Memuat Infinite Yield...", C.Blue)
+        task.spawn(function()
+            local ok, err = pcall(function()
+                loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
+            end)
+            if ok then
+                notify("Utility", "Infinite Yield berhasil dimuat", C.Green)
+            else
+                notify("Utility", "Gagal memuat Infinite Yield: " .. tostring(err), C.Red or C.Blue)
+            end
+        end)
+    end)
+
     UtilityExtras.shutdown = function()
         clickTpOn = false
         removeClickTpTool()
@@ -31146,12 +31265,1371 @@ end)()
     end)
 end)()
 
+
+--// ====================== BAGIAN 2B: TAB TROLL ==========================
+local TrollAddon = { shutdown = function() end }
+;(function()
+    local TAB = "Troll"
+    if tabs[TAB] or pages[TAB] then return end
+
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local UserInputService = game:GetService("UserInputService")
+    local LocalPlayer = Players.LocalPlayer
+
+    -- Sidebar tab right after "FlyV2" (or "Fly")
+    local anchorIdx = table.find(TAB_ORDER, "FlyV2") or table.find(TAB_ORDER, "Fly")
+    table.insert(TAB_ORDER, anchorIdx and (anchorIdx + 1) or (#TAB_ORDER + 1), TAB)
+    local tab = create("TextButton", {
+        Name = TAB, ZIndex = 2, BackgroundColor3 = C.Text, BackgroundTransparency = 1,
+        AutoButtonColor = false, Text = "", Parent = TabList,
+    })
+    corner(tab, 10)
+    tabs[TAB], pages[TAB] = tab, newPage(TAB)
+    tabLabels[TAB] = label({
+        Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -14, 1, 0),
+        Text = "Troll", Font = F.Semi, Parent = tab,
+    })
+    tab.MouseEnter:Connect(function()
+        if currentTab ~= TAB then
+            tween(tab, { BackgroundTransparency = 0.93 }, 0.12)
+        end
+    end)
+    tab.MouseLeave:Connect(function()
+        if currentTab ~= TAB then
+            tween(tab, { BackgroundTransparency = 1 }, 0.12)
+        end
+    end)
+    tab.MouseButton1Click:Connect(function()
+        selectTab(TAB)
+    end)
+
+    local refBox = TabList:FindFirstChild("TabBox_FlyV2") or TabList:FindFirstChild("TabBox_Fly")
+    local newBox = TabList:FindFirstChild("TabBox_" .. TAB)
+    if not newBox then
+        if refBox then
+            newBox = refBox:Clone()
+            newBox.Name = "TabBox_" .. TAB
+            newBox.Parent = TabList
+        else
+            newBox = create("Frame", {
+                Name = "TabBox_" .. TAB, BackgroundColor3 = C.Cell,
+                BorderSizePixel = 0, ZIndex = 0, Parent = TabList,
+            })
+            corner(newBox, 11)
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255), Transparency = 0.78,
+                Thickness = 1, Parent = newBox,
+            })
+        end
+    end
+
+    -- Re-layout sidebar tabs uniformly
+    do
+        local y = 6
+        local BTN_H, V_GAP = 32, 5
+        for _, name in ipairs(TAB_ORDER) do
+            local t, lbl = tabs[name], tabLabels[name]
+            if t and lbl then
+                lbl.Position = UDim2.new(0, 12, 0, 0)
+                lbl.Size = UDim2.new(1, -18, 1, 0)
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+                t.Position = UDim2.fromOffset(6, y)
+                t.Size = UDim2.new(1, -12, 0, BTN_H)
+
+                local bx = TabList:FindFirstChild("TabBox_" .. name)
+                if bx then
+                    bx.Position, bx.Size = t.Position, t.Size
+                end
+                y = y + BTN_H + V_GAP
+            end
+        end
+        TabList.Size = UDim2.new(1, 0, 0, y + 6)
+        if TabList.Parent and TabList.Parent:IsA("ScrollingFrame") then
+            TabList.Parent.CanvasSize = UDim2.new(0, 0, 0, y + 6)
+        end
+    end
+
+    local page = pages[TAB]
+
+    --// ----- State -----
+    local selectedTarget = nil
+    local noDelay = false
+    local activeKey = nil
+    local activeConn = nil
+    local activeTrack = nil
+    local activeOnceConn = nil
+    local alignPos, alignOri, alignAtt0, alignAtt1 = nil, nil, nil, nil
+    local animCache = {}
+    local activeToken = nil
+    local noDelayApplied = false
+    local sethiddenprop_ = (type(sethiddenproperty) == "function") and sethiddenproperty or nil
+    local hasInstanceHandle = (typeof(InstanceHandle) == "table") and (type(InstanceHandle.new) == "function")
+    local canUsePhysicsRep = (sethiddenprop_ ~= nil) and hasInstanceHandle
+
+    local function applyNoDelay(myHRP, targetHRP)
+        if not myHRP then return end
+        local parent = myHRP.Parent
+        if parent then
+            for _, d in ipairs(parent:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    d.CanCollide = false
+                end
+            end
+        end
+        if canUsePhysicsRep and targetHRP then
+            pcall(sethiddenprop_, myHRP, "PhysicsRepRootPart", targetHRP)
+            pcall(sethiddenprop_, myHRP, "PhysicsRepRootRef", InstanceHandle.new(targetHRP))
+        end
+        noDelayApplied = true
+    end
+
+    local function clearNoDelay(myHRP)
+        if canUsePhysicsRep and myHRP then
+            pcall(sethiddenprop_, myHRP, "PhysicsRepRootPart", myHRP)
+            pcall(sethiddenprop_, myHRP, "PhysicsRepRootRef", InstanceHandle.new(myHRP))
+        end
+        noDelayApplied = false
+    end
+
+    local function resolveAnimationId(animationId)
+        local match = tostring(animationId or ""):match("%d+")
+        if not match then return animationId end
+        if animCache[match] then return animCache[match] end
+        local ok, result = pcall(function()
+            return game:GetObjects("rbxassetid://" .. match)
+        end)
+        if ok and result and result[1] then
+            local foundId
+            local function scan(inst)
+                if inst:IsA("Animation") then
+                    foundId = inst.AnimationId
+                    return
+                end
+                for _, ch in ipairs(inst:GetChildren()) do
+                    scan(ch)
+                    if foundId then return end
+                end
+            end
+            for _, v in ipairs(result) do
+                scan(v)
+                if foundId then break end
+            end
+            if foundId then
+                animCache[match] = foundId
+                return foundId
+            end
+        end
+        local fallback = "rbxassetid://" .. match
+        animCache[match] = fallback
+        return fallback
+    end
+    local savedCamType, savedCamSubject, savedCamCFrame = nil, nil, nil
+    local spectateActive = false
+    local followConn = nil
+    local syncEmoteConn = nil
+    local syncEmoteTracks = {}
+    local freecamActive = false
+    local freecamConn = nil
+    local freecamSaved = nil
+    local freecamCF = nil
+    local freecamRot = Vector2.new(0, 0)
+    local modeButtons = {}
+    local statusLabel = nil
+    local targetLabel = nil
+    local pageConns = {}
+
+    local function setStatus(msg)
+        if statusLabel and statusLabel.Parent then
+            statusLabel.Text = msg
+        end
+    end
+
+    local function refreshButtonVisuals()
+        for key, btn in pairs(modeButtons) do
+            if btn and btn.Parent then
+                local isOn = false
+                if key == activeKey then
+                    isOn = true
+                elseif key == "Spectate" and spectateActive then
+                    isOn = true
+                elseif key == "Follow" and followConn ~= nil then
+                    isOn = true
+                elseif key == "Sync Emote" and syncEmoteConn ~= nil then
+                    isOn = true
+                elseif key == "Freecam" and freecamActive then
+                    isOn = true
+                end
+                btn.BackgroundColor3 = isOn and Color3.fromRGB(245, 245, 245) or C.Cell2
+                btn.TextColor3 = isOn and Color3.fromRGB(16, 16, 18) or C.White
+            end
+        end
+    end
+
+    local function getCharParts(plr)
+        local char = plr and plr.Character
+        if not char then return nil, nil, nil end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        return char, hrp, hum
+    end
+
+    local function getUpperTorso(char)
+        return char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
+    end
+
+    local function getRootYOffset(char, hrp)
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hip = hum and hum.HipHeight or 2
+        if hum and hum.RigType == Enum.HumanoidRigType.R6 then
+            return hip + (hrp and hrp.Size.Y * 0.5 or 1)
+        end
+        return hip + (hrp and hrp.Size.Y * 0.5 or 1)
+    end
+
+    local function getTargetTorsoMetrics(tChar, tHRP)
+        local ut = getUpperTorso(tChar)
+        local head = tChar:FindFirstChild("Head")
+        local utLocal = ut and tHRP.CFrame:PointToObjectSpace(ut.Position) or Vector3.new(0, 0.5, 0)
+        local headLocal = head and tHRP.CFrame:PointToObjectSpace(head.Position) or Vector3.new(0, 1.5, 0)
+        local utSize = ut and ut.Size or Vector3.new(2, 2, 1)
+        local headSize = head and head.Size or Vector3.new(1.2, 1.2, 1.2)
+        return {
+            utCenter = utLocal,
+            utTop = utLocal.Y + utSize.Y * 0.5,
+            utWidth = utSize.X,
+            utDepth = utSize.Z,
+            headCenter = headLocal,
+            headTop = headLocal.Y + headSize.Y * 0.5,
+        }
+    end
+
+    local function restoreCamera()
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        if savedCamType ~= nil then
+            pcall(function() cam.CameraType = savedCamType end)
+            savedCamType = nil
+        end
+        if savedCamSubject ~= nil then
+            pcall(function() cam.CameraSubject = savedCamSubject end)
+            savedCamSubject = nil
+        else
+            local _, _, lHum = getCharParts(LocalPlayer)
+            if lHum then
+                pcall(function() cam.CameraSubject = lHum end)
+            end
+        end
+        if savedCamCFrame ~= nil then
+            pcall(function() cam.CFrame = savedCamCFrame end)
+            savedCamCFrame = nil
+        end
+    end
+
+    local function saveCamera()
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        if savedCamType == nil then savedCamType = cam.CameraType end
+        if savedCamSubject == nil then savedCamSubject = cam.CameraSubject end
+    end
+
+    local function clearAlign()
+        if alignPos then pcall(function() alignPos:Destroy() end) alignPos = nil end
+        if alignOri then pcall(function() alignOri:Destroy() end) alignOri = nil end
+        if alignAtt0 then pcall(function() alignAtt0:Destroy() end) alignAtt0 = nil end
+        if alignAtt1 then pcall(function() alignAtt1:Destroy() end) alignAtt1 = nil end
+        local _, myHRP = getCharParts(LocalPlayer)
+        if myHRP then
+            for _, ch in ipairs(myHRP:GetChildren()) do
+                if ch.Name:sub(1, 5) == "Troll" then
+                    pcall(function() ch:Destroy() end)
+                end
+            end
+        end
+    end
+
+    local function ensureAlign(myHRP, targetHRP, relCF)
+        if not myHRP or not targetHRP then return nil, nil end
+        if not alignPos or not alignPos.Parent or not alignAtt0 or alignAtt0.Parent ~= myHRP or not alignAtt1 or alignAtt1.Parent ~= targetHRP then
+            clearAlign()
+            for _, ch in ipairs(targetHRP:GetChildren()) do
+                if ch.Name == "TrollAtt1" then
+                    pcall(function() ch:Destroy() end)
+                end
+            end
+            alignAtt0 = Instance.new("Attachment")
+            alignAtt0.Name = "TrollAtt0"
+            alignAtt0.Parent = myHRP
+
+            alignAtt1 = Instance.new("Attachment")
+            alignAtt1.Name = "TrollAtt1"
+            alignAtt1.CFrame = relCF or CFrame.new()
+            alignAtt1.Parent = targetHRP
+
+            alignPos = Instance.new("AlignPosition")
+            alignPos.Name = "TrollAlignPos"
+            alignPos.Attachment0 = alignAtt0
+            alignPos.Attachment1 = alignAtt1
+            alignPos.MaxForce = math.huge
+            alignPos.MaxVelocity = math.huge
+            alignPos.Responsiveness = 200
+            alignPos.Parent = myHRP
+
+            alignOri = Instance.new("AlignOrientation")
+            alignOri.Name = "TrollAlignOri"
+            alignOri.Attachment0 = alignAtt0
+            alignOri.Attachment1 = alignAtt1
+            alignOri.MaxTorque = math.huge
+            alignOri.Responsiveness = 200
+            alignOri.Parent = myHRP
+        end
+        return alignPos, alignOri
+    end
+
+    local function stopAttachment()
+        activeToken = nil
+        if activeConn then pcall(function() activeConn:Disconnect() end) activeConn = nil end
+        if activeOnceConn then pcall(function() activeOnceConn:Disconnect() end) activeOnceConn = nil end
+        if activeTrack then
+            pcall(function() activeTrack:Stop() end)
+            pcall(function() activeTrack:Destroy() end)
+            activeTrack = nil
+        end
+        local _, lHRP, lHum = getCharParts(LocalPlayer)
+        if lHRP then
+            clearNoDelay(lHRP)
+        end
+        clearAlign()
+        if lHum then
+            pcall(function()
+                lHum.PlatformStand = false
+                lHum.Sit = false
+                for _, v in ipairs(lHum:GetPlayingAnimationTracks()) do
+                    local pr = v.Priority
+                    if pr == Enum.AnimationPriority.Action
+                        or pr == Enum.AnimationPriority.Action2
+                        or pr == Enum.AnimationPriority.Action3
+                        or pr == Enum.AnimationPriority.Action4 then
+                        v:Stop()
+                    end
+                end
+            end)
+        end
+        if activeKey == "Orbit" or activeKey == "Ghost" then
+            restoreCamera()
+        end
+        activeKey = nil
+        refreshButtonVisuals()
+    end
+
+    local function stopSpectate()
+        if not spectateActive then return end
+        spectateActive = false
+        restoreCamera()
+        refreshButtonVisuals()
+    end
+
+    local function stopFollow()
+        if followConn then pcall(function() followConn:Disconnect() end) followConn = nil end
+        refreshButtonVisuals()
+    end
+
+    local function stopSyncEmote()
+        if syncEmoteConn then pcall(function() syncEmoteConn:Disconnect() end) syncEmoteConn = nil end
+        for id, tr in pairs(syncEmoteTracks) do
+            pcall(function() tr:Stop(0.15) end)
+            pcall(function() tr:Destroy() end)
+            syncEmoteTracks[id] = nil
+        end
+        refreshButtonVisuals()
+    end
+
+    local function stopFreecam()
+        if not freecamActive then return end
+        freecamActive = false
+        if freecamConn then pcall(function() freecamConn:Disconnect() end) freecamConn = nil end
+        local cam = workspace.CurrentCamera
+        if freecamSaved then
+            if cam then
+                pcall(function() cam.CameraType = freecamSaved.camType end)
+                pcall(function() cam.CameraSubject = freecamSaved.camSubject end)
+            end
+            local _, lHRP, lHum = getCharParts(LocalPlayer)
+            if lHRP then pcall(function() lHRP.Anchored = freecamSaved.anchored end) end
+            if lHum then pcall(function() lHum.WalkSpeed = freecamSaved.walkSpeed end) end
+            freecamSaved = nil
+        else
+            restoreCamera()
+        end
+        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        refreshButtonVisuals()
+    end
+
+    local function stopAll()
+        stopAttachment()
+        stopSpectate()
+        stopFollow()
+        stopSyncEmote()
+        stopFreecam()
+        setStatus("All Troll actions stopped.")
+    end
+
+    local function playAnim(hum, animId, timePos, priority, once, speed, direct)
+        if not hum or not animId then return nil end
+        local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+        local anim = Instance.new("Animation")
+        if direct then
+            local match = tostring(animId):match("%d+")
+            anim.AnimationId = match and ("rbxassetid://" .. match) or tostring(animId)
+        else
+            anim.AnimationId = resolveAnimationId(animId)
+        end
+        local ok, tr = pcall(function() return animator:LoadAnimation(anim) end)
+        pcall(function() anim:Destroy() end)
+        if not ok or not tr then return nil end
+        tr.Priority = priority or Enum.AnimationPriority.Action
+        if once then
+            tr.Looped = false
+            pcall(function() tr:Play() end)
+        elseif timePos then
+            tr.Looped = false
+            pcall(function()
+                tr:Play()
+                tr.TimePosition = timePos
+                tr:AdjustSpeed(0)
+            end)
+        else
+            tr.Looped = true
+            pcall(function() tr:Play() end)
+        end
+        if speed and not timePos then
+            pcall(function() tr:AdjustSpeed(speed) end)
+        end
+        return tr
+    end
+
+    local function toggleAttachmentAction(key, cfg)
+        if activeKey == key then
+            stopAttachment()
+            setStatus(key .. " OFF")
+            return
+        end
+        if not selectedTarget or selectedTarget == LocalPlayer then
+            setStatus("Select a target player first.")
+            return
+        end
+        local tChar, tHRP = getCharParts(selectedTarget)
+        local lChar, lHRP, lHum = getCharParts(LocalPlayer)
+        if not tChar or not tHRP or not lChar or not lHRP or not lHum then
+            setStatus("Target or character not ready.")
+            return
+        end
+
+        stopAttachment()
+        stopFollow()
+        stopFreecam()
+
+        local token = {}
+        activeToken = token
+        activeKey = key
+        local targetRef = selectedTarget
+        local targetUserId = targetRef.UserId
+        refreshButtonVisuals()
+        setStatus(key .. " -> " .. targetRef.DisplayName .. (noDelay and " [No Delay]" or ""))
+
+        if cfg.AnimationId then
+            activeTrack = playAnim(lHum, cfg.AnimationId, cfg.TimePosition, cfg.Priority or Enum.AnimationPriority.Action4, cfg.Once, cfg.Speed, cfg.Direct)
+            if cfg.Once and activeTrack then
+                activeOnceConn = activeTrack.Stopped:Once(function()
+                    if activeToken == token and activeKey == key then
+                        stopAttachment()
+                        setStatus(key .. " finished.")
+                    end
+                end)
+            end
+        end
+
+        if cfg.SpectateTarget or cfg.OrbitCamera then
+            saveCamera()
+            local cam = workspace.CurrentCamera
+            if cam and cfg.SpectateTarget then
+                pcall(function()
+                    cam.CameraType = Enum.CameraType.Follow
+                    cam.CameraSubject = tChar:FindFirstChildOfClass("Humanoid") or tHRP
+                end)
+            elseif cam and cfg.OrbitCamera then
+                pcall(function()
+                    cam.CameraType = Enum.CameraType.Scriptable
+                end)
+            end
+        end
+
+        task.spawn(function()
+            local startClock = os.clock()
+            local lastNoDelayState = false
+            local function calcRelCF(lc, tc, thrp, lhrp, elapsed)
+                if cfg.Place then
+                    local ok, worldCF = pcall(cfg.Place, lc, tc, thrp, lhrp, elapsed)
+                    if ok and typeof(worldCF) == "CFrame" then
+                        return thrp.CFrame:ToObjectSpace(worldCF)
+                    end
+                end
+                return cfg.Offset or CFrame.new()
+            end
+
+            while activeToken == token and activeKey == key do
+                if not targetRef or not targetRef.Parent or targetRef.UserId ~= targetUserId then
+                    stopAttachment()
+                    setStatus("Target unavailable; stopped " .. key)
+                    break
+                end
+                local tc, thrp = getCharParts(targetRef)
+                local lc, lhrp, lhum = getCharParts(LocalPlayer)
+                if not tc or not thrp or not lc or not lhrp or not lhum then
+                    stopAttachment()
+                    setStatus("Target unavailable; stopped " .. key)
+                    break
+                end
+
+                local elapsed = os.clock() - startClock
+                local relCF = calcRelCF(lc, tc, thrp, lhrp, elapsed)
+                ensureAlign(lhrp, thrp, relCF)
+
+                if cfg.Sit then
+                    pcall(function() lhum.Sit = true end)
+                elseif cfg.PlatformStand then
+                    pcall(function() lhum.PlatformStand = true end)
+                end
+
+                if cfg.Place and alignAtt1 then
+                    alignAtt1.CFrame = relCF
+                end
+
+                lhrp.CFrame = thrp.CFrame * relCF
+
+                if cfg.OnStep then
+                    pcall(cfg.OnStep, tc, thrp, lhum, elapsed)
+                end
+
+                if cfg.SpectateTarget then
+                    local cam = workspace.CurrentCamera
+                    local tHum = tc:FindFirstChildOfClass("Humanoid")
+                    if cam and tHum and cam.CameraSubject ~= tHum then
+                        cam.CameraSubject = tHum
+                    end
+                    if cam and cam.CameraType ~= Enum.CameraType.Follow then
+                        cam.CameraType = Enum.CameraType.Follow
+                    end
+                end
+
+                if cfg.OrbitCamera then
+                    local cam = workspace.CurrentCamera
+                    if cam then
+                        local ang = elapsed * 1.4
+                        local camPos = thrp.Position + Vector3.new(math.cos(ang) * 14, 5.5, math.sin(ang) * 14)
+                        cam.CameraType = Enum.CameraType.Scriptable
+                        cam.CFrame = CFrame.lookAt(camPos, thrp.Position + Vector3.new(0, 1.5, 0))
+                    end
+                end
+
+                lhrp.AssemblyLinearVelocity = thrp.AssemblyLinearVelocity
+                lhrp.AssemblyAngularVelocity = Vector3.zero
+
+                if noDelay then
+                    applyNoDelay(lhrp, thrp)
+                    RunService.Heartbeat:Wait()
+                else
+                    if lastNoDelayState then
+                        clearNoDelay(lhrp)
+                    end
+                    RunService.Stepped:Wait()
+                end
+                lastNoDelayState = noDelay
+            end
+
+            if activeToken ~= token then
+                return
+            end
+            clearAlign()
+        end)
+    end
+
+    --// ----- Action Definitions (100% safe RP / utility / visual) -----
+    local PLAYERS_ACTIONS = {
+        {
+            name = "Teleport",
+            run = function()
+                if not selectedTarget or selectedTarget == LocalPlayer then
+                    setStatus("Select a target player first.")
+                    return
+                end
+                local _, tHRP = getCharParts(selectedTarget)
+                local _, lHRP = getCharParts(LocalPlayer)
+                if tHRP and lHRP then
+                    lHRP.CFrame = tHRP.CFrame * CFrame.new(0, 0, 3)
+                    setStatus("Teleported to " .. selectedTarget.DisplayName)
+                end
+            end,
+        },
+        {
+            name = "Spectate",
+            run = function()
+                if spectateActive then
+                    stopSpectate()
+                    setStatus("Spectate OFF")
+                    return
+                end
+                if not selectedTarget or selectedTarget == LocalPlayer then
+                    setStatus("Select a target player first.")
+                    return
+                end
+                local tChar, tHRP, tHum = getCharParts(selectedTarget)
+                if not tChar then return end
+                saveCamera()
+                local cam = workspace.CurrentCamera
+                if cam then
+                    cam.CameraType = Enum.CameraType.Custom
+                    cam.CameraSubject = tHum or tHRP
+                    spectateActive = true
+                    refreshButtonVisuals()
+                    setStatus("Spectating " .. selectedTarget.DisplayName)
+                end
+            end,
+        },
+        {
+            name = "Headsit",
+            run = function()
+                toggleAttachmentAction("Headsit", {
+                    Offset = CFrame.new(0, 2, 0),
+                    Sit = true,
+                })
+            end,
+        },
+        {
+            name = "Stand",
+            run = function()
+                toggleAttachmentAction("Stand", {
+                    AnimationId = "13823324057",
+                    TimePosition = 4,
+                    Offset = CFrame.new(-3, 1, 0),
+                    Sit = false,
+                })
+            end,
+        },
+        {
+            name = "Backpack",
+            run = function()
+                toggleAttachmentAction("Backpack", {
+                    Offset = CFrame.new(0, 0, 1.2) * CFrame.Angles(0, -math.pi, 0),
+                    Sit = true,
+                })
+            end,
+        },
+        {
+            name = "Drag",
+            run = function()
+                toggleAttachmentAction("Drag", {
+                    AnimationId = "10714360343",
+                    TimePosition = 0.5,
+                    Offset = CFrame.new(0, -2.5, 1) * CFrame.Angles(-math.pi / 2, -math.pi, 0),
+                    Sit = false,
+                })
+            end,
+        },
+        {
+            name = "Follow",
+            run = function()
+                if followConn then
+                    stopFollow()
+                    setStatus("Follow OFF")
+                    return
+                end
+                if not selectedTarget or selectedTarget == LocalPlayer then
+                    setStatus("Select a target player first.")
+                    return
+                end
+                stopAttachment()
+                followConn = RunService.Heartbeat:Connect(function()
+                    local _, tHRP = getCharParts(selectedTarget)
+                    local _, _, lHum = getCharParts(LocalPlayer)
+                    if not tHRP or not lHum then
+                        stopFollow()
+                        return
+                    end
+                    lHum:MoveTo(tHRP.Position + tHRP.CFrame.LookVector * -4)
+                end)
+                refreshButtonVisuals()
+                setStatus("Following " .. selectedTarget.DisplayName)
+            end,
+        },
+        {
+            name = "Sync Emote",
+            run = function()
+                if syncEmoteConn then
+                    stopSyncEmote()
+                    setStatus("Sync Emote OFF")
+                    return
+                end
+                if not selectedTarget or selectedTarget == LocalPlayer then
+                    setStatus("Select a target player first.")
+                    return
+                end
+                syncEmoteConn = RunService.Heartbeat:Connect(function()
+                    local _, _, tHum = getCharParts(selectedTarget)
+                    local _, _, lHum = getCharParts(LocalPlayer)
+                    if not tHum or not lHum then return end
+                    local tAnim = tHum:FindFirstChildOfClass("Animator")
+                    local lAnim = lHum:FindFirstChildOfClass("Animator") or Instance.new("Animator", lHum)
+                    if not tAnim then return end
+                    local activeIds = {}
+                    for _, tr in ipairs(tAnim:GetPlayingAnimationTracks()) do
+                        local id = tr.Animation and tr.Animation.AnimationId
+                        if id and id ~= "" then
+                            activeIds[id] = tr
+                            if not syncEmoteTracks[id] then
+                                local a = Instance.new("Animation")
+                                a.AnimationId = id
+                                local ok, mine = pcall(function() return lAnim:LoadAnimation(a) end)
+                                pcall(function() a:Destroy() end)
+                                if ok and mine then
+                                    mine.Priority = Enum.AnimationPriority.Action
+                                    mine.Looped = tr.Looped
+                                    pcall(function() mine:Play(0.1) end)
+                                    syncEmoteTracks[id] = mine
+                                end
+                            end
+                            local mine = syncEmoteTracks[id]
+                            if mine and mine.IsPlaying then
+                                pcall(function()
+                                    if math.abs(mine.TimePosition - tr.TimePosition) > 0.25 then
+                                        mine.TimePosition = tr.TimePosition
+                                    end
+                                    mine:AdjustSpeed(tr.Speed)
+                                end)
+                            end
+                        end
+                    end
+                    for id, mine in pairs(syncEmoteTracks) do
+                        if not activeIds[id] then
+                            pcall(function() mine:Stop(0.15) end)
+                            pcall(function() mine:Destroy() end)
+                            syncEmoteTracks[id] = nil
+                        end
+                    end
+                end)
+                refreshButtonVisuals()
+                setStatus("Syncing emotes with " .. selectedTarget.DisplayName)
+            end,
+        },
+        {
+            name = "Freecam",
+            run = function()
+                if freecamActive then
+                    stopFreecam()
+                    setStatus("Freecam OFF")
+                    return
+                end
+                local cam = workspace.CurrentCamera
+                local _, lHRP, lHum = getCharParts(LocalPlayer)
+                if not cam then return end
+                freecamSaved = {
+                    camType = cam.CameraType,
+                    camSubject = cam.CameraSubject,
+                    anchored = lHRP and lHRP.Anchored or false,
+                    walkSpeed = lHum and lHum.WalkSpeed or 16,
+                }
+                if lHRP then lHRP.Anchored = true end
+                if lHum then lHum.WalkSpeed = 0 end
+                cam.CameraType = Enum.CameraType.Scriptable
+                freecamCF = cam.CFrame
+                local rx, ry = freecamCF:ToEulerAnglesYXZ()
+                freecamRot = Vector2.new(rx, ry)
+                freecamActive = true
+                freecamConn = RunService.RenderStepped:Connect(function(dt)
+                    if not freecamActive then return end
+                    local c = workspace.CurrentCamera
+                    if not c then return end
+                    if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+                        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+                        local d = UserInputService:GetMouseDelta()
+                        freecamRot = Vector2.new(
+                            math.clamp(freecamRot.X - d.Y * 0.004, -1.45, 1.45),
+                            freecamRot.Y - d.X * 0.004
+                        )
+                    else
+                        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                    end
+                    local rotCF = CFrame.Angles(0, freecamRot.Y, 0) * CFrame.Angles(freecamRot.X, 0, 0)
+                    local move = Vector3.zero
+                    if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += Vector3.new(0, 0, -1) end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.S) then move += Vector3.new(0, 0, 1) end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.A) then move += Vector3.new(-1, 0, 0) end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += Vector3.new(1, 0, 0) end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.E) or UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0, 1, 0) end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.Q) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move += Vector3.new(0, -1, 0) end
+                    local spd = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and 75 or 32
+                    if move.Magnitude > 0 then
+                        freecamCF = CFrame.new(freecamCF.Position + (rotCF:VectorToWorldSpace(move.Unit) * spd * dt)) * rotCF
+                    else
+                        freecamCF = CFrame.new(freecamCF.Position) * rotCF
+                    end
+                    c.CFrame = freecamCF
+                end)
+                refreshButtonVisuals()
+                setStatus("Freecam ON (WASD + RMB)")
+            end,
+        },
+    }
+
+    local LOVE_ACTIONS = {
+        {
+            name = "Hug",
+            run = function()
+                toggleAttachmentAction("Hug", {
+                    AnimationId = "106015468107052",
+                    Priority = Enum.AnimationPriority.Action4,
+                    Offset = CFrame.new(0, 0, -1.37) * CFrame.Angles(0, math.pi, 0),
+                    PlatformStand = true,
+                })
+            end,
+        },
+        {
+            name = "Back Hug",
+            run = function()
+                toggleAttachmentAction("Back Hug", {
+                    AnimationId = "135666457483077",
+                    Priority = Enum.AnimationPriority.Action4,
+                    PlatformStand = true,
+                    Place = function(lChar, tChar, tHRP)
+                        local t1 = getUpperTorso(tChar)
+                        local t2 = getUpperTorso(lChar)
+                        local z = ((t1 and t1.Size.Z or 1) + (t2 and t2.Size.Z or 1)) * 0.5 - 0.15
+                        return tHRP.CFrame * CFrame.new(0, 0, z)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Quick Kiss",
+            run = function()
+                toggleAttachmentAction("Quick Kiss", {
+                    AnimationId = "134766680518078",
+                    Priority = Enum.AnimationPriority.Action4,
+                    Offset = CFrame.new(0, 0, -1.52) * CFrame.Angles(0, math.pi, 0),
+                    PlatformStand = true,
+                    Once = true,
+                })
+            end,
+        },
+        {
+            name = "Quick Hug",
+            run = function()
+                toggleAttachmentAction("Quick Hug", {
+                    AnimationId = "105695191147981",
+                    Priority = Enum.AnimationPriority.Action4,
+                    Offset = CFrame.new(0, 0, -1.37) * CFrame.Angles(0, math.pi, 0),
+                    PlatformStand = true,
+                    Once = true,
+                })
+            end,
+        },
+        {
+            name = "Kiss",
+            run = function()
+                toggleAttachmentAction("Kiss", {
+                    AnimationId = "134766680518078",
+                    Priority = Enum.AnimationPriority.Action4,
+                    Offset = CFrame.new(0, 0, -1.52) * CFrame.Angles(0, math.pi, 0),
+                    PlatformStand = true,
+                })
+            end,
+        },
+        {
+            name = "Hold Hands",
+            run = function()
+                toggleAttachmentAction("Hold Hands", {
+                    PlatformStand = false,
+                    Place = function(lChar, tChar, tHRP)
+                        local m = getTargetTorsoMetrics(tChar, tHRP)
+                        local off = Vector3.new(m.utWidth * 0.5 + 1.3, 0, 0)
+                        return tHRP.CFrame * CFrame.new(off)
+                    end,
+                })
+            end,
+        },
+    }
+
+    local CARRY_ACTIONS = {
+        {
+            name = "Piggyback",
+            run = function()
+                toggleAttachmentAction("Piggyback", {
+                    AnimationId = "120027485463142",
+                    Priority = Enum.AnimationPriority.Action4,
+                    PlatformStand = true,
+                    Place = function(_, tChar, tHRP)
+                        local m = getTargetTorsoMetrics(tChar, tHRP)
+                        return tHRP.CFrame * CFrame.new(0, m.utTop - 0.73, m.utDepth * 0.5 + 0.55)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Piggyback 2",
+            run = function()
+                toggleAttachmentAction("Piggyback 2", {
+                    AnimationId = "115900505866868",
+                    Priority = Enum.AnimationPriority.Action4,
+                    PlatformStand = true,
+                    Place = function(_, tChar, tHRP)
+                        local m = getTargetTorsoMetrics(tChar, tHRP)
+                        return tHRP.CFrame * CFrame.new(0, m.utTop - 0.73, m.utDepth * 0.5 + 0.55)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Carry High",
+            run = function()
+                toggleAttachmentAction("Carry High", {
+                    AnimationId = "110931537942183",
+                    Priority = Enum.AnimationPriority.Action4,
+                    PlatformStand = true,
+                    Place = function(_, tChar, tHRP)
+                        local m = getTargetTorsoMetrics(tChar, tHRP)
+                        return tHRP.CFrame * CFrame.new(0.45, m.utTop + 0.03, -0.73)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Shoulder Sit",
+            run = function()
+                toggleAttachmentAction("Shoulder Sit", {
+                    AnimationId = "78710299150565",
+                    Priority = Enum.AnimationPriority.Action4,
+                    PlatformStand = true,
+                    Place = function(_, tChar, tHRP)
+                        local m = getTargetTorsoMetrics(tChar, tHRP)
+                        return tHRP.CFrame * CFrame.new(m.utWidth * 0.5 + 0.9, m.headTop + 0.23, -0.17)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Sit on Head",
+            run = function()
+                toggleAttachmentAction("Sit on Head", {
+                    AnimationId = "78710299150565",
+                    Priority = Enum.AnimationPriority.Action4,
+                    PlatformStand = true,
+                    Place = function(_, tChar, tHRP)
+                        local m = getTargetTorsoMetrics(tChar, tHRP)
+                        return tHRP.CFrame * CFrame.new(0, m.headTop + 0.49, 0)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Headstand",
+            run = function()
+                toggleAttachmentAction("Headstand", {
+                    PlatformStand = true,
+                    Place = function(_, tChar, tHRP)
+                        local m = getTargetTorsoMetrics(tChar, tHRP)
+                        return tHRP.CFrame * CFrame.new(0, m.headTop + 0.69, 0) * CFrame.Angles(0, 0, math.pi)
+                    end,
+                })
+            end,
+        },
+    }
+
+    local TROLL_ACTIONS = {
+        {
+            name = "Orbit",
+            run = function()
+                toggleAttachmentAction("Orbit", {
+                    PlatformStand = true,
+                    OrbitCamera = true,
+                    Place = function(_, _, tHRP, _, t)
+                        local angle = 66.8 * t
+                        local r = 8.95 - 4.4 * math.cos(2.2439947525641379 * t)
+                        local pos = tHRP.Position + Vector3.new(math.cos(angle) * r, 1.5, math.sin(angle) * r)
+                        return CFrame.lookAt(pos, tHRP.Position)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Spin",
+            run = function()
+                toggleAttachmentAction("Spin", {
+                    PlatformStand = true,
+                    Place = function(_, _, tHRP, _, t)
+                        local angle = -3 * t
+                        local pos = tHRP.Position + Vector3.new(math.cos(angle) * 7, 0.5, math.sin(angle) * 7)
+                        return CFrame.lookAt(pos, tHRP.Position)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Ghost",
+            run = function()
+                toggleAttachmentAction("Ghost", {
+                    PlatformStand = true,
+                    SpectateTarget = true,
+                    Place = function(_, _, tHRP)
+                        return tHRP.CFrame * CFrame.new(0, -23.8, 0)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Block View",
+            run = function()
+                toggleAttachmentAction("Block View", {
+                    PlatformStand = true,
+                    Place = function(_, tChar, tHRP)
+                        local head = tChar:FindFirstChild("Head")
+                        local baseCF = head and head.CFrame or tHRP.CFrame
+                        return baseCF * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.pi, 0)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Slap",
+            run = function()
+                toggleAttachmentAction("Slap", {
+                    AnimationId = "108225134235478",
+                    Priority = Enum.AnimationPriority.Action4,
+                    Offset = CFrame.new(0, 0, -2.52) * CFrame.Angles(0, math.pi, 0),
+                    PlatformStand = true,
+                    Once = true,
+                })
+            end,
+        },
+    }
+
+    --// ----- Build UI (Obsidian Monochrome + ASCII v/^ Accordions) -----
+    local nextOrder = 1
+    local function getOrder()
+        local o = nextOrder
+        nextOrder += 1
+        return o
+    end
+
+    -- Target Selector Card
+    local targetCard = create("Frame", {
+        LayoutOrder = getOrder(),
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = C.Cell,
+        BorderSizePixel = 0,
+        Parent = page,
+    })
+    corner(targetCard, 12)
+    create("UIStroke", {
+        Color = Color3.fromRGB(255, 255, 255), Transparency = 0.85,
+        Thickness = 1, Parent = targetCard,
+    })
+    create("UIPadding", {
+        PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
+        PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
+        Parent = targetCard,
+    })
+    create("UIListLayout", {
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding = UDim.new(0, 8),
+        Parent = targetCard,
+    })
+
+    local hdrRow = create("Frame", {
+        LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 22),
+        BackgroundTransparency = 1, Parent = targetCard,
+    })
+    targetLabel = label({
+        Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, -135, 1, 0),
+        Text = "Target: None", TextSize = 13, Font = F.Semi,
+        TextColor3 = C.White, TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = hdrRow,
+    })
+
+    local stopBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        Size = UDim2.fromOffset(66, 22),
+        BackgroundColor3 = C.Cell2, BorderSizePixel = 0,
+        Text = "Stop All", TextSize = 11, Font = F.Semi,
+        TextColor3 = C.White, AutoButtonColor = false, Parent = hdrRow,
+    })
+    corner(stopBtn, 7)
+    stopBtn.MouseButton1Click:Connect(function()
+        if playUiSfx then pcall(playUiSfx, "click") end
+        stopAll()
+    end)
+
+    local noDelayBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -72, 0.5, 0),
+        Size = UDim2.fromOffset(62, 22),
+        BackgroundColor3 = C.Cell2, BorderSizePixel = 0,
+        Text = "No Delay", TextSize = 10, Font = F.Semi,
+        TextColor3 = C.White, AutoButtonColor = false, Parent = hdrRow,
+    })
+    corner(noDelayBtn, 7)
+    noDelayBtn.MouseButton1Click:Connect(function()
+        if playUiSfx then pcall(playUiSfx, "click") end
+        noDelay = not noDelay
+        noDelayBtn.BackgroundColor3 = noDelay and Color3.fromRGB(245, 245, 245) or C.Cell2
+        noDelayBtn.TextColor3 = noDelay and Color3.fromRGB(16, 16, 18) or C.White
+        local extra = (noDelay and not canUsePhysicsRep) and " (executor tanpa sethiddenproperty/InstanceHandle)" or ""
+        setStatus("No Delay: " .. (noDelay and "ON" or "OFF") .. extra)
+    end)
+
+    -- Search + Refresh row
+    local searchRow = create("Frame", {
+        LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 28),
+        BackgroundTransparency = 1, Parent = targetCard,
+    })
+    local searchBox = create("TextBox", {
+        Size = UDim2.new(1, -74, 1, 0),
+        BackgroundColor3 = C.Cell2, BorderSizePixel = 0,
+        PlaceholderText = "Search player...",
+        PlaceholderColor3 = Color3.fromRGB(145, 145, 155),
+        Text = "", TextSize = 12, Font = F.Reg or F.Semi,
+        TextColor3 = C.White, ClearTextOnFocus = false,
+        TextXAlignment = Enum.TextXAlignment.Left, Parent = searchRow,
+    })
+    corner(searchBox, 8)
+    create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 8), Parent = searchBox })
+
+    local refreshBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, 0, 0, 0),
+        Size = UDim2.fromOffset(68, 28),
+        BackgroundColor3 = C.Cell2, BorderSizePixel = 0,
+        Text = "Refresh", TextSize = 11, Font = F.Semi,
+        TextColor3 = C.White, AutoButtonColor = false, Parent = searchRow,
+    })
+    corner(refreshBtn, 8)
+
+    local playerScroll = create("ScrollingFrame", {
+        LayoutOrder = 3,
+        Size = UDim2.new(1, 0, 0, 96),
+        BackgroundColor3 = Color3.fromRGB(18, 18, 20),
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Parent = targetCard,
+    })
+    corner(playerScroll, 8)
+    create("UIPadding", {
+        PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4),
+        PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4),
+        Parent = playerScroll,
+    })
+    create("UIListLayout", {
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding = UDim.new(0, 3),
+        Parent = playerScroll,
+    })
+
+    statusLabel = label({
+        LayoutOrder = 4,
+        Size = UDim2.new(1, 0, 0, 16),
+        Text = "Select a player, then pick an action.",
+        TextSize = 11, Font = F.Semi,
+        TextColor3 = Color3.fromRGB(190, 190, 200),
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = targetCard,
+    })
+
+    local function rebuildPlayerList()
+        for _, child in ipairs(playerScroll:GetChildren()) do
+            if child:IsA("TextButton") then child:Destroy() end
+        end
+        local q = string.lower(searchBox.Text or "")
+        local list = {}
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local dn = string.lower(plr.DisplayName or "")
+                local un = string.lower(plr.Name or "")
+                if q == "" or string.find(dn, q, 1, true) or string.find(un, q, 1, true) then
+                    table.insert(list, plr)
+                end
+            end
+        end
+        table.sort(list, function(a, b)
+            return string.lower(a.DisplayName) < string.lower(b.DisplayName)
+        end)
+        for i, plr in ipairs(list) do
+            local isSel = (selectedTarget == plr)
+            local b = create("TextButton", {
+                LayoutOrder = i,
+                Size = UDim2.new(1, 0, 0, 24),
+                BackgroundColor3 = isSel and Color3.fromRGB(245, 245, 245) or C.Cell2,
+                BorderSizePixel = 0,
+                Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
+                TextSize = 11, Font = F.Semi,
+                TextColor3 = isSel and Color3.fromRGB(16, 16, 18) or C.White,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                AutoButtonColor = false, Parent = playerScroll,
+            })
+            corner(b, 6)
+            create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = b })
+            b.MouseButton1Click:Connect(function()
+                if playUiSfx then pcall(playUiSfx, "click") end
+                selectedTarget = plr
+                targetLabel.Text = "Target: " .. plr.DisplayName
+                setStatus("Selected " .. plr.DisplayName .. " (@" .. plr.Name .. ")")
+                rebuildPlayerList()
+            end)
+        end
+    end
+
+    refreshBtn.MouseButton1Click:Connect(function()
+        if playUiSfx then pcall(playUiSfx, "click") end
+        rebuildPlayerList()
+    end)
+    table.insert(pageConns, searchBox:GetPropertyChangedSignal("Text"):Connect(rebuildPlayerList))
+    table.insert(pageConns, Players.PlayerAdded:Connect(rebuildPlayerList))
+    table.insert(pageConns, Players.PlayerRemoving:Connect(function(plr)
+        if selectedTarget == plr then
+            stopAll()
+            selectedTarget = nil
+            targetLabel.Text = "Target: None"
+        end
+        task.defer(rebuildPlayerList)
+    end))
+    table.insert(pageConns, LocalPlayer.CharacterAdded:Connect(function()
+        stopAttachment()
+        stopFollow()
+        stopSyncEmote()
+        stopFreecam()
+    end))
+
+    rebuildPlayerList()
+
+    -- Accordion Dropdown Builder (ASCII v / ^ arrows, matching HAMA UI)
+    local function addAccordion(title, actions, defaultOpen)
+        local isOpen = defaultOpen == true
+        local wrap = create("Frame", {
+            LayoutOrder = getOrder(),
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundColor3 = C.Cell,
+            BorderSizePixel = 0,
+            Parent = page,
+        })
+        corner(wrap, 12)
+        create("UIStroke", {
+            Color = Color3.fromRGB(255, 255, 255), Transparency = 0.85,
+            Thickness = 1, Parent = wrap,
+        })
+        create("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 0),
+            Parent = wrap,
+        })
+
+        local hdr = create("TextButton", {
+            LayoutOrder = 1,
+            Size = UDim2.new(1, 0, 0, 36),
+            BackgroundTransparency = 1,
+            Text = "", AutoButtonColor = false, Parent = wrap,
+        })
+        label({
+            Position = UDim2.new(0, 14, 0, 0),
+            Size = UDim2.new(1, -44, 1, 0),
+            Text = title .. " (" .. tostring(#actions) .. ")",
+            TextSize = 13, Font = F.Semi,
+            TextColor3 = C.White, Parent = hdr,
+        })
+        local arrowLbl = label({
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -14, 0.5, 0),
+            Size = UDim2.fromOffset(20, 20),
+            Text = isOpen and "^" or "v",
+            TextSize = 12, Font = F.Bold,
+            TextColor3 = C.White,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            Parent = hdr,
+        })
+
+        local body = create("Frame", {
+            LayoutOrder = 2,
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Visible = isOpen,
+            Parent = wrap,
+        })
+        create("UIPadding", {
+            PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 10),
+            PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
+            Parent = body,
+        })
+        create("UIGridLayout", {
+            CellSize = UDim2.new(0.5, -4, 0, 30),
+            CellPadding = UDim2.new(0, 8, 0, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Parent = body,
+        })
+
+        for i, item in ipairs(actions) do
+            local btn = create("TextButton", {
+                LayoutOrder = i,
+                BackgroundColor3 = C.Cell2,
+                BorderSizePixel = 0,
+                Text = item.name,
+                TextSize = 12, Font = F.Semi,
+                TextColor3 = C.White,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                AutoButtonColor = false, Parent = body,
+            })
+            corner(btn, 8)
+            modeButtons[item.name] = btn
+            btn.MouseButton1Click:Connect(function()
+                if playUiSfx then pcall(playUiSfx, "click") end
+                item.run()
+            end)
+        end
+
+        hdr.MouseButton1Click:Connect(function()
+            if playUiSfx then pcall(playUiSfx, "click") end
+            isOpen = not isOpen
+            arrowLbl.Text = isOpen and "^" or "v"
+            body.Visible = isOpen
+        end)
+    end
+
+    addAccordion("Players", PLAYERS_ACTIONS, true)
+    addAccordion("Love", LOVE_ACTIONS, false)
+    addAccordion("Carry", CARRY_ACTIONS, false)
+    addAccordion("Troll", TROLL_ACTIONS, false)
+
+    TrollAddon.shutdown = function()
+        stopAll()
+        for _, c in ipairs(pageConns) do
+            pcall(function() c:Disconnect() end)
+        end
+        table.clear(pageConns)
+    end
+end)()
+
 ScreenGui.Destroying:Connect(function()
     pcall(Guard.shutdown)
     pcall(Fly.stop)
     pcall(AntiAllAddon.shutdown)
     pcall(UtilityExtras.shutdown)
     pcall(FlyV2.shutdown)
+    pcall(TrollAddon.shutdown)
     pcall(Spectate.stop, true)
     pcall(Dex.shutdown)
     pcall(Visual.shutdown)
