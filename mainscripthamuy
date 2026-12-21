@@ -22571,7 +22571,7 @@ local MainTab = { shutdown = function() end }
         end)
     end
 
-    vcbToggle = rowToggle(vcbg, "Aktifkan Anti VC Ban", "Cocok buat lu yang suka ngober", false, function(on)
+    vcbToggle = rowToggle(vcbg, "Enable Anti VC Ban", "Voice chat utility toggle", false, function(on)
         if on then
             vcbRunBypass()
         else
@@ -22780,7 +22780,7 @@ local MainTab = { shutdown = function() end }
         end
     end
 
-    micFloatToggle = rowToggle(vcbg, "UI Mute Mic (Terpisah)", "Tampilkan mini UI floating khusus toggle Mute Mic", false, function(on)
+    micFloatToggle = rowToggle(vcbg, "Floating Mute Mic UI", "Show a compact floating Mute Mic switch", false, function(on)
         if on then
             createMicFloatGui()
         else
@@ -24439,7 +24439,7 @@ local OwnerUI = { onUsersUpdate = nil }
 
     local page = pages[TAB]
     local o = seq()
-    pageHeader(page, o(), "Owner Panel", "Announcement & kontrol pengguna HAMA")
+    pageHeader(page, o(), "Owner Panel", "Announcements & HAMA user controls")
 
     -- Bagian 1: Announcement Broadcast
     sectionTitle(page, o(), "Announcement")
@@ -24484,7 +24484,7 @@ local OwnerUI = { onUsersUpdate = nil }
         Size = UDim2.new(0.64, -16, 0, 32),
         BackgroundColor3 = C.Blue,
         AutoButtonColor = false,
-        Text = "Kirim Announcement",
+        Text = "Send Announcement",
         TextColor3 = C.White,
         Font = F.Bold,
         TextSize = 13,
@@ -24524,14 +24524,14 @@ local OwnerUI = { onUsersUpdate = nil }
     end)
 
     -- Bagian 2: Tarik Pengguna HAMA di server ini
-    sectionTitle(page, o(), "Tarik Pengguna HAMA (Server Ini)")
+    sectionTitle(page, o(), "Pull HAMA Users (This Server)")
     local pullGroup = newGroup(page, o())
 
     local pullAllRow = newRow(pullGroup, 44)
     label({
         Position = UDim2.new(0, 14, 0, 0),
         Size = UDim2.new(1, -214, 1, 0),
-        Text = "Pengguna aktif terdeteksi",
+        Text = "Active HAMA users detected",
         TextSize = 13,
         Font = F.Medium,
         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -24570,7 +24570,7 @@ local OwnerUI = { onUsersUpdate = nil }
         Size = UDim2.fromOffset(88, 28),
         BackgroundColor3 = C.Purple,
         AutoButtonColor = false,
-        Text = "Tarik Semua",
+        Text = "Pull All",
         TextColor3 = C.White,
         Font = F.Bold,
         TextSize = 11,
@@ -24626,7 +24626,7 @@ local OwnerUI = { onUsersUpdate = nil }
                     Size = UDim2.fromOffset(72, 26),
                     BackgroundColor3 = C.Blue,
                     AutoButtonColor = false,
-                    Text = "Tarik",
+                    Text = "Pull",
                     TextColor3 = C.White,
                     Font = F.Bold,
                     TextSize = 12,
@@ -24646,7 +24646,7 @@ local OwnerUI = { onUsersUpdate = nil }
             })
             label({
                 Size = UDim2.new(1, 0, 1, 0),
-                Text = "Belum ada pengguna HAMA lain di server ini",
+                Text = "No other HAMA users in this server",
                 TextSize = 12,
                 TextColor3 = C.Muted,
                 TextXAlignment = Enum.TextXAlignment.Center,
@@ -24657,7 +24657,392 @@ local OwnerUI = { onUsersUpdate = nil }
 
     OwnerUI.onUsersUpdate = renderUsers
     renderUsers({})
-    sectionFooter(page, o(), "Tab ini hanya terlihat oleh owner terdaftar di CREATORS.")
+
+    --// Bagian 3: Fake Ban (Visual Overlay 100% Roblox Style — Tidak Kick Asli)
+    sectionTitle(page, o(), "Fake Ban")
+    local fbGroup = newGroup(page, o())
+
+    local fbTargetRow = newRow(fbGroup, 40)
+    local fbTargetMode = "ALL" -- "ALL" or player UserId
+    local fbTargetLabel = label({
+        Position = UDim2.new(0, 14, 0, 0),
+        Size = UDim2.new(1, -130, 1, 0),
+        Text = "Target: All HAMA Users",
+        TextSize = 12, Font = F.Semi,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = fbTargetRow,
+    })
+    local fbPickBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -12, 0.5, 0),
+        Size = UDim2.fromOffset(106, 26),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Select Target v", TextColor3 = C.White,
+        Font = F.Semi, TextSize = 11, Parent = fbTargetRow,
+    })
+    corner(fbPickBtn, 7)
+
+    local fbListFrame = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Visible = false,
+        Parent = fbGroup,
+    })
+    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), Parent = fbListFrame })
+    create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = fbListFrame })
+
+    local function rebuildFbTargets()
+        for _, ch in ipairs(fbListFrame:GetChildren()) do
+            if ch:IsA("TextButton") then ch:Destroy() end
+        end
+        local allBtn = create("TextButton", {
+            LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 26),
+            BackgroundColor3 = (fbTargetMode == "ALL") and Color3.fromRGB(240, 240, 245) or C.Cell2,
+            AutoButtonColor = false,
+            Text = "All HAMA Users",
+            TextColor3 = (fbTargetMode == "ALL") and Color3.fromRGB(16, 16, 18) or C.White,
+            Font = F.Semi, TextSize = 11, Parent = fbListFrame,
+        })
+        corner(allBtn, 6)
+        allBtn.MouseButton1Click:Connect(function()
+            fbTargetMode = "ALL"
+            fbTargetLabel.Text = "Target: All HAMA Users"
+            fbListFrame.Visible = false
+            fbPickBtn.Text = "Select Target v"
+        end)
+        for i, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local b = create("TextButton", {
+                    LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26),
+                    BackgroundColor3 = (fbTargetMode == plr.UserId) and Color3.fromRGB(240, 240, 245) or C.Cell2,
+                    AutoButtonColor = false,
+                    Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
+                    TextColor3 = (fbTargetMode == plr.UserId) and Color3.fromRGB(16, 16, 18) or C.White,
+                    Font = F.Semi, TextSize = 11,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    Parent = fbListFrame,
+                })
+                corner(b, 6)
+                create("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = b })
+                b.MouseButton1Click:Connect(function()
+                    fbTargetMode = plr.UserId
+                    fbTargetLabel.Text = "Target: " .. plr.DisplayName
+                    fbListFrame.Visible = false
+                    fbPickBtn.Text = "Select Target v"
+                end)
+            end
+        end
+    end
+    fbPickBtn.MouseButton1Click:Connect(function()
+        local vis = not fbListFrame.Visible
+        if vis then rebuildFbTargets() end
+        fbListFrame.Visible = vis
+        fbPickBtn.Text = vis and "Close ^" or "Select Target v"
+    end)
+
+    local fbReasonRow = newRow(fbGroup, 42)
+    local fbReasonBox = create("TextBox", {
+        Position = UDim2.new(0, 12, 0.5, -14),
+        Size = UDim2.new(1, -24, 0, 28),
+        BackgroundColor3 = C.Cell2, BorderSizePixel = 0,
+        PlaceholderText = "Ban reason (optional, e.g. Exploiting / Violating Rules)",
+        PlaceholderColor3 = Color3.fromRGB(145, 145, 155),
+        Text = "", TextSize = 11, Font = F.Medium,
+        TextColor3 = C.White, ClearTextOnFocus = false,
+        TextXAlignment = Enum.TextXAlignment.Left, Parent = fbReasonRow,
+    })
+    corner(fbReasonBox, 8)
+    create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = fbReasonBox })
+
+    local fbBtnRow = newRow(fbGroup, 42)
+    local fbSendBtn = create("TextButton", {
+        Position = UDim2.new(0, 12, 0.5, -14),
+        Size = UDim2.new(0.42, -10, 0, 28),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Send Fake Ban", TextColor3 = C.White,
+        Font = F.Bold, TextSize = 11, Parent = fbBtnRow,
+    })
+    create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1, Transparency = 0.72, Parent = fbSendBtn })
+    corner(fbSendBtn, 8)
+    local fbTestBtn = create("TextButton", {
+        Position = UDim2.new(0.42, 6, 0.5, -14),
+        Size = UDim2.new(0.29, -8, 0, 28),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Local Test", TextColor3 = C.White,
+        Font = F.Semi, TextSize = 11, Parent = fbBtnRow,
+    })
+    corner(fbTestBtn, 8)
+    local fbClearBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -12, 0.5, 0),
+        Size = UDim2.new(0.29, -12, 0, 28),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Clear", TextColor3 = C.White,
+        Font = F.Semi, TextSize = 11, Parent = fbBtnRow,
+    })
+    corner(fbClearBtn, 8)
+
+    fbSendBtn.MouseButton1Click:Connect(function()
+        local r = (fbReasonBox.Text ~= "" and fbReasonBox.Text) or "You have been permanently banned from this experience."
+        if OwnerUI.sendFakeBan then
+            OwnerUI.sendFakeBan(fbTargetMode, r)
+        else
+            notify("Owner", "Sync Firebase belum siap", C.Orange)
+        end
+    end)
+    fbTestBtn.MouseButton1Click:Connect(function()
+        local r = (fbReasonBox.Text ~= "" and fbReasonBox.Text) or "You have been permanently banned from this experience."
+        if OwnerUI.showFakeBanLocal then
+            OwnerUI.showFakeBanLocal(r)
+        end
+    end)
+    fbClearBtn.MouseButton1Click:Connect(function()
+        if OwnerUI.clearFakeBan then
+            OwnerUI.clearFakeBan()
+        end
+    end)
+
+    --// Sky & Audio (Synced to all HAMA users — raw URLs & IDs hidden internally)
+    sectionTitle(page, o(), "Sky & Audio")
+    local skyGroup = newGroup(page, o())
+
+    local DEFAULT_SKY_MUSIC_ID = "1836009626"
+    local DEFAULT_SKY_SFX_ID = "118666182229500"
+    local SKY_PRESETS = {
+        { name = "HAMA Horror 1", url = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/HAMA%20PANORAMA.jpeg" },
+        { name = "HAMA Horror 2", url = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/HAMA%20PANORAMA%202.jpeg" },
+        { name = "Red Horizon",   url = "rbxassetid://16098718544" },
+        { name = "Dark Nebula",   url = "rbxassetid://8808550143" },
+        { name = "Crimson Void",  url = "rbxassetid://1857029223" },
+    }
+    local selectedSkyIdx = 1
+
+    local skyPresetRow = newRow(skyGroup, 40)
+    local skyPresetLbl = label({
+        Position = UDim2.new(0, 14, 0, 0),
+        Size = UDim2.new(1, -138, 1, 0),
+        Text = "Preset: " .. SKY_PRESETS[selectedSkyIdx].name,
+        TextSize = 12, Font = F.Semi,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = skyPresetRow,
+    })
+    local skyPresetBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -12, 0.5, 0),
+        Size = UDim2.fromOffset(112, 26),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Select Preset v", TextColor3 = C.White,
+        Font = F.Semi, TextSize = 11, Parent = skyPresetRow,
+    })
+    corner(skyPresetBtn, 7)
+
+    local skyPresetList = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Visible = false,
+        Parent = skyGroup,
+    })
+    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), Parent = skyPresetList })
+    create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = skyPresetList })
+
+    local skyBtnRow = newRow(skyGroup, 42)
+    local skyApplyBtn = create("TextButton", {
+        Position = UDim2.new(0, 12, 0.5, -14),
+        Size = UDim2.new(0.62, -10, 0, 28),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Apply Sky & Audio", TextColor3 = C.White,
+        Font = F.Bold, TextSize = 11, Parent = skyBtnRow,
+    })
+    corner(skyApplyBtn, 8)
+    create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1, Transparency = 0.72, Parent = skyApplyBtn })
+
+    local skyResetBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -12, 0.5, 0),
+        Size = UDim2.new(0.38, -14, 0, 28),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Reset Sky", TextColor3 = C.White,
+        Font = F.Semi, TextSize = 11, Parent = skyBtnRow,
+    })
+    corner(skyResetBtn, 8)
+
+    local function buildSkyPresetButtons()
+        for _, ch in ipairs(skyPresetList:GetChildren()) do
+            if ch:IsA("TextButton") then ch:Destroy() end
+        end
+        for i, p in ipairs(SKY_PRESETS) do
+            local active = (selectedSkyIdx == i)
+            local b = create("TextButton", {
+                LayoutOrder = i,
+                Size = UDim2.new(1, 0, 0, 26),
+                BackgroundColor3 = active and Color3.fromRGB(238, 238, 242) or C.Cell2,
+                AutoButtonColor = false,
+                Text = p.name,
+                TextColor3 = active and Color3.fromRGB(16, 16, 18) or C.White,
+                Font = F.Semi, TextSize = 11,
+                Parent = skyPresetList,
+            })
+            corner(b, 6)
+            b.MouseButton1Click:Connect(function()
+                selectedSkyIdx = i
+                skyPresetLbl.Text = "Preset: " .. p.name
+                skyPresetList.Visible = false
+                skyPresetBtn.Text = "Select Preset v"
+                if OwnerUI.sendSky then
+                    OwnerUI.sendSky(p.url, DEFAULT_SKY_MUSIC_ID, DEFAULT_SKY_SFX_ID)
+                end
+            end)
+        end
+    end
+
+    skyPresetBtn.MouseButton1Click:Connect(function()
+        local vis = not skyPresetList.Visible
+        if vis then buildSkyPresetButtons() end
+        skyPresetList.Visible = vis
+        skyPresetBtn.Text = vis and "Close ^" or "Select Preset v"
+    end)
+
+    skyApplyBtn.MouseButton1Click:Connect(function()
+        local p = SKY_PRESETS[selectedSkyIdx]
+        if p and OwnerUI.sendSky then
+            OwnerUI.sendSky(p.url, DEFAULT_SKY_MUSIC_ID, DEFAULT_SKY_SFX_ID)
+        else
+            notify("Sky", "Sync is not ready yet", C.Orange)
+        end
+    end)
+    skyResetBtn.MouseButton1Click:Connect(function()
+        if OwnerUI.resetSky then
+            OwnerUI.resetSky()
+        end
+    end)
+
+    --// Bagian 5: Meteor (1 Meteor Besar ke Target — Semua User HAMA)
+    sectionTitle(page, o(), "Meteor")
+    local metGroup = newGroup(page, o())
+
+    local metTarget = nil
+    local metTargetRow = newRow(metGroup, 40)
+    local metTargetLabel = label({
+        Position = UDim2.new(0, 14, 0, 0),
+        Size = UDim2.new(1, -130, 1, 0),
+        Text = "Target: My Position",
+        TextSize = 12, Font = F.Semi,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = metTargetRow,
+    })
+    local metPickBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -12, 0.5, 0),
+        Size = UDim2.fromOffset(106, 26),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Select Target v", TextColor3 = C.White,
+        Font = F.Semi, TextSize = 11, Parent = metTargetRow,
+    })
+    corner(metPickBtn, 7)
+
+    local metListFrame = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Visible = false,
+        Parent = metGroup,
+    })
+    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), Parent = metListFrame })
+    create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = metListFrame })
+
+    local function rebuildMetTargets()
+        for _, ch in ipairs(metListFrame:GetChildren()) do
+            if ch:IsA("TextButton") then ch:Destroy() end
+        end
+        local selfBtn = create("TextButton", {
+            LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 26),
+            BackgroundColor3 = (metTarget == nil) and Color3.fromRGB(240, 240, 245) or C.Cell2,
+            AutoButtonColor = false,
+            Text = "My Position (" .. LocalPlayer.DisplayName .. ")",
+            TextColor3 = (metTarget == nil) and Color3.fromRGB(16, 16, 18) or C.White,
+            Font = F.Semi, TextSize = 11, Parent = metListFrame,
+        })
+        corner(selfBtn, 6)
+        selfBtn.MouseButton1Click:Connect(function()
+            metTarget = nil
+            metTargetLabel.Text = "Target: My Position"
+            metListFrame.Visible = false
+            metPickBtn.Text = "Select Target v"
+        end)
+        for i, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local b = create("TextButton", {
+                    LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26),
+                    BackgroundColor3 = (metTarget == plr) and Color3.fromRGB(240, 240, 245) or C.Cell2,
+                    AutoButtonColor = false,
+                    Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
+                    TextColor3 = (metTarget == plr) and Color3.fromRGB(16, 16, 18) or C.White,
+                    Font = F.Semi, TextSize = 11,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    Parent = metListFrame,
+                })
+                corner(b, 6)
+                create("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = b })
+                b.MouseButton1Click:Connect(function()
+                    metTarget = plr
+                    metTargetLabel.Text = "Target: " .. plr.DisplayName
+                    metListFrame.Visible = false
+                    metPickBtn.Text = "Select Target v"
+                end)
+            end
+        end
+    end
+    metPickBtn.MouseButton1Click:Connect(function()
+        local vis = not metListFrame.Visible
+        if vis then rebuildMetTargets() end
+        metListFrame.Visible = vis
+        metPickBtn.Text = vis and "Close ^" or "Select Target v"
+    end)
+
+    local metBtnRow = newRow(metGroup, 42)
+    local metLaunchBtn = create("TextButton", {
+        Position = UDim2.new(0, 12, 0.5, -14),
+        Size = UDim2.new(0.62, -10, 0, 28),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Launch Meteor", TextColor3 = C.White,
+        Font = F.Bold, TextSize = 11, Parent = metBtnRow,
+    })
+    create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1, Transparency = 0.72, Parent = metLaunchBtn })
+    corner(metLaunchBtn, 8)
+    local metClearBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -12, 0.5, 0),
+        Size = UDim2.new(0.38, -14, 0, 28),
+        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+        Text = "Clear Meteor", TextColor3 = C.White,
+        Font = F.Semi, TextSize = 11, Parent = metBtnRow,
+    })
+    corner(metClearBtn, 8)
+
+    metLaunchBtn.MouseButton1Click:Connect(function()
+        local plr = metTarget or LocalPlayer
+        local hrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then
+            notify("Meteor", "Target character not found", C.Orange)
+            return
+        end
+        if OwnerUI.launchMeteor then
+            OwnerUI.launchMeteor(plr.Name, hrp.Position)
+        else
+            notify("Meteor", "Sync Firebase belum siap", C.Orange)
+        end
+    end)
+    metClearBtn.MouseButton1Click:Connect(function()
+        if OwnerUI.clearMeteor then
+            OwnerUI.clearMeteor()
+        end
+    end)
+
+    sectionFooter(page, o(), "This tab is only visible to registered owners.")
 end)()
 
 --// =====================================================================
@@ -26239,6 +26624,10 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 21, 2026",
             lines = {
+                "Restyled Announcement banner to Obsidian theme",
+                "Updated Troll target dropdown to 3-column grid with avatars & pill toggle",
+                "Fixed Fly V2 landing sync for other players",
+                "Upgraded Anti Attach detection and escape",
                 "Updated floating Mute Mic UI (screen clamp & pill toggle)",
                 "Added floating Mute Mic mini UI toggle in Main",
                 "Made Troll target selector a collapsible dropdown",
@@ -26802,7 +27191,7 @@ end)()
     end
     local version = label({
         Position = UDim2.new(0, 54, 0, 26), Size = UDim2.new(0, 220, 0, 14),
-        Text = "v" .. VERSION .. "  -  Selamat Natal & Tahun Baru", TextSize = 10, TextColor3 = C.Muted,
+        Text = "v" .. VERSION .. "  -  Merry Christmas & New Year", TextSize = 10, TextColor3 = C.Muted,
         TextTransparency = 1, Parent = TopBar,
     })
 
@@ -28473,35 +28862,35 @@ do
         if activeBanner and activeBanner.Parent then
             pcall(function() activeBanner:Destroy() end)
         end
-        local accent = C.Blue
         local tagText = "ANNOUNCEMENT"
         if annType == "event" then
-            accent = C.Purple
             tagText = "EVENT"
         elseif annType == "penting" then
-            accent = C.Red
             tagText = "PENTING"
         end
+        local obsidianAccent = Color3.fromRGB(238, 238, 242)
+        local subtleText = Color3.fromRGB(165, 165, 175)
 
         local banner = create("Frame", {
             Name = "HamaAnnounceBanner",
             AnchorPoint = Vector2.new(0.5, 0),
             Position = UDim2.new(0.5, 0, 0, -110),
-            Size = UDim2.fromOffset(390, 74),
-            BackgroundColor3 = Color3.fromRGB(16, 18, 28),
-            BackgroundTransparency = 0.08,
+            Size = UDim2.fromOffset(396, 76),
+            BackgroundColor3 = Color3.fromRGB(14, 14, 16),
+            BackgroundTransparency = 0.06,
             BorderSizePixel = 0,
             ZIndex = 950,
             Parent = ScreenGui,
         })
         activeBanner = banner
-        corner(banner, 16)
-        create("UIStroke", { Color = accent, Thickness = 1.6, Transparency = 0.25, Parent = banner })
+        corner(banner, 14)
+        create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1, Transparency = 0.72, Parent = banner })
 
         local barLeft = create("Frame", {
-            Position = UDim2.new(0, 10, 0, 12),
-            Size = UDim2.new(0, 4, 1, -24),
-            BackgroundColor3 = accent,
+            Position = UDim2.new(0, 10, 0, 13),
+            Size = UDim2.new(0, 3, 1, -26),
+            BackgroundColor3 = obsidianAccent,
+            BackgroundTransparency = 0.15,
             BorderSizePixel = 0,
             ZIndex = 951,
             Parent = banner,
@@ -28510,19 +28899,20 @@ do
 
         local pill = create("Frame", {
             Position = UDim2.new(0, 22, 0, 10),
-            Size = UDim2.fromOffset(96, 18),
-            BackgroundColor3 = accent,
-            BackgroundTransparency = 0.78,
+            Size = UDim2.fromOffset(92, 18),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0.88,
             BorderSizePixel = 0,
             ZIndex = 951,
             Parent = banner,
         })
         corner(pill, 9)
+        create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1, Transparency = 0.75, Parent = pill })
         label({
             Size = UDim2.new(1, 0, 1, 0),
             Text = tagText,
             TextSize = 9,
-            TextColor3 = accent,
+            TextColor3 = obsidianAccent,
             Font = F.Bold,
             TextXAlignment = Enum.TextXAlignment.Center,
             ZIndex = 952,
@@ -28530,11 +28920,11 @@ do
         })
 
         label({
-            Position = UDim2.new(0, 126, 0, 10),
-            Size = UDim2.new(1, -162, 0, 18),
+            Position = UDim2.new(0, 122, 0, 10),
+            Size = UDim2.new(1, -158, 0, 18),
             Text = "oleh " .. tostring(senderName or "HAMA OWNER"),
             TextSize = 10,
-            TextColor3 = Color3.fromRGB(175, 185, 210),
+            TextColor3 = subtleText,
             Font = F.Medium,
             TextTruncate = Enum.TextTruncate.AtEnd,
             ZIndex = 952,
@@ -28542,8 +28932,8 @@ do
         })
 
         label({
-            Position = UDim2.new(0, 22, 0, 32),
-            Size = UDim2.new(1, -56, 0, 32),
+            Position = UDim2.new(0, 22, 0, 33),
+            Size = UDim2.new(1, -54, 0, 32),
             Text = tostring(msg or ""),
             TextSize = 13,
             TextColor3 = C.White,
@@ -28560,7 +28950,7 @@ do
             Size = UDim2.fromOffset(22, 22),
             BackgroundTransparency = 1,
             Text = "x",
-            TextColor3 = Color3.fromRGB(190, 200, 220),
+            TextColor3 = subtleText,
             Font = F.Bold,
             TextSize = 14,
             ZIndex = 953,
@@ -28569,7 +28959,7 @@ do
 
         local timerBg = create("Frame", {
             AnchorPoint = Vector2.new(0.5, 1),
-            Position = UDim2.new(0.5, 0, 1, -2),
+            Position = UDim2.new(0.5, 0, 1, -3),
             Size = UDim2.new(1, -28, 0, 2),
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BackgroundTransparency = 0.88,
@@ -28577,13 +28967,15 @@ do
             ZIndex = 951,
             Parent = banner,
         })
+        corner(timerBg, 1)
         local timerFill = create("Frame", {
             Size = UDim2.new(1, 0, 1, 0),
-            BackgroundColor3 = accent,
+            BackgroundColor3 = obsidianAccent,
             BorderSizePixel = 0,
             ZIndex = 952,
             Parent = timerBg,
         })
+        corner(timerFill, 1)
 
         local dismissed = false
         local function dismiss()
@@ -28601,6 +28993,741 @@ do
         task.delay(9, dismiss)
     end
 
+    --// =====================================================================
+    --// CLIENT-SIDE OWNER VISUAL EFFECTS (Fake Ban UI, Custom Sky, Meteor)
+    --// =====================================================================
+    local fakeBanGui = nil
+    local fakeBanBlurLight = nil
+    local fakeBanBlurCam = nil
+    local fakeBanSavedMove = nil
+
+    local function restoreFakeBanMove()
+        if not fakeBanSavedMove then return end
+        local s = fakeBanSavedMove
+        fakeBanSavedMove = nil
+        if s.hrp and s.hrp.Parent then
+            pcall(function() s.hrp.Anchored = s.anchored end)
+        end
+        if s.hum and s.hum.Parent then
+            pcall(function()
+                s.hum.WalkSpeed = s.walkSpeed
+                s.hum.JumpPower = s.jumpPower
+                s.hum.AutoRotate = s.autoRotate
+            end)
+        end
+    end
+
+    local function hideFakeBanUI()
+        restoreFakeBanMove()
+        if fakeBanGui then
+            pcall(function() fakeBanGui:Destroy() end)
+            fakeBanGui = nil
+        end
+        if fakeBanBlurLight then
+            pcall(function() fakeBanBlurLight:Destroy() end)
+            fakeBanBlurLight = nil
+        end
+        if fakeBanBlurCam then
+            pcall(function() fakeBanBlurCam:Destroy() end)
+            fakeBanBlurCam = nil
+        end
+        pcall(function()
+            local l = game:GetService("Lighting"):FindFirstChild("HAMA_FakeBanBlur")
+            if l then l:Destroy() end
+        end)
+        pcall(function()
+            local cam = workspace.CurrentCamera
+            local b = cam and cam:FindFirstChild("HAMA_FakeBanBlur")
+            if b then b:Destroy() end
+        end)
+    end
+
+    -- 100% Native Roblox ErrorPrompt / Disconnect UI style (raw Instance.new so zero helper color bleed)
+    local function showFakeBanUI(reason)
+        hideFakeBanUI()
+
+        -- Lock local character movement while the overlay is open (restored immediately on Leave / Clear)
+        pcall(function()
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hrp or hum then
+                fakeBanSavedMove = {
+                    hrp = hrp,
+                    hum = hum,
+                    anchored = hrp and hrp.Anchored or false,
+                    walkSpeed = hum and hum.WalkSpeed or 16,
+                    jumpPower = hum and hum.JumpPower or 50,
+                    autoRotate = hum and hum.AutoRotate or true,
+                }
+                if hrp then
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    hrp.AssemblyAngularVelocity = Vector3.zero
+                    hrp.Anchored = true
+                end
+                if hum then
+                    hum.WalkSpeed = 0
+                    hum.JumpPower = 0
+                    hum.AutoRotate = false
+                end
+            end
+        end)
+
+        -- Single Lighting BlurEffect so the 3D world blurs while the ErrorPrompt stays razor sharp
+        pcall(function()
+            local LightingSvc = game:GetService("Lighting")
+            local bl = Instance.new("BlurEffect")
+            bl.Name = "HAMA_FakeBanBlur"
+            bl.Size = 18
+            bl.Enabled = true
+            bl.Parent = LightingSvc
+            fakeBanBlurLight = bl
+        end)
+
+        local parentGui = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui")
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "HAMA_RobloxErrorOverlay"
+        gui.IgnoreGuiInset = true
+        gui.ResetOnSpawn = false
+        gui.DisplayOrder = 999999
+        gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+        pcall(function() gui.Parent = parentGui end)
+        if not gui.Parent then
+            gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+        end
+        fakeBanGui = gui
+
+        local scrim = Instance.new("Frame")
+        scrim.Name = "Scrim"
+        scrim.Size = UDim2.fromScale(1, 1)
+        scrim.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        scrim.BackgroundTransparency = 0.45
+        scrim.BorderSizePixel = 0
+        scrim.Active = true
+        scrim.ZIndex = 1
+        scrim.Parent = gui
+
+        local prompt = Instance.new("Frame")
+        prompt.Name = "ErrorPrompt"
+        prompt.AnchorPoint = Vector2.new(0.5, 0.5)
+        prompt.Position = UDim2.fromScale(0.5, 0.5)
+        prompt.Size = UDim2.fromOffset(400, 212)
+        prompt.BackgroundColor3 = Color3.fromRGB(57, 59, 61)
+        prompt.BackgroundTransparency = 0
+        prompt.BorderSizePixel = 0
+        prompt.ZIndex = 2
+        prompt.Parent = scrim
+
+        local titleArea = Instance.new("Frame")
+        titleArea.Position = UDim2.fromOffset(0, 0)
+        titleArea.Size = UDim2.new(1, 0, 0, 52)
+        titleArea.BackgroundTransparency = 1
+        titleArea.BorderSizePixel = 0
+        titleArea.ZIndex = 3
+        titleArea.Parent = prompt
+
+        local titleLbl = Instance.new("TextLabel")
+        titleLbl.Position = UDim2.fromOffset(20, 0)
+        titleLbl.Size = UDim2.new(1, -40, 1, 0)
+        titleLbl.BackgroundTransparency = 1
+        titleLbl.Text = "Disconnected"
+        titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        titleLbl.Font = Enum.Font.GothamMedium
+        titleLbl.TextSize = 20
+        titleLbl.TextXAlignment = Enum.TextXAlignment.Center
+        titleLbl.TextYAlignment = Enum.TextYAlignment.Center
+        titleLbl.ZIndex = 4
+        titleLbl.Parent = titleArea
+
+        local divider = Instance.new("Frame")
+        divider.Position = UDim2.fromOffset(20, 52)
+        divider.Size = UDim2.new(1, -40, 0, 1)
+        divider.BackgroundColor3 = Color3.fromRGB(189, 190, 190)
+        divider.BackgroundTransparency = 0.5
+        divider.BorderSizePixel = 0
+        divider.ZIndex = 3
+        divider.Parent = prompt
+
+        local bodyText = tostring(reason or "You have been permanently banned from this experience.")
+        if not string.find(bodyText, "Error Code", 1, true) then
+            bodyText = bodyText .. "\n(Error Code: 267)"
+        end
+
+        local msgLbl = Instance.new("TextLabel")
+        msgLbl.Position = UDim2.fromOffset(24, 62)
+        msgLbl.Size = UDim2.new(1, -48, 0, 86)
+        msgLbl.BackgroundTransparency = 1
+        msgLbl.Text = bodyText
+        msgLbl.TextColor3 = Color3.fromRGB(189, 190, 190)
+        msgLbl.Font = Enum.Font.Gotham
+        msgLbl.TextSize = 15
+        msgLbl.TextWrapped = true
+        msgLbl.TextXAlignment = Enum.TextXAlignment.Center
+        msgLbl.TextYAlignment = Enum.TextYAlignment.Center
+        msgLbl.ZIndex = 4
+        msgLbl.Parent = prompt
+
+        local leaveBtn = Instance.new("TextButton")
+        leaveBtn.AnchorPoint = Vector2.new(0.5, 1)
+        leaveBtn.Position = UDim2.new(0.5, 0, 1, -18)
+        leaveBtn.Size = UDim2.new(1, -40, 0, 36)
+        leaveBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        leaveBtn.BackgroundTransparency = 0
+        leaveBtn.BorderSizePixel = 0
+        leaveBtn.Text = "Leave"
+        leaveBtn.TextColor3 = Color3.fromRGB(35, 37, 39)
+        leaveBtn.Font = Enum.Font.GothamMedium
+        leaveBtn.TextSize = 15
+        leaveBtn.AutoButtonColor = false
+        leaveBtn.ZIndex = 4
+        leaveBtn.Parent = prompt
+
+        local btnCorner = Instance.new("UICorner")
+        btnCorner.CornerRadius = UDim.new(0, 6)
+        btnCorner.Parent = leaveBtn
+
+        leaveBtn.MouseButton1Click:Connect(hideFakeBanUI)
+    end
+    OwnerUI.showFakeBanLocal = showFakeBanUI
+
+    -- Custom Sky (1 Panorama image from GitHub URL via getcustomasset OR rbxassetid)
+    local savedOriginalSkyProps = nil
+    local hamaCustomSky = nil
+    local hamaSkySound = nil
+    local hamaSkySfx = nil
+
+    local curMusicNum, curSfxNum = nil, nil
+    local function stopSkyMusic()
+        curMusicNum, curSfxNum = nil, nil
+        if hamaSkySound then
+            pcall(function() hamaSkySound:Stop() hamaSkySound:Destroy() end)
+            hamaSkySound = nil
+        end
+        if hamaSkySfx then
+            pcall(function() hamaSkySfx:Stop() hamaSkySfx:Destroy() end)
+            hamaSkySfx = nil
+        end
+    end
+
+    local function playSkyMusic(musicId, sfxId)
+        local SoundSvc = game:GetService("SoundService")
+        local mNum = string.match(tostring(musicId or ""), "%d+")
+        local sNum = string.match(tostring(sfxId or ""), "%d+")
+
+        if mNum ~= curMusicNum then
+            if hamaSkySound then
+                pcall(function() hamaSkySound:Stop() hamaSkySound:Destroy() end)
+                hamaSkySound = nil
+            end
+            curMusicNum = mNum
+            if mNum then
+                local snd = Instance.new("Sound")
+                snd.Name = "HAMA_SkyMusic"
+                snd.SoundId = "rbxassetid://" .. mNum
+                snd.Volume = 0.55
+                snd.Looped = true
+                snd.Parent = SoundSvc
+                hamaSkySound = snd
+                pcall(function() snd:Play() end)
+            end
+        end
+
+        if sNum ~= curSfxNum then
+            if hamaSkySfx then
+                pcall(function() hamaSkySfx:Stop() hamaSkySfx:Destroy() end)
+                hamaSkySfx = nil
+            end
+            curSfxNum = sNum
+            if sNum then
+                local sfx = Instance.new("Sound")
+                sfx.Name = "HAMA_SkySFX"
+                sfx.SoundId = "rbxassetid://" .. sNum
+                sfx.Volume = 0.65
+                sfx.Looped = true
+                sfx.Parent = SoundSvc
+                hamaSkySfx = sfx
+                pcall(function() sfx:Play() end)
+            end
+        end
+    end
+
+    --// Client-side Map Chaos VFX (Forest flicker + burning map props + eerie lighting)
+    local chaosActive = false
+    local chaosToken = nil
+    local chaosFires = {}
+    local chaosForestParts = {}
+    local chaosCC = nil
+    local savedLightingChaos = nil
+
+    local function stopMapChaos()
+        chaosActive = false
+        chaosToken = nil
+        for _, p in ipairs(chaosForestParts) do
+            if p and p.Parent then
+                pcall(function() p.LocalTransparencyModifier = 0 end)
+            end
+        end
+        table.clear(chaosForestParts)
+        for _, fx in ipairs(chaosFires) do
+            if fx and fx.Parent then
+                pcall(function() fx:Destroy() end)
+            end
+        end
+        table.clear(chaosFires)
+        if chaosCC then
+            pcall(function() chaosCC:Destroy() end)
+            chaosCC = nil
+        end
+        if savedLightingChaos then
+            local LightingSvc = game:GetService("Lighting")
+            pcall(function()
+                LightingSvc.FogColor = savedLightingChaos.FogColor
+                LightingSvc.FogStart = savedLightingChaos.FogStart
+                LightingSvc.FogEnd = savedLightingChaos.FogEnd
+                LightingSvc.ClockTime = savedLightingChaos.ClockTime
+            end)
+            savedLightingChaos = nil
+        end
+    end
+
+    local function startMapChaos()
+        if chaosActive then return end
+        chaosActive = true
+        local tok = {}
+        chaosToken = tok
+
+        -- Eerie burning tint & light fog
+        local LightingSvc = game:GetService("Lighting")
+        if not savedLightingChaos then
+            savedLightingChaos = {
+                FogColor = LightingSvc.FogColor,
+                FogStart = LightingSvc.FogStart,
+                FogEnd = LightingSvc.FogEnd,
+                ClockTime = LightingSvc.ClockTime,
+            }
+        end
+        pcall(function()
+            LightingSvc.ClockTime = 14
+            LightingSvc.FogColor = Color3.fromRGB(70, 18, 14)
+            LightingSvc.FogStart = 120
+            LightingSvc.FogEnd = 1800
+        end)
+        if chaosCC then pcall(function() chaosCC:Destroy() end) end
+        chaosCC = Instance.new("ColorCorrectionEffect")
+        chaosCC.Name = "HAMA_ChaosCC"
+        chaosCC.TintColor = Color3.fromRGB(255, 190, 170)
+        chaosCC.Contrast = 0.18
+        chaosCC.Saturation = 0.12
+        chaosCC.Parent = LightingSvc
+
+        -- Collect Forest parts for flicker effect (using LocalTransparencyModifier — zero gameplay disruption)
+        table.clear(chaosForestParts)
+        local forest = workspace:FindFirstChild("Forest")
+        local forestModels = {}
+        if forest then
+            for _, ch in ipairs(forest:GetChildren()) do
+                if ch:IsA("Model") or ch:IsA("Folder") then
+                    local parts = {}
+                    for _, d in ipairs(ch:GetDescendants()) do
+                        if d:IsA("BasePart") then
+                            table.insert(parts, d)
+                            table.insert(chaosForestParts, d)
+                        end
+                    end
+                    if #parts > 0 then
+                        table.insert(forestModels, parts)
+                    end
+                elseif ch:IsA("BasePart") then
+                    table.insert(chaosForestParts, ch)
+                    table.insert(forestModels, { ch })
+                end
+            end
+        end
+
+        -- Attach burning Fire + Smoke VFX to up to 36 workspace BaseParts (skip characters & Terrain)
+        local playerChars = {}
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr.Character then playerChars[plr.Character] = true end
+        end
+        local function isCharPart(p)
+            for ch in pairs(playerChars) do
+                if p:IsDescendantOf(ch) then return true end
+            end
+            return false
+        end
+
+        local candidates = {}
+        local preferredFolders = { "Deco", "Cottage Area", "Booth System", "Display", "BoardAds", "Forest", "Cottage Studio", "Canopy Ride" }
+        for _, fname in ipairs(preferredFolders) do
+            local fld = workspace:FindFirstChild(fname)
+            if fld then
+                for _, d in ipairs(fld:GetDescendants()) do
+                    if d:IsA("BasePart") and d.Size.Magnitude >= 4 and d.Transparency < 0.9 and not isCharPart(d) then
+                        table.insert(candidates, d)
+                    end
+                end
+            end
+        end
+        if #candidates < 12 then
+            for _, d in ipairs(workspace:GetDescendants()) do
+                if d:IsA("BasePart") and d ~= workspace.Terrain and d.Size.Magnitude >= 6 and d.Transparency < 0.9 and not isCharPart(d) then
+                    table.insert(candidates, d)
+                    if #candidates >= 160 then break end
+                end
+            end
+        end
+
+        -- Fisher-Yates partial shuffle to spread fire nicely around the map
+        local maxFires = math.min(36, #candidates)
+        for i = 1, maxFires do
+            local j = math.random(i, #candidates)
+            candidates[i], candidates[j] = candidates[j], candidates[i]
+            local part = candidates[i]
+            if part and part.Parent then
+                local f = Instance.new("Fire")
+                f.Name = "HAMA_ChaosFire"
+                f.Size = math.clamp(part.Size.Magnitude * 0.45, 7, 22)
+                f.Heat = 14
+                f.Color = Color3.fromRGB(255, 130, 35)
+                f.SecondaryColor = Color3.fromRGB(200, 35, 10)
+                f.Parent = part
+                table.insert(chaosFires, f)
+
+                if i % 2 == 0 then
+                    local sm = Instance.new("Smoke")
+                    sm.Name = "HAMA_ChaosSmoke"
+                    sm.Size = math.clamp(part.Size.Magnitude * 0.35, 6, 16)
+                    sm.Opacity = 0.32
+                    sm.Color = Color3.fromRGB(35, 25, 25)
+                    sm.RiseVelocity = 10
+                    sm.Parent = part
+                    table.insert(chaosFires, sm)
+                end
+            end
+        end
+
+        -- Flicker Forest trees/models on and off rapidly for chaotic atmosphere
+        if #forestModels > 0 then
+            task.spawn(function()
+                while chaosActive and chaosToken == tok do
+                    local mode = math.random(1, 3)
+                    if mode == 1 then
+                        -- Random subset flickers off
+                        for _, parts in ipairs(forestModels) do
+                            local hide = (math.random() < 0.45) and 1 or 0
+                            for _, p in ipairs(parts) do
+                                if p and p.Parent then
+                                    p.LocalTransparencyModifier = hide
+                                end
+                            end
+                        end
+                    elseif mode == 2 then
+                        -- Brief full Forest disappear flash
+                        for _, p in ipairs(chaosForestParts) do
+                            if p and p.Parent then p.LocalTransparencyModifier = 1 end
+                        end
+                    else
+                        -- All back visible
+                        for _, p in ipairs(chaosForestParts) do
+                            if p and p.Parent then p.LocalTransparencyModifier = 0 end
+                        end
+                    end
+                    task.wait(math.random(14, 38) / 100)
+                end
+            end)
+        end
+    end
+
+    local skySpinConn = nil
+    local skyRotY = 0
+    local function stopSkySpin()
+        if skySpinConn then
+            pcall(function() skySpinConn:Disconnect() end)
+            skySpinConn = nil
+        end
+    end
+    local function startSkySpin()
+        stopSkySpin()
+        skySpinConn = RunService.RenderStepped:Connect(function(dt)
+            if not hamaCustomSky or not hamaCustomSky.Parent then
+                stopSkySpin()
+                return
+            end
+            skyRotY = (skyRotY + dt * 28) % 360
+            pcall(function()
+                hamaCustomSky.SkyboxOrientation = Vector3.new(0, skyRotY, 0)
+            end)
+        end)
+    end
+
+    local function resetCustomSky()
+        local LightingSvc = game:GetService("Lighting")
+        stopSkySpin()
+        stopSkyMusic()
+        stopMapChaos()
+        if hamaCustomSky then
+            pcall(function() hamaCustomSky:Destroy() end)
+            hamaCustomSky = nil
+        end
+        if savedOriginalSkyProps then
+            for _, item in ipairs(savedOriginalSkyProps) do
+                if item.obj and item.obj.Parent == nil then
+                    pcall(function() item.obj.Parent = LightingSvc end)
+                end
+            end
+            savedOriginalSkyProps = nil
+        end
+    end
+
+    local function applyCustomSky(urlOrId, musicId, sfxId)
+        urlOrId = tostring(urlOrId or "")
+        musicId = tostring(musicId or "")
+        sfxId = tostring(sfxId or "")
+        if urlOrId == "" and musicId == "" and sfxId == "" then
+            resetCustomSky()
+            return
+        end
+        if musicId ~= "" or sfxId ~= "" then
+            playSkyMusic(musicId, sfxId)
+        else
+            stopSkyMusic()
+        end
+        if urlOrId == "" then
+            return
+        end
+        local LightingSvc = game:GetService("Lighting")
+        local assetStr = nil
+
+        if string.match(urlOrId, "^https?://") then
+            local gca = (type(getcustomasset) == "function" and getcustomasset)
+                or (type(getsynasset) == "function" and getsynasset)
+            if gca and type(writefile) == "function" then
+                local ext = string.match(urlOrId, "%.([a-zA-Z0-9]+)%??") or "png"
+                ext = string.lower(ext)
+                if ext ~= "png" and ext ~= "jpg" and ext ~= "jpeg" and ext ~= "webp" then
+                    ext = "png"
+                end
+                -- Deterministic hash filename so switching presets is INSTANT after first download
+                local h = 5381
+                for idx = 1, #urlOrId do
+                    h = ((h * 33) + string.byte(urlOrId, idx)) % 2147483647
+                end
+                local fileName = string.format("hama_sky_%d.%s", h, ext)
+                local hasFile = (type(isfile) == "function") and isfile(fileName)
+                if not hasFile then
+                    local okDl, body = pcall(function() return game:HttpGet(urlOrId) end)
+                    if okDl and type(body) == "string" and #body > 128 then
+                        pcall(function() writefile(fileName, body) end)
+                        hasFile = true
+                    end
+                end
+                if hasFile then
+                    local okAsset, customId = pcall(gca, fileName)
+                    if okAsset and customId then
+                        assetStr = customId
+                    end
+                end
+            end
+            if not assetStr then
+                notify("Sky", "Executor tidak mendukung getcustomasset/writefile untuk URL GitHub", C.Orange)
+                return
+            end
+        else
+            local idNum = string.match(urlOrId, "%d+")
+            if idNum then
+                assetStr = "rbxassetid://" .. idNum
+            else
+                assetStr = urlOrId
+            end
+        end
+
+        if not savedOriginalSkyProps then
+            savedOriginalSkyProps = {}
+            for _, ch in ipairs(LightingSvc:GetChildren()) do
+                if ch:IsA("Sky") then
+                    table.insert(savedOriginalSkyProps, { obj = ch })
+                    ch.Parent = nil
+                end
+            end
+        end
+        if not hamaCustomSky or not hamaCustomSky.Parent then
+            hamaCustomSky = Instance.new("Sky")
+            hamaCustomSky.Name = "HAMA_CustomSky"
+            hamaCustomSky.Parent = LightingSvc
+        end
+        hamaCustomSky.SkyboxBk = assetStr
+        hamaCustomSky.SkyboxDn = assetStr
+        hamaCustomSky.SkyboxFt = assetStr
+        hamaCustomSky.SkyboxLf = assetStr
+        hamaCustomSky.SkyboxRt = assetStr
+        hamaCustomSky.SkyboxUp = assetStr
+        startSkySpin()
+        startMapChaos()
+    end
+
+    -- Cinematic Visual Meteor VFX (1 Giant Meteor to target, visible to all HAMA users)
+    local meteorFolder = nil
+    local function clearMeteors()
+        if meteorFolder then
+            pcall(function() meteorFolder:Destroy() end)
+            meteorFolder = nil
+        end
+    end
+
+    local function spawnMeteorVFX(targetPos)
+        clearMeteors()
+        meteorFolder = Instance.new("Folder")
+        meteorFolder.Name = "HAMA_MeteorVFX"
+        meteorFolder.Parent = workspace
+
+        local impactPos = targetPos
+        local startPos = impactPos + Vector3.new(160, 260, -140)
+        local flyTime = 1.65
+
+        -- Giant magma core
+        local core = Instance.new("Part")
+        core.Name = "MeteorCore"
+        core.Shape = Enum.PartType.Ball
+        core.Size = Vector3.new(26, 26, 26)
+        core.Material = Enum.Material.CrackedLava
+        core.Color = Color3.fromRGB(255, 95, 25)
+        core.Anchored = true
+        core.CanCollide = false
+        core.CastShadow = false
+        core.Position = startPos
+        core.Parent = meteorFolder
+
+        -- Glowing aura shell
+        local aura = Instance.new("Part")
+        aura.Name = "MeteorAura"
+        aura.Shape = Enum.PartType.Ball
+        aura.Size = Vector3.new(36, 36, 36)
+        aura.Material = Enum.Material.Neon
+        aura.Color = Color3.fromRGB(255, 165, 50)
+        aura.Transparency = 0.48
+        aura.Anchored = true
+        aura.CanCollide = false
+        aura.CastShadow = false
+        aura.Position = startPos
+        aura.Parent = meteorFolder
+
+        local pLight = Instance.new("PointLight")
+        pLight.Color = Color3.fromRGB(255, 130, 40)
+        pLight.Range = 60
+        pLight.Brightness = 4
+        pLight.Parent = core
+
+        local fire = Instance.new("Fire")
+        fire.Size = 30
+        fire.Heat = 20
+        fire.Color = Color3.fromRGB(255, 160, 50)
+        fire.SecondaryColor = Color3.fromRGB(255, 60, 10)
+        fire.Parent = core
+
+        local smoke = Instance.new("Smoke")
+        smoke.Size = 24
+        smoke.Opacity = 0.55
+        smoke.Color = Color3.fromRGB(40, 35, 35)
+        smoke.RiseVelocity = 14
+        smoke.Parent = core
+
+        -- Ground warning ring
+        local warnRing = Instance.new("Part")
+        warnRing.Name = "MeteorWarning"
+        warnRing.Shape = Enum.PartType.Cylinder
+        warnRing.Size = Vector3.new(0.4, 54, 54)
+        warnRing.Material = Enum.Material.Neon
+        warnRing.Color = Color3.fromRGB(255, 80, 30)
+        warnRing.Transparency = 0.65
+        warnRing.Anchored = true
+        warnRing.CanCollide = false
+        warnRing.CFrame = CFrame.new(impactPos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
+        warnRing.Parent = meteorFolder
+
+        local tInfo = TweenInfo.new(flyTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        TweenService:Create(core, tInfo, { Position = impactPos }):Play()
+        TweenService:Create(aura, tInfo, { Position = impactPos }):Play()
+        TweenService:Create(warnRing, tInfo, { Transparency = 0.15, Size = Vector3.new(0.4, 18, 18) }):Play()
+
+        task.delay(flyTime, function()
+            if not meteorFolder or not meteorFolder.Parent then return end
+            pcall(function() warnRing:Destroy() end)
+            pcall(function() fire.Enabled = false smoke.Enabled = false end)
+            pcall(function() core.Transparency = 1 aura.Transparency = 1 end)
+
+            -- Impact shockwave sphere
+            local wave = Instance.new("Part")
+            wave.Shape = Enum.PartType.Ball
+            wave.Size = Vector3.new(12, 12, 12)
+            wave.Material = Enum.Material.Neon
+            wave.Color = Color3.fromRGB(255, 190, 90)
+            wave.Transparency = 0.15
+            wave.Anchored = true
+            wave.CanCollide = false
+            wave.Position = impactPos
+            wave.Parent = meteorFolder
+            TweenService:Create(wave, TweenInfo.new(0.85, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Size = Vector3.new(135, 135, 135),
+                Transparency = 1,
+            }):Play()
+
+            -- Crater glow ring
+            local crater = Instance.new("Part")
+            crater.Shape = Enum.PartType.Cylinder
+            crater.Size = Vector3.new(0.8, 48, 48)
+            crater.Material = Enum.Material.CrackedLava
+            crater.Color = Color3.fromRGB(255, 85, 25)
+            crater.Anchored = true
+            crater.CanCollide = false
+            crater.CFrame = CFrame.new(impactPos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
+            crater.Parent = meteorFolder
+            TweenService:Create(crater, TweenInfo.new(6, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
+
+            -- Flying visual debris rocks (purely client-side visual)
+            for i = 1, 14 do
+                local rock = Instance.new("Part")
+                local sz = math.random(25, 55) / 10
+                rock.Size = Vector3.new(sz, sz, sz)
+                rock.Material = Enum.Material.Slate
+                rock.Color = Color3.fromRGB(65, 50, 45)
+                rock.Anchored = true
+                rock.CanCollide = false
+                rock.Position = impactPos
+                rock.Parent = meteorFolder
+                local ang = (i / 14) * math.pi * 2 + math.random() * 0.4
+                local dist = math.random(22, 65)
+                local dest = impactPos + Vector3.new(math.cos(ang) * dist, math.random(12, 34), math.sin(ang) * dist)
+                TweenService:Create(rock, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Position = dest,
+                    Orientation = Vector3.new(math.random(0, 360), math.random(0, 360), math.random(0, 360)),
+                    Transparency = 0.85,
+                }):Play()
+            end
+
+            -- Distance-scaled camera shake
+            local cam = workspace.CurrentCamera
+            if cam then
+                local dist = (cam.CFrame.Position - impactPos).Magnitude
+                local mag = math.clamp(1 - (dist / 260), 0.15, 1) * 2.2
+                task.spawn(function()
+                    for k = 1, 14 do
+                        local fade = (1 - (k / 14)) * mag
+                        cam.CFrame = cam.CFrame * CFrame.new(
+                            (math.random() - 0.5) * fade,
+                            (math.random() - 0.5) * fade,
+                            0
+                        )
+                        task.wait(0.03)
+                    end
+                end)
+            end
+
+            task.delay(6.5, function()
+                if meteorFolder then clearMeteors() end
+            end)
+        end)
+    end
+
     -- Sinkronisasi sesama pengguna, command tarik, & announcement via Firebase RTDB
     if NT_CONFIG.SYNC_URL ~= "" and httpRequest and game.JobId ~= "" then
         local baseUrl = string.gsub(NT_CONFIG.SYNC_URL, "/+$", "")
@@ -28608,8 +29735,13 @@ do
         local myUrl = string.format("%s/hama_presence/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
         local cmdUrl = string.format("%s/hama_commands/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
         local annUrl = string.format("%s/hama_announce.json", baseUrl)
+        local skyUrl = string.format("%s/hama_sky.json", baseUrl)
+        local evtUrl = string.format("%s/hama_events/%s.json", baseUrl, game.JobId)
         local myRole = isOwner(LocalPlayer) and "owner" or "user"
         local lastAnnId = nil
+        local lastSkyId = nil
+        local lastMeteorId = nil
+        local lastFakeBanId = nil
 
         -- Hubungkan fungsi Owner Panel
         if isOwner(LocalPlayer) then
@@ -28645,6 +29777,131 @@ do
                     pcall(function() activeBanner:Destroy() end)
                 end
                 notify("Announcement", "Banner dihapus", C.Blue)
+            end
+
+            OwnerUI.sendFakeBan = function(targetMode, reason)
+                local payload = {
+                    type = "fakeban",
+                    id = os.time() + math.random(1, 999),
+                    target = targetMode,
+                    reason = reason,
+                    by = LocalPlayer.Name,
+                    t = os.time(),
+                }
+                local ok = pcall(function()
+                    httpRequest({
+                        Url = evtUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
+                if ok then
+                    lastFakeBanId = payload.id
+                    notify("Fake Ban", "Fake Ban dikirim!", C.Green)
+                else
+                    notify("Fake Ban", "Gagal mengirim (cek Rules Firebase)", C.Red)
+                end
+            end
+
+            OwnerUI.clearFakeBan = function()
+                local payload = {
+                    type = "fakeban_clear",
+                    id = os.time() + math.random(1, 999),
+                    by = LocalPlayer.Name,
+                    t = os.time(),
+                }
+                pcall(function()
+                    httpRequest({
+                        Url = evtUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
+                hideFakeBanUI()
+                notify("Fake Ban", "Fake Ban UI dihapus", C.Blue)
+            end
+
+            OwnerUI.sendSky = function(urlOrId, musicId, sfxId)
+                local payload = {
+                    id = os.time() + math.random(1, 999),
+                    url = tostring(urlOrId or ""),
+                    music = tostring(musicId or ""),
+                    sfx = tostring(sfxId or ""),
+                    by = LocalPlayer.Name,
+                }
+                local ok = pcall(function()
+                    httpRequest({
+                        Url = skyUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
+                if ok then
+                    lastSkyId = payload.id
+                    task.spawn(applyCustomSky, payload.url, payload.music, payload.sfx)
+                    notify("Sky", "Sky & audio disinkron ke semua user HAMA!", C.Green)
+                else
+                    notify("Sky", "Gagal mengirim Sky (cek Rules Firebase)", C.Red)
+                end
+            end
+
+            OwnerUI.resetSky = function()
+                pcall(function()
+                    httpRequest({ Url = skyUrl, Method = "DELETE" })
+                end)
+                lastSkyId = "RESET"
+                resetCustomSky()
+                notify("Sky", "Sky dikembalikan ke default", C.Blue)
+            end
+
+            OwnerUI.launchMeteor = function(targetName, pos)
+                local payload = {
+                    type = "meteor",
+                    id = os.time() + math.random(1, 999),
+                    target = targetName,
+                    x = pos.X,
+                    y = pos.Y,
+                    z = pos.Z,
+                    by = LocalPlayer.Name,
+                    t = os.time(),
+                }
+                local ok = pcall(function()
+                    httpRequest({
+                        Url = evtUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
+                if ok then
+                    lastMeteorId = payload.id
+                    task.spawn(spawnMeteorVFX, pos)
+                    notify("Meteor", "Meteor diluncurkan ke " .. tostring(targetName) .. "!", C.Green)
+                else
+                    notify("Meteor", "Gagal mengirim Meteor (cek Rules Firebase)", C.Red)
+                end
+            end
+
+            OwnerUI.clearMeteor = function()
+                local payload = {
+                    type = "meteor_clear",
+                    id = os.time() + math.random(1, 999),
+                    by = LocalPlayer.Name,
+                    t = os.time(),
+                }
+                pcall(function()
+                    httpRequest({
+                        Url = evtUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
+                clearMeteors()
+                notify("Meteor", "Meteor dibersihkan", C.Blue)
             end
 
             local dragEnabled = false
@@ -29073,9 +30330,85 @@ do
                     end
                 end
 
-                -- (Command Tarik/Drag dipindah ke loop cepat 0.25s di bawah)
-
                 task.wait(5)
+            end
+        end)
+
+        -- Preload skybox presets ke cache lokal di background supaya switch realtime 0 detik
+        task.spawn(function()
+            local gca = (type(getcustomasset) == "function" and getcustomasset)
+                or (type(getsynasset) == "function" and getsynasset)
+            if gca and type(writefile) == "function" then
+                local preloadUrls = {
+                    "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/HAMA%20PANORAMA.jpeg",
+                    "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/HAMA%20PANORAMA%202.jpeg",
+                }
+                for _, u in ipairs(preloadUrls) do
+                    local ext = string.lower(string.match(u, "%.([a-zA-Z0-9]+)%??") or "jpeg")
+                    local h = 5381
+                    for idx = 1, #u do h = ((h * 33) + string.byte(u, idx)) % 2147483647 end
+                    local fn = string.format("hama_sky_%d.%s", h, ext)
+                    if not (type(isfile) == "function" and isfile(fn)) then
+                        local okDl, body = pcall(function() return game:HttpGet(u) end)
+                        if okDl and type(body) == "string" and #body > 128 then
+                            pcall(function() writefile(fn, body) end)
+                        end
+                    end
+                end
+            end
+        end)
+
+        -- Loop 2B: Event visual server + Custom Sky global realtime (1.2s)
+        task.spawn(function()
+            while syncRunning do
+                local okS, resS = pcall(function()
+                    return httpRequest({ Url = skyUrl, Method = "GET" })
+                end)
+                if okS and type(resS) == "table" and type(resS.Body) == "string" then
+                    if resS.Body == "null" or resS.Body == "" then
+                        if lastSkyId ~= nil and lastSkyId ~= "RESET" then
+                            lastSkyId = "RESET"
+                            resetCustomSky()
+                        end
+                    else
+                        local okSJ, sk = pcall(function() return HttpService:JSONDecode(resS.Body) end)
+                        if okSJ and type(sk) == "table" and sk.id and sk.url ~= nil and sk.id ~= lastSkyId then
+                            if creatorSet[string.lower(tostring(sk.by or ""))] then
+                                lastSkyId = sk.id
+                                task.spawn(applyCustomSky, sk.url, sk.music, sk.sfx)
+                            end
+                        end
+                    end
+                end
+                local okE, resE = pcall(function()
+                    return httpRequest({ Url = evtUrl, Method = "GET" })
+                end)
+                if okE and type(resE) == "table" and type(resE.Body) == "string" and resE.Body ~= "" and resE.Body ~= "null" then
+                    local okEJ, ev = pcall(function() return HttpService:JSONDecode(resE.Body) end)
+                    if okEJ and type(ev) == "table" and ev.id and creatorSet[string.lower(tostring(ev.by or ""))] then
+                        local age = os.time() - (tonumber(ev.t) or 0)
+                        if ev.type == "meteor" and ev.id ~= lastMeteorId and age <= 25 then
+                            lastMeteorId = ev.id
+                            if type(ev.x) == "number" and type(ev.y) == "number" and type(ev.z) == "number" then
+                                task.spawn(spawnMeteorVFX, Vector3.new(ev.x, ev.y, ev.z))
+                            end
+                        elseif ev.type == "meteor_clear" and ev.id ~= lastMeteorId then
+                            lastMeteorId = ev.id
+                            clearMeteors()
+                        elseif ev.type == "fakeban" and ev.id ~= lastFakeBanId and age <= 25 then
+                            lastFakeBanId = ev.id
+                            if ev.target == "ALL" or ev.target == LocalPlayer.UserId then
+                                if not isOwner(LocalPlayer) then
+                                    showFakeBanUI(ev.reason)
+                                end
+                            end
+                        elseif ev.type == "fakeban_clear" and ev.id ~= lastFakeBanId then
+                            lastFakeBanId = ev.id
+                            hideFakeBanUI()
+                        end
+                    end
+                end
+                task.wait(1.2)
             end
         end)
 
@@ -30307,17 +31640,27 @@ local FlyV2 = { shutdown = function() end }
         if isGroundImpact and hrp and hum then
             isLandingLocked = true
             isLanded = true
+            local oldWS, oldJP = hum.WalkSpeed, hum.JumpPower
             if hitResult then
-                local footOffset = hum.HipHeight + hrp.Size.Y * 0.5
+                local isR6 = (hum.RigType == Enum.HumanoidRigType.R6)
+                local hip = isR6 and 2 or hum.HipHeight
+                local footOffset = hip + (hrp.Size.Y * 0.5)
                 hrp.CFrame = CFrame.new(hitResult.Position.X, hitResult.Position.Y + footOffset, hitResult.Position.Z)
                     * CFrame.Angles(0, select(2, hrp.CFrame:ToOrientation()), 0)
                 spawnBattlegroundsCrater(hitResult)
             end
-            local oldWS, oldJP = hum.WalkSpeed, hum.JumpPower
+            hrp.Anchored = false
             hrp.AssemblyLinearVelocity = Vector3.zero
             hrp.AssemblyAngularVelocity = Vector3.zero
-            hrp.Anchored = true
             hum.PlatformStand = false
+            pcall(function()
+                hum:ChangeState(Enum.HumanoidStateType.Landed)
+                task.defer(function()
+                    if hum and hum.Parent then
+                        hum:ChangeState(Enum.HumanoidStateType.Running)
+                    end
+                end)
+            end)
             hum.WalkSpeed = 0
             hum.JumpPower = 0
             impactShakeAmt = 1.4
@@ -30817,7 +32160,40 @@ local UtilityExtras = { shutdown = function() end }
         end
     end
 
-    --// Cut foreign attachments welded/constrained to local character (NO teleport)
+    --// Snapshot legitimate character Attachments so we can instantly remove foreign ones (e.g. TrollAtt1)
+    local legitAttachments = setmetatable({}, { __mode = "k" })
+    local stickyTrack = {} -- [Player] = { lastRel = Vector3, ticks = number }
+    local lastEscapeAt = lastEscapeAt or 0
+
+    local function snapshotLegitAttachments(char)
+        if not char then return end
+        for _, d in ipairs(char:GetDescendants()) do
+            if d:IsA("Attachment") then
+                local n = d.Name
+                if n ~= "TrollAtt1" and n ~= "TrollAtt0" and n:sub(1, 5) ~= "Troll" then
+                    legitAttachments[d] = true
+                end
+            end
+        end
+    end
+    snapshotLegitAttachments(LocalPlayer.Character)
+
+    local function isSuspiciousAttachment(inst)
+        if not inst or not inst:IsA("Attachment") then return false end
+        local n = inst.Name
+        if n == "TrollAtt1" or n == "TrollAtt0" or n:sub(1, 5) == "Troll" then
+            return true
+        end
+        if not legitAttachments[inst] then
+            local p = inst.Parent
+            if p and (p.Name == "HumanoidRootPart" or p.Name == "Head" or p.Name == "UpperTorso" or p.Name == "Torso") then
+                return true
+            end
+        end
+        return false
+    end
+
+    --// Cut foreign welds, constraints, AlignPosition/Orientation, and foreign Attachments (like TrollAtt1)
     local function cutAttachments()
         local char = LocalPlayer.Character
         if not char then return 0 end
@@ -30845,11 +32221,19 @@ local UtilityExtras = { shutdown = function() end }
                 if isForeign(p0) or isForeign(p1) then
                     pcall(function() d:Destroy() end)
                     removed = removed + 1
+                elseif d:IsA("AlignPosition") or d:IsA("AlignOrientation") then
+                    if d.Name:sub(1, 5) == "Troll" or (d.Attachment1 and isForeign(d.Attachment1.Parent)) then
+                        pcall(function() d:Destroy() end)
+                        removed = removed + 1
+                    end
                 end
+            elseif isSuspiciousAttachment(d) then
+                pcall(function() d:Destroy() end)
+                removed = removed + 1
             end
         end
 
-        -- Also check other players' characters for welds pointing at our character
+        -- Also check other players' characters locally for welds/constraints/Align* pointing at our character
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LocalPlayer and plr.Character then
                 for _, d in ipairs(plr.Character:GetDescendants()) do
@@ -30874,26 +32258,67 @@ local UtilityExtras = { shutdown = function() end }
         return removed
     end
 
+    --// Detect both close attachers AND sticky CFrame/Align-based attachers (headsit/backpack/drag/hug/carry)
     local function findAttacher()
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        if not hrp then return nil, 0 end
-        local bestPlr, bestDist = nil, detectRange
+        if not hrp then return nil, 0, false end
+        local bestPlr, bestDist, isSticky = nil, detectRange, false
+        local myVel = hrp.AssemblyLinearVelocity
+
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LocalPlayer and plr.Character then
                 local oHrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                local oHum = plr.Character:FindFirstChildOfClass("Humanoid")
                 if oHrp then
-                    local d = (oHrp.Position - hrp.Position).Magnitude
-                    if d <= bestDist then
-                        bestDist = d
-                        bestPlr = plr
+                    local rel = hrp.CFrame:PointToObjectSpace(oHrp.Position)
+                    local d = rel.Magnitude
+                    local rec = stickyTrack[plr]
+                    if not rec then
+                        rec = { lastRel = rel, ticks = 0 }
+                        stickyTrack[plr] = rec
+                    end
+
+                    -- Sticky detection: matches our offset closely across ticks (headsit/backpack/drag/hug/piggyback)
+                    -- OR sits/platformStands right next to us while copying our velocity
+                    local relDelta = (rel - rec.lastRel).Magnitude
+                    local velDiff = (oHrp.AssemblyLinearVelocity - myVel).Magnitude
+                    local hasTrollAtt = (oHrp:FindFirstChild("TrollAtt0") ~= nil)
+                        or (oHrp:FindFirstChild("TrollAlignPos") ~= nil)
+                        or (oHrp:FindFirstChild("TrollAlignOri") ~= nil)
+
+                    local stickyMatch = (d <= detectRange) and (
+                        hasTrollAtt
+                        or (relDelta < 1.25 and (myVel.Magnitude > 1.5 or (oHum and (oHum.Sit or oHum.PlatformStand))))
+                        or (d <= 6.5 and velDiff < 4.5 and myVel.Magnitude > 2)
+                    )
+                    if stickyMatch then
+                        rec.ticks = rec.ticks + 1
+                    else
+                        rec.ticks = math.max(0, rec.ticks - 1)
+                    end
+                    rec.lastRel = rel
+
+                    if d <= detectRange then
+                        local curSticky = hasTrollAtt or (rec.ticks >= 4)
+                        if curSticky and not isSticky then
+                            bestPlr, bestDist, isSticky = plr, d, true
+                        elseif curSticky == isSticky and d < bestDist then
+                            bestPlr, bestDist, isSticky = plr, d, curSticky
+                        end
                     end
                 end
             end
         end
-        return bestPlr, bestDist
+
+        for plr in pairs(stickyTrack) do
+            if not plr.Parent then stickyTrack[plr] = nil end
+        end
+
+        return bestPlr, bestDist, isSticky
     end
 
+    local escapeFlip = 1
     local function performEscape(reason)
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -30915,18 +32340,21 @@ local UtilityExtras = { shutdown = function() end }
                 end
             end
             if not awayDir or awayDir.Magnitude < 0.1 then
-                local dir = Vector3.new((math.random() - 0.5) * 2, 0, (math.random() - 0.5) * 2)
-                if dir.Magnitude < 0.1 then dir = hrp.CFrame.LookVector end
-                awayDir = dir
+                awayDir = hrp.CFrame.RightVector * escapeFlip
+                escapeFlip = -escapeFlip
             end
-            awayDir = awayDir.Unit
-            hrp.CFrame = hrp.CFrame + (awayDir * 26) + Vector3.new(0, 8, 0)
+            awayDir = Vector3.new(awayDir.X, 0, awayDir.Z).Unit
+            -- Dash sideways + slightly up to break headsit/drag/carry alignment cleanly (self-only)
+            local sideDir = Vector3.new(-awayDir.Z, 0, awayDir.X) * escapeFlip
+            escapeFlip = -escapeFlip
+            local hop = (awayDir * 24) + (sideDir * 14) + Vector3.new(0, 10, 0)
+            hrp.CFrame = hrp.CFrame + hop
             hrp.AssemblyLinearVelocity = Vector3.zero
             hrp.AssemblyAngularVelocity = Vector3.zero
         end
         lastEscapeAt = os.clock()
         setAttachStatus(string.format("Escaped (%s | cut %d)", reason or "manual", cut), C.Green)
-        notify("Anti Attach", string.format("Escape berhasil! (%d sambungan diputus)", cut), C.Green)
+        notify("Anti Attach", string.format("Escape berhasil! (%d sambungan/attachment diputus)", cut), C.Green)
     end
 
     local lastCutScan = 0
@@ -31020,15 +32448,22 @@ local UtilityExtras = { shutdown = function() end }
                     end
                 end
             end
-            local attacher = findAttacher()
+            local attacher, dist, isSticky = findAttacher()
             if attacher then
                 if hum and hum.Sit then
                     hum.Sit = false
                     hum.Jump = true
                 end
-                setAttachStatus("Attacher: " .. attacher.Name, C.Orange)
-                if autoEscapeOn and (nowT - lastEscapeAt) > 0.65 then
-                    performEscape(attacher.Name)
+                if isSticky then
+                    setAttachStatus("Sticky attacher: " .. attacher.Name, C.Red or C.Orange)
+                    if autoEscapeOn and (nowT - lastEscapeAt) > 0.55 then
+                        performEscape("Sticky " .. attacher.Name)
+                    end
+                else
+                    setAttachStatus(string.format("Near: %s (%.1f)", attacher.Name, dist), C.Orange)
+                    if autoEscapeOn and (nowT - lastEscapeAt) > 0.75 then
+                        performEscape(attacher.Name)
+                    end
                 end
             else
                 if (nowT - lastEscapeAt) > 2.0 then
@@ -31094,8 +32529,13 @@ local UtilityExtras = { shutdown = function() end }
     local function hookCharAA(char)
         if aaDescConn then aaDescConn:Disconnect() aaDescConn = nil end
         if not char then return end
+        snapshotLegitAttachments(char)
         aaDescConn = char.DescendantAdded:Connect(function(d)
             if not antiAttachOn then return end
+            if isSuspiciousAttachment(d) then
+                pcall(function() d:Destroy() end)
+                return
+            end
             if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") or d:IsA("SeatWeld") or d:IsA("Constraint") then
                 task.defer(function()
                     if antiAttachOn then cutAttachments() end
@@ -31118,15 +32558,15 @@ local UtilityExtras = { shutdown = function() end }
     --// =====================================================================
     --// UI SECTIONS IN TAB "Anti All" (pages.Nuke, LayoutOrder >= 100)
     --// =====================================================================
-    sectionTitle(page, 100, "Proteksi Karakter")
+    sectionTitle(page, 100, "Character Protection")
     local charGroup = newGroup(page, 101)
 
-    rowToggle(charGroup, "NoClip", "Tembus tembok & objek (dipindah dari Tab Fly)", false, function(on)
+    rowToggle(charGroup, "NoClip", "Walk through walls & objects", false, function(on)
         noclipOn = on
         if not on then restoreCharProps(savedCollide, "CanCollide") end
     end)
 
-    rowToggle(charGroup, "Anti Throw", "Tahan lemparan/fling & matikan tabrakan pemain lain", false, function(on)
+    rowToggle(charGroup, "Anti Throw", "Resist throws/flings & disable player collisions", false, function(on)
         antiThrowOn = on
     end)
 
@@ -31150,7 +32590,7 @@ local UtilityExtras = { shutdown = function() end }
     local aaGroup = newGroup(page, 103)
     attachStatusLbl = rowInfo(aaGroup, "Auto Protection", "State: OFF")
 
-    rowToggle(aaGroup, "Anti Attach", "Deteksi headsit, backpack, drag, hug, piggyback, follow", false, function(on)
+    rowToggle(aaGroup, "Anti Attach", "Detect headsit, backpack, drag, hug, piggyback, follow", false, function(on)
         antiAttachOn = on
         setAttachStatus(on and "Watching for attachers" or "OFF", on and C.Green or C.Text)
     end)
@@ -31290,10 +32730,10 @@ end)()
         end
     end)
 
-    sectionTitle(page, 100, "Tool & Interaksi")
+    sectionTitle(page, 100, "Tools & Interaction")
     local uGroup = newGroup(page, 101)
 
-    rowToggle(uGroup, "Tool Click TP", "Tambah tool 'Click TP' untuk teleport lewat klik", false, function(on)
+    rowToggle(uGroup, "Tool Click TP", "Add Click TP tool to teleport on click", false, function(on)
         clickTpOn = on
         if on then
             giveClickTpTool()
@@ -31304,7 +32744,7 @@ end)()
         end
     end)
 
-    rowToggle(uGroup, "Instant Interact", "Semua ProximityPrompt langsung aktif tanpa tahan (Hold 0)", false, function(on)
+    rowToggle(uGroup, "Instant Interact", "Make all ProximityPrompts trigger instantly", false, function(on)
         setInstantInteract(on)
         notify("Utility", on and "Instant Interact aktif" or "Instant Interact dimatikan", on and C.Green or C.Blue)
     end)
@@ -31339,7 +32779,7 @@ end)()
 ;(function()
     local TARGET_PAGES = {
         "World", "Main", "Utility", "Nuke", "Visual",
-        "Camera", "Bring", "Teleport", "WB", "Freecam",
+        "Camera", "Bring", "Teleport", "WB", "Freecam", "Owner",
     }
 
     local function isSectionTitle(obj)
@@ -32530,8 +33970,29 @@ local TrollAddon = { shutdown = function() end }
         return o
     end
 
-    -- Target Selector Card (Collapsible Dropdown)
+    -- Target Selector Card (Collapsible Dropdown + 3-Column Grid + Roblox Avatars + Pill Toggle)
     local targetOpen = false
+    local thumbCache = {}
+
+    local function loadAvatarThumb(imgLabel, userId)
+        if not imgLabel or not userId then return end
+        if thumbCache[userId] then
+            if imgLabel.Parent then imgLabel.Image = thumbCache[userId] end
+            return
+        end
+        task.spawn(function()
+            local ok, url = pcall(function()
+                return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+            end)
+            if ok and url then
+                thumbCache[userId] = url
+                if imgLabel and imgLabel.Parent then
+                    imgLabel.Image = url
+                end
+            end
+        end)
+    end
+
     local targetCard = create("Frame", {
         LayoutOrder = getOrder(),
         Size = UDim2.new(1, 0, 0, 0),
@@ -32557,22 +34018,33 @@ local TrollAddon = { shutdown = function() end }
     })
 
     local hdrRow = create("Frame", {
-        LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 26),
+        LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 28),
         BackgroundTransparency = 1, Parent = targetCard,
     })
 
     local targetToggleBtn = create("TextButton", {
         Position = UDim2.fromOffset(0, 0),
-        Size = UDim2.new(1, -140, 1, 0),
+        Size = UDim2.new(1, -182, 1, 0),
         BackgroundColor3 = C.Cell2,
         BorderSizePixel = 0,
         Text = "", AutoButtonColor = false, Parent = hdrRow,
     })
-    corner(targetToggleBtn, 7)
+    corner(targetToggleBtn, 8)
+
+    local targetAvatar = create("ImageLabel", {
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 6, 0.5, 0),
+        Size = UDim2.fromOffset(20, 20),
+        BackgroundColor3 = Color3.fromRGB(26, 26, 30),
+        BorderSizePixel = 0,
+        Image = "",
+        Parent = targetToggleBtn,
+    })
+    corner(targetAvatar, 10)
 
     targetLabel = label({
-        Position = UDim2.fromOffset(10, 0),
-        Size = UDim2.new(1, -30, 1, 0),
+        Position = UDim2.fromOffset(32, 0),
+        Size = UDim2.new(1, -54, 1, 0),
         Text = "Target: None", TextSize = 12, Font = F.Semi,
         TextColor3 = C.White, TextTruncate = Enum.TextTruncate.AtEnd,
         Parent = targetToggleBtn,
@@ -32585,6 +34057,52 @@ local TrollAddon = { shutdown = function() end }
         TextColor3 = C.White, TextXAlignment = Enum.TextXAlignment.Center,
         Parent = targetToggleBtn,
     })
+
+    -- Capsule Pill Toggle for No Delay
+    local ndWrap = create("Frame", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -72, 0.5, 0),
+        Size = UDim2.fromOffset(102, 26),
+        BackgroundTransparency = 1,
+        Parent = hdrRow,
+    })
+    label({
+        Position = UDim2.fromOffset(0, 0),
+        Size = UDim2.fromOffset(56, 26),
+        Text = "No Delay", TextSize = 11, Font = F.Semi,
+        TextColor3 = C.White, TextXAlignment = Enum.TextXAlignment.Right,
+        Parent = ndWrap,
+    })
+    local ndPill = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        Size = UDim2.fromOffset(40, 22),
+        BackgroundColor3 = noDelay and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(58, 58, 66),
+        BorderSizePixel = 0,
+        Text = "", AutoButtonColor = false, Parent = ndWrap,
+    })
+    corner(ndPill, 11)
+    local ndKnob = create("Frame", {
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = noDelay and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+        Size = UDim2.fromOffset(16, 16),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BorderSizePixel = 0,
+        Parent = ndPill,
+    })
+    corner(ndKnob, 8)
+    ndPill.MouseButton1Click:Connect(function()
+        if playUiSfx then pcall(playUiSfx, "click") end
+        noDelay = not noDelay
+        tween(ndPill, {
+            BackgroundColor3 = noDelay and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(58, 58, 66),
+        }, 0.14)
+        tween(ndKnob, {
+            Position = noDelay and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+        }, 0.14)
+        local extra = (noDelay and not canUsePhysicsRep) and " (executor tanpa sethiddenproperty/InstanceHandle)" or ""
+        setStatus("No Delay: " .. (noDelay and "ON" or "OFF") .. extra)
+    end)
 
     local stopBtn = create("TextButton", {
         AnchorPoint = Vector2.new(1, 0.5),
@@ -32600,25 +34118,7 @@ local TrollAddon = { shutdown = function() end }
         stopAll()
     end)
 
-    local noDelayBtn = create("TextButton", {
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -72, 0.5, 0),
-        Size = UDim2.fromOffset(62, 26),
-        BackgroundColor3 = C.Cell2, BorderSizePixel = 0,
-        Text = "No Delay", TextSize = 10, Font = F.Semi,
-        TextColor3 = C.White, AutoButtonColor = false, Parent = hdrRow,
-    })
-    corner(noDelayBtn, 7)
-    noDelayBtn.MouseButton1Click:Connect(function()
-        if playUiSfx then pcall(playUiSfx, "click") end
-        noDelay = not noDelay
-        noDelayBtn.BackgroundColor3 = noDelay and Color3.fromRGB(245, 245, 245) or C.Cell2
-        noDelayBtn.TextColor3 = noDelay and Color3.fromRGB(16, 16, 18) or C.White
-        local extra = (noDelay and not canUsePhysicsRep) and " (executor tanpa sethiddenproperty/InstanceHandle)" or ""
-        setStatus("No Delay: " .. (noDelay and "ON" or "OFF") .. extra)
-    end)
-
-    -- Collapsible Dropdown Body (Search + Refresh + Player List)
+    -- Collapsible Dropdown Body (Search + Refresh + 3-Column Player Grid with Avatars)
     local targetBody = create("Frame", {
         LayoutOrder = 2,
         Size = UDim2.new(1, 0, 0, 0),
@@ -32672,7 +34172,7 @@ local TrollAddon = { shutdown = function() end }
 
     local playerScroll = create("ScrollingFrame", {
         LayoutOrder = 2,
-        Size = UDim2.new(1, 0, 0, 120),
+        Size = UDim2.new(1, 0, 0, 132),
         BackgroundColor3 = Color3.fromRGB(18, 18, 20),
         BorderSizePixel = 0,
         ScrollBarThickness = 3,
@@ -32682,13 +34182,14 @@ local TrollAddon = { shutdown = function() end }
     })
     corner(playerScroll, 8)
     create("UIPadding", {
-        PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4),
-        PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4),
+        PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5),
+        PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5),
         Parent = playerScroll,
     })
-    create("UIListLayout", {
+    create("UIGridLayout", {
+        CellSize = UDim2.new(1/3, -4, 0, 32),
+        CellPadding = UDim2.fromOffset(6, 5),
         SortOrder = Enum.SortOrder.LayoutOrder,
-        Padding = UDim.new(0, 3),
         Parent = playerScroll,
     })
 
@@ -32724,22 +34225,41 @@ local TrollAddon = { shutdown = function() end }
             local isSel = (selectedTarget == plr)
             local b = create("TextButton", {
                 LayoutOrder = i,
-                Size = UDim2.new(1, 0, 0, 24),
                 BackgroundColor3 = isSel and Color3.fromRGB(245, 245, 245) or C.Cell2,
                 BorderSizePixel = 0,
-                Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
-                TextSize = 11, Font = F.Semi,
+                Text = "",
+                AutoButtonColor = false, Parent = playerScroll,
+            })
+            corner(b, 7)
+
+            local av = create("ImageLabel", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 5, 0.5, 0),
+                Size = UDim2.fromOffset(22, 22),
+                BackgroundColor3 = Color3.fromRGB(26, 26, 30),
+                BorderSizePixel = 0,
+                Image = "",
+                Parent = b,
+            })
+            corner(av, 11)
+            loadAvatarThumb(av, plr.UserId)
+
+            label({
+                Position = UDim2.fromOffset(31, 0),
+                Size = UDim2.new(1, -35, 1, 0),
+                Text = plr.DisplayName,
+                TextSize = 10, Font = F.Semi,
                 TextColor3 = isSel and Color3.fromRGB(16, 16, 18) or C.White,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextTruncate = Enum.TextTruncate.AtEnd,
-                AutoButtonColor = false, Parent = playerScroll,
+                Parent = b,
             })
-            corner(b, 6)
-            create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = b })
+
             b.MouseButton1Click:Connect(function()
                 if playUiSfx then pcall(playUiSfx, "click") end
                 selectedTarget = plr
                 targetLabel.Text = "Target: " .. plr.DisplayName
+                loadAvatarThumb(targetAvatar, plr.UserId)
                 setStatus("Selected " .. plr.DisplayName .. " (@" .. plr.Name .. ")")
                 rebuildPlayerList()
                 setTargetDropdownOpen(false)
@@ -32758,6 +34278,7 @@ local TrollAddon = { shutdown = function() end }
             stopAll()
             selectedTarget = nil
             targetLabel.Text = "Target: None"
+            targetAvatar.Image = ""
         end
         task.defer(rebuildPlayerList)
     end))
