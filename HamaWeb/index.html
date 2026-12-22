@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HAMA Universal — Access Key</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0a0a0c;
+      background-image: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.06), transparent 45%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #f4f4f6;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 28px 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: #1a1a20;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 17px;
+      color: #fff;
+    }
+    .title { font-size: 17px; font-weight: 700; letter-spacing: 0.3px; }
+    .sub { font-size: 12px; color: #9a9aa6; margin-top: 2px; }
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.08);
+      margin: 16px 0;
+    }
+    .label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #a0a0ac;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 8px;
+    }
+    .key-box {
+      background: #1a1a20;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 14px 12px;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      color: #ffffff;
+      user-select: all;
+      margin-bottom: 14px;
+    }
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: #23232b;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .btn:hover { background: #2d2d37; }
+    .btn:active { transform: scale(0.98); }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #9a9aa6;
+      margin-top: 14px;
+    }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(52, 199, 89, 0.14);
+      border: 1px solid rgba(52, 199, 89, 0.35);
+      color: #6ee794;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .note {
+      margin-top: 14px;
+      font-size: 11px;
+      color: #7c7c88;
+      line-height: 1.5;
+      text-align: center;
+    }
+    .copied {
+      background: #1d3524 !important;
+      border-color: rgba(110, 231, 148, 0.45) !important;
+      color: #6ee794 !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <div class="logo">H</div>
+      <div>
+        <div class="title">HAMA UNIVERSAL</div>
+        <div class="sub">Daily Access Key (24h)</div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="label">Your Key</div>
+    <div id="keyDisplay" class="key-box">GENERATING...</div>
+
+    <button id="copyBtn" class="btn" type="button">Copy Key</button>
+
+    <div class="meta">
+      <span class="badge">Active</span>
+      <span id="timerText">Resets in --:--:--</span>
+    </div>
+
+    <div class="note">
+      Paste this key into the <strong>HAMA Universal</strong> Key Verification popup in Roblox.<br />
+      The key automatically rotates every day at 00:00 UTC.
+    </div>
+  </div>
+
+  <script>
+    // Must match KEY_SYSTEM_CONFIG.DAILY_SECRET inside your Luau script!
+    const DAILY_SECRET = "HAMA_OBSIDIAN_2026_KEY";
+
+    function generateDailyKey() {
+      const now = new Date();
+      const y = now.getUTCFullYear();
+      const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(now.getUTCDate()).padStart(2, "0");
+      const seed = `${DAILY_SECRET}:${y}-${m}-${d}`;
+
+      let h1 = 5381;
+      let h2 = 2166136261;
+      for (let i = 0; i < seed.length; i++) {
+        const ch = seed.charCodeAt(i);
+        h1 = (h1 * 33 + ch) % 4294967296;
+        h2 ^= ch;
+        h2 = (h2 * 131 + ch) % 4294967296;
+      }
+      const p1 = (h1 & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+      const p2 = ((h1 >>> 16) & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+      const p3 = (h2 & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+      return `HAMA-${p1}-${p2}-${p3}`;
+    }
+
+    function updateCountdown() {
+      const now = new Date();
+      const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
+      const diff = Math.max(0, Math.floor((next - now) / 1000));
+      const hh = String(Math.floor(diff / 3600)).padStart(2, "0");
+      const mm = String(Math.floor((diff % 3600) / 60)).padStart(2, "0");
+      const ss = String(diff % 60).padStart(2, "0");
+      document.getElementById("timerText").textContent = `Resets in ${hh}:${mm}:${ss}`;
+    }
+
+    const key = generateDailyKey();
+    const keyEl = document.getElementById("keyDisplay");
+    const copyBtn = document.getElementById("copyBtn");
+    keyEl.textContent = key;
+
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(key);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = key;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      copyBtn.textContent = "Copied!";
+      copyBtn.classList.add("copied");
+      setTimeout(() => {
+        copyBtn.textContent = "Copy Key";
+        copyBtn.classList.remove("copied");
+      }, 1800);
+    });
+
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+  </script>
+</body>
+</html>
