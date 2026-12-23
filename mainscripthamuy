@@ -245,11 +245,15 @@ local function label(props)
 end
 
 local function tween(obj, props, time, style, dir)
-    TweenService:Create(
-        obj,
-        TweenInfo.new(time or 0.15, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out),
-        props
-    ):Play()
+    pcall(function()
+        local setId = setthreadidentity or (syn and syn.set_thread_identity)
+        if setId then pcall(setId, 8) end
+        TweenService:Create(
+            obj,
+            TweenInfo.new(time or 0.15, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out),
+            props
+        ):Play()
+    end)
     return obj
 end
 
@@ -26640,7 +26644,7 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
-                "Added Nexus VR tab",
+                "Fixed Nexus VR toggle crash",
                 "Added Anti Voice Ban",
                 "Improved Anti Attach evasive blink",
                 "Updated Carry & Troll features",
@@ -34700,11 +34704,19 @@ local NexusVRTab = { shutdown = function() end }
         cursorToggle = nil,
     }
 
+    local function restoreIdentity()
+        local setId = setthreadidentity or (syn and syn.set_thread_identity)
+        if setId then pcall(setId, 8) end
+    end
+
     local function setStatus(txt, col)
-        if vr.statusLbl and vr.statusLbl.Parent then
-            vr.statusLbl.Text = txt
-            if col then vr.statusLbl.TextColor3 = col end
-        end
+        restoreIdentity()
+        pcall(function()
+            if vr.statusLbl and vr.statusLbl.Parent then
+                vr.statusLbl.Text = txt
+                if col then vr.statusLbl.TextColor3 = col end
+            end
+        end)
     end
 
     local function loadNexusVR()
@@ -34725,11 +34737,13 @@ local NexusVRTab = { shutdown = function() end }
                 end
                 vr.charService = require(vr.modelFolder:WaitForChild("State"):WaitForChild("CharacterService")).GetInstance()
             end)
+            restoreIdentity()
             if not ok or not vr.charService then
                 return false, "Failed to load Nexus VR: " .. tostring(err)
             end
             vr.loaded = true
         end
+        restoreIdentity()
         local repReady = vr.modelFolder:FindFirstChild("ReplicationReady")
         if repReady and repReady:IsA("RemoteEvent") then
             pcall(function() repReady:FireServer() end)
@@ -35135,13 +35149,16 @@ local NexusVRTab = { shutdown = function() end }
             restoreCamera()
         end
 
-        if syncToggle and vr.mainToggle then
-            vr.mainToggle.set(false, true)
-        end
-        if vr.crouchToggle then vr.crouchToggle.set(false, true) end
-        if vr.cursorToggle then vr.cursorToggle.set(false, true) end
-        if vr.leftToggle then vr.leftToggle.set(false, true) end
-        if vr.rightToggle then vr.rightToggle.set(false, true) end
+        restoreIdentity()
+        pcall(function()
+            if syncToggle and vr.mainToggle then
+                vr.mainToggle.set(false, true)
+            end
+            if vr.crouchToggle then vr.crouchToggle.set(false, true) end
+            if vr.cursorToggle then vr.cursorToggle.set(false, true) end
+            if vr.leftToggle then vr.leftToggle.set(false, true) end
+            if vr.rightToggle then vr.rightToggle.set(false, true) end
+        end)
         setStatus("State: OFF", C.Text)
 
         if wasActive and doRespawn and hum and hum.Health > 0 then
@@ -35269,6 +35286,7 @@ local NexusVRTab = { shutdown = function() end }
             pcall(function()
                 vrChar:UpdateFromInputs(headCF, leftCF, rightCF, ws)
             end)
+            restoreIdentity()
 
             if not isSeated and hrp and hrp.Parent then
                 pcall(function()
