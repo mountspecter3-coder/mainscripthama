@@ -60,7 +60,415 @@ local COPY = {
 }
 
 local CREATORS = { "fire6uns", "dpnvhr", "BobaTumble42" } -- Roblox username
+
+--// =====================================================================
+--// HAMA KEY SYSTEM (Clean Obsidian Popup + Manual Key via guns.lol)
+--// Owners (CREATORS) auto-skip Key System!
+--// =====================================================================
+local KEY_SYSTEM_CONFIG = {
+    ENABLED = true,
+    GET_KEY_URL = "https://guns.lol/biannnn",
+    VALID_KEY = "8890", -- Change anytime & update on your guns.lol page
+    CACHE_FILE = "hama_key_cache.json",
+}
+
+local _HamaKeyPassed = (function()
+    if not KEY_SYSTEM_CONFIG.ENABLED then return true end
+
+    local PlayersSvc = game:GetService("Players")
+    local HttpSvc = game:GetService("HttpService")
+    local CoreGuiSvc = game:GetService("CoreGui")
+    local UserInputSvc = game:GetService("UserInputService")
+    local TweenSvc = game:GetService("TweenService")
+    local lp = PlayersSvc.LocalPlayer
+    if not lp then return true end
+
+    -- 1. Instant skip for registered Owners
+    local myNameLow = string.lower(lp.Name or "")
+    for _, cn in ipairs(CREATORS) do
+        if string.lower(tostring(cn)) == myNameLow then
+            return true
+        end
+    end
+
+    local expectedKey = string.upper(string.gsub(tostring(KEY_SYSTEM_CONFIG.VALID_KEY or ""), "^%s*(.-)%s*$", "%1"))
+
+    -- 2. Auto-skip permanently as long as saved key still matches current VALID_KEY
+    if expectedKey ~= "" and type(isfile) == "function" and type(readfile) == "function" and isfile(KEY_SYSTEM_CONFIG.CACHE_FILE) then
+        local okC, rawC = pcall(readfile, KEY_SYSTEM_CONFIG.CACHE_FILE)
+        if okC and type(rawC) == "string" and rawC ~= "" then
+            local okJC, cached = pcall(function() return HttpSvc:JSONDecode(rawC) end)
+            if okJC and type(cached) == "table" and type(cached.key) == "string" then
+                if string.upper(cached.key) == expectedKey then
+                    return true
+                end
+            end
+        end
+    end
+
+    -- 3. Show Clean Dark Obsidian Key Verification Popup (no text glow, no text stroke)
+    local oldGui = CoreGuiSvc:FindFirstChild("HAMA_KeySystemUI")
+    if oldGui then pcall(function() oldGui:Destroy() end) end
+
+    local ksGui = Instance.new("ScreenGui")
+    ksGui.Name = "HAMA_KeySystemUI"
+    ksGui.IgnoreGuiInset = true
+    ksGui.ResetOnSpawn = false
+    ksGui.DisplayOrder = 99999
+    ksGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+    local okP = pcall(function() ksGui.Parent = CoreGuiSvc end)
+    if not okP or not ksGui.Parent then
+        ksGui.Parent = lp:WaitForChild("PlayerGui")
+    end
+
+    local card = Instance.new("Frame")
+    card.AnchorPoint = Vector2.new(0.5, 0.5)
+    card.Position = UDim2.fromScale(0.5, 0.5)
+    card.Size = UDim2.fromOffset(376, 232)
+    card.BackgroundColor3 = Color3.fromRGB(13, 14, 17)
+    card.BorderSizePixel = 0
+    card.ClipsDescendants = true
+    card.Active = true
+    card.ZIndex = 2
+    card.Parent = ksGui
+
+    local cCorner = Instance.new("UICorner")
+    cCorner.CornerRadius = UDim.new(0, 14)
+    cCorner.Parent = card
+
+    local cGrad = Instance.new("UIGradient")
+    cGrad.Color = ColorSequence.new(Color3.fromRGB(20, 21, 26), Color3.fromRGB(10, 11, 14))
+    cGrad.Rotation = 90
+    cGrad.Parent = card
+
+    local cStroke = Instance.new("UIStroke")
+    cStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    cStroke.Color = Color3.fromRGB(220, 224, 232)
+    cStroke.Thickness = 1
+    cStroke.Transparency = 0.72
+    cStroke.Parent = card
+
+    -- Subtle anodized diagonal brushed lines (no glare)
+    local brushLayer = Instance.new("Frame")
+    brushLayer.Size = UDim2.new(1, 0, 1, 0)
+    brushLayer.BackgroundTransparency = 1
+    brushLayer.ClipsDescendants = true
+    brushLayer.ZIndex = 2
+    brushLayer.Parent = card
+    for i = 1, 5 do
+        local ln = Instance.new("Frame")
+        ln.AnchorPoint = Vector2.new(0.5, 0.5)
+        ln.Position = UDim2.fromScale(0.15 + i * 0.16, 0.5)
+        ln.Size = UDim2.fromOffset(480, 1)
+        ln.Rotation = -22 + (i % 2) * 34
+        ln.BackgroundColor3 = Color3.fromRGB(200, 205, 215)
+        ln.BackgroundTransparency = 0.94
+        ln.BorderSizePixel = 0
+        ln.ZIndex = 2
+        ln.Parent = brushLayer
+    end
+
+    -- Monochrome H logo emblem
+    local logo = Instance.new("Frame")
+    logo.Position = UDim2.fromOffset(18, 18)
+    logo.Size = UDim2.fromOffset(32, 32)
+    logo.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
+    logo.BorderSizePixel = 0
+    logo.ZIndex = 4
+    logo.Parent = card
+    local lgCorner = Instance.new("UICorner")
+    lgCorner.CornerRadius = UDim.new(0, 9)
+    lgCorner.Parent = logo
+    local lgStroke = Instance.new("UIStroke")
+    lgStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    lgStroke.Color = Color3.fromRGB(220, 224, 232)
+    lgStroke.Thickness = 1
+    lgStroke.Transparency = 0.72
+    lgStroke.Parent = logo
+    local lgText = Instance.new("TextLabel")
+    lgText.Size = UDim2.new(1, 0, 1, 0)
+    lgText.BackgroundTransparency = 1
+    lgText.Text = "H"
+    lgText.TextColor3 = Color3.fromRGB(235, 237, 242)
+    lgText.TextStrokeTransparency = 1
+    lgText.Font = Enum.Font.GothamBold
+    lgText.TextSize = 16
+    lgText.ZIndex = 5
+    lgText.Parent = logo
+
+    -- Header titles (matte white & soft grey, no stroke/glow)
+    local title = Instance.new("TextLabel")
+    title.Position = UDim2.fromOffset(60, 18)
+    title.Size = UDim2.new(1, -110, 0, 18)
+    title.BackgroundTransparency = 1
+    title.Text = "HAMA UNIVERSAL"
+    title.TextColor3 = Color3.fromRGB(236, 238, 242)
+    title.TextStrokeTransparency = 1
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 14
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.ZIndex = 4
+    title.Parent = card
+
+    local sub = Instance.new("TextLabel")
+    sub.Position = UDim2.fromOffset(60, 36)
+    sub.Size = UDim2.new(1, -110, 0, 14)
+    sub.BackgroundTransparency = 1
+    sub.Text = "Universal Troller  •  Key Access"
+    sub.TextColor3 = Color3.fromRGB(145, 149, 160)
+    sub.TextStrokeTransparency = 1
+    sub.Font = Enum.Font.GothamMedium
+    sub.TextSize = 10
+    sub.TextXAlignment = Enum.TextXAlignment.Left
+    sub.ZIndex = 4
+    sub.Parent = card
+
+    -- Close button
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.AnchorPoint = Vector2.new(1, 0)
+    closeBtn.Position = UDim2.new(1, -16, 0, 20)
+    closeBtn.Size = UDim2.fromOffset(26, 26)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(26, 27, 33)
+    closeBtn.BorderSizePixel = 0
+    closeBtn.Text = "X"
+    closeBtn.TextColor3 = Color3.fromRGB(190, 194, 204)
+    closeBtn.TextStrokeTransparency = 1
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.TextSize = 11
+    closeBtn.AutoButtonColor = false
+    closeBtn.ZIndex = 4
+    closeBtn.Parent = card
+    local clCorner = Instance.new("UICorner")
+    clCorner.CornerRadius = UDim.new(0, 7)
+    clCorner.Parent = closeBtn
+    local clStroke = Instance.new("UIStroke")
+    clStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    clStroke.Color = Color3.fromRGB(220, 224, 232)
+    clStroke.Thickness = 1
+    clStroke.Transparency = 0.82
+    clStroke.Parent = closeBtn
+
+    -- Subtle divider line
+    local divider = Instance.new("Frame")
+    divider.Position = UDim2.fromOffset(18, 64)
+    divider.Size = UDim2.new(1, -36, 0, 1)
+    divider.BackgroundColor3 = Color3.fromRGB(220, 224, 232)
+    divider.BackgroundTransparency = 0.88
+    divider.BorderSizePixel = 0
+    divider.ZIndex = 4
+    divider.Parent = card
+
+    -- Key input label
+    local inputLbl = Instance.new("TextLabel")
+    inputLbl.Position = UDim2.fromOffset(20, 76)
+    inputLbl.Size = UDim2.new(1, -40, 0, 14)
+    inputLbl.BackgroundTransparency = 1
+    inputLbl.Text = "ACCESS KEY"
+    inputLbl.TextColor3 = Color3.fromRGB(130, 134, 145)
+    inputLbl.TextStrokeTransparency = 1
+    inputLbl.Font = Enum.Font.GothamBold
+    inputLbl.TextSize = 9
+    inputLbl.TextXAlignment = Enum.TextXAlignment.Left
+    inputLbl.ZIndex = 4
+    inputLbl.Parent = card
+
+    -- Key TextBox
+    local keyBox = Instance.new("TextBox")
+    keyBox.Position = UDim2.fromOffset(18, 94)
+    keyBox.Size = UDim2.new(1, -36, 0, 38)
+    keyBox.BackgroundColor3 = Color3.fromRGB(21, 22, 27)
+    keyBox.BorderSizePixel = 0
+    keyBox.PlaceholderText = "Paste your key here..."
+    keyBox.PlaceholderColor3 = Color3.fromRGB(108, 112, 124)
+    keyBox.Text = ""
+    keyBox.TextColor3 = Color3.fromRGB(232, 235, 240)
+    keyBox.TextStrokeTransparency = 1
+    keyBox.Font = Enum.Font.GothamMedium
+    keyBox.TextSize = 12
+    keyBox.ClearTextOnFocus = false
+    keyBox.ZIndex = 4
+    keyBox.Parent = card
+    local kbCorner = Instance.new("UICorner")
+    kbCorner.CornerRadius = UDim.new(0, 9)
+    kbCorner.Parent = keyBox
+    local kbStroke = Instance.new("UIStroke")
+    kbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    kbStroke.Color = Color3.fromRGB(220, 224, 232)
+    kbStroke.Thickness = 1
+    kbStroke.Transparency = 0.84
+    kbStroke.Parent = keyBox
+    local kbPad = Instance.new("UIPadding")
+    kbPad.PaddingLeft = UDim.new(0, 12)
+    kbPad.PaddingRight = UDim.new(0, 12)
+    kbPad.Parent = keyBox
+
+    -- Get Key button
+    local getKeyBtn = Instance.new("TextButton")
+    getKeyBtn.Position = UDim2.fromOffset(18, 146)
+    getKeyBtn.Size = UDim2.new(0.5, -23, 0, 36)
+    getKeyBtn.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
+    getKeyBtn.BorderSizePixel = 0
+    getKeyBtn.Text = "Get Key"
+    getKeyBtn.TextColor3 = Color3.fromRGB(218, 222, 230)
+    getKeyBtn.TextStrokeTransparency = 1
+    getKeyBtn.Font = Enum.Font.GothamBold
+    getKeyBtn.TextSize = 12
+    getKeyBtn.AutoButtonColor = false
+    getKeyBtn.ZIndex = 4
+    getKeyBtn.Parent = card
+    local gkCorner = Instance.new("UICorner")
+    gkCorner.CornerRadius = UDim.new(0, 9)
+    gkCorner.Parent = getKeyBtn
+    local gkStroke = Instance.new("UIStroke")
+    gkStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    gkStroke.Color = Color3.fromRGB(220, 224, 232)
+    gkStroke.Thickness = 1
+    gkStroke.Transparency = 0.82
+    gkStroke.Parent = getKeyBtn
+
+    -- Verify Key button
+    local verifyBtn = Instance.new("TextButton")
+    verifyBtn.AnchorPoint = Vector2.new(1, 0)
+    verifyBtn.Position = UDim2.new(1, -18, 0, 146)
+    verifyBtn.Size = UDim2.new(0.5, -23, 0, 36)
+    verifyBtn.BackgroundColor3 = Color3.fromRGB(36, 38, 46)
+    verifyBtn.BorderSizePixel = 0
+    verifyBtn.Text = "Verify Key"
+    verifyBtn.TextColor3 = Color3.fromRGB(235, 237, 242)
+    verifyBtn.TextStrokeTransparency = 1
+    verifyBtn.Font = Enum.Font.GothamBold
+    verifyBtn.TextSize = 12
+    verifyBtn.AutoButtonColor = false
+    verifyBtn.ZIndex = 4
+    verifyBtn.Parent = card
+    local vbCorner = Instance.new("UICorner")
+    vbCorner.CornerRadius = UDim.new(0, 9)
+    vbCorner.Parent = verifyBtn
+    local vbStroke = Instance.new("UIStroke")
+    vbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    vbStroke.Color = Color3.fromRGB(225, 228, 235)
+    vbStroke.Thickness = 1
+    vbStroke.Transparency = 0.65
+    vbStroke.Parent = verifyBtn
+
+    -- Subtle status footer (no glow/stroke)
+    local status = Instance.new("TextLabel")
+    status.Position = UDim2.fromOffset(18, 192)
+    status.Size = UDim2.new(1, -36, 0, 26)
+    status.BackgroundTransparency = 1
+    status.Text = "Click Get Key to copy the link."
+    status.TextColor3 = Color3.fromRGB(142, 146, 156)
+    status.TextStrokeTransparency = 1
+    status.Font = Enum.Font.GothamMedium
+    status.TextSize = 11
+    status.TextWrapped = true
+    status.TextXAlignment = Enum.TextXAlignment.Center
+    status.ZIndex = 4
+    status.Parent = card
+
+    -- Hover polish
+    local function bindHover(btn, baseCol, hoverCol)
+        btn.MouseEnter:Connect(function()
+            TweenSvc:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = hoverCol }):Play()
+        end)
+        btn.MouseLeave:Connect(function()
+            TweenSvc:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = baseCol }):Play()
+        end)
+    end
+    bindHover(closeBtn, Color3.fromRGB(26, 27, 33), Color3.fromRGB(44, 46, 54))
+    bindHover(getKeyBtn, Color3.fromRGB(24, 26, 32), Color3.fromRGB(34, 36, 44))
+    bindHover(verifyBtn, Color3.fromRGB(36, 38, 46), Color3.fromRGB(48, 51, 60))
+
+    -- Focus border feedback on key input
+    keyBox.Focused:Connect(function()
+        TweenSvc:Create(kbStroke, TweenInfo.new(0.14), { Transparency = 0.45 }):Play()
+    end)
+    keyBox.FocusLost:Connect(function()
+        TweenSvc:Create(kbStroke, TweenInfo.new(0.14), { Transparency = 0.84 }):Play()
+    end)
+
+    -- Draggable card
+    local dragging, dragStart, startPos = false, nil, nil
+    card.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = inp.Position
+            startPos = card.Position
+        end
+    end)
+    UserInputSvc.InputChanged:Connect(function(inp)
+        if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            local delta = inp.Position - dragStart
+            card.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    UserInputSvc.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    local function setSt(txt, col)
+        status.Text = txt
+        status.TextColor3 = col or Color3.fromRGB(142, 146, 156)
+    end
+
+    local done = false
+    local passed = false
+    local busy = false
+
+    closeBtn.MouseButton1Click:Connect(function()
+        passed = false
+        done = true
+    end)
+
+    getKeyBtn.MouseButton1Click:Connect(function()
+        if type(setclipboard) == "function" then
+            pcall(setclipboard, KEY_SYSTEM_CONFIG.GET_KEY_URL)
+            setSt("Link copied! Open it in your browser.", Color3.fromRGB(115, 200, 138))
+        else
+            setSt("Copy manually: " .. KEY_SYSTEM_CONFIG.GET_KEY_URL, Color3.fromRGB(215, 188, 120))
+        end
+    end)
+
+    verifyBtn.MouseButton1Click:Connect(function()
+        if busy then return end
+        local raw = string.gsub(keyBox.Text or "", "^%s*(.-)%s*$", "%1")
+        if raw == "" then
+            setSt("Please enter a key first.", Color3.fromRGB(225, 108, 108))
+            return
+        end
+        busy = true
+        if string.upper(raw) == expectedKey then
+            if type(writefile) == "function" then
+                pcall(writefile, KEY_SYSTEM_CONFIG.CACHE_FILE, HttpSvc:JSONEncode({
+                    key = expectedKey,
+                    t = os.time(),
+                }))
+            end
+            setSt("Key verified! Loading HAMA...", Color3.fromRGB(115, 200, 138))
+            task.wait(0.45)
+            passed = true
+            done = true
+        else
+            setSt("Invalid key.", Color3.fromRGB(225, 108, 108))
+            busy = false
+        end
+    end)
+
+    repeat task.wait(0.1) until done
+    if ksGui and ksGui.Parent then
+        pcall(function() ksGui:Destroy() end)
+    end
+    return passed
+end)()
+
+if not _HamaKeyPassed then
+    return
+end
+
 local DISCORD_NAME = "1bian_"
+local DISCORD_INVITE = "https://discord.gg/HAhRAx7THS"
 
 --// =====================================================================
 --// SAVED SETTINGS (theme, snow, anti afk) - stored in a workspace file
@@ -22483,8 +22891,8 @@ local MainTab = { shutdown = function() end }
         --// -----------------------------------------------------------------
     --// ANTI VC BAN (Voice Chat Bypasser - diambil dari Novoline)
     --// -----------------------------------------------------------------
-    sectionTitle(page, o(), "Anti VC Ban")
-    local vcbg = newGroup(page, o())
+    sectionTitle(page, -10, "Anti VC Ban")
+    local vcbg = newGroup(page, -9)
     local vcbActive = false
     local vcbMuted = false
 
@@ -22788,6 +23196,666 @@ local MainTab = { shutdown = function() end }
         end
     end)
 
+    --// -----------------------------------------------------------------
+    --// NEXUS VR (Fake VR for R15 - ported from user script)
+    --// -----------------------------------------------------------------
+    sectionTitle(page, -8, "Nexus VR")
+    local nvrg = newGroup(page, -7)
+    local nvrStopFn = nil
+    local nvrInputConn = nil
+    do
+        local ReplicatedStorageSvc = game:GetService("ReplicatedStorage")
+        local VRServiceSvc = game:GetService("VRService")
+        local HttpServiceSvc = game:GetService("HttpService")
+        local CoreGuiSvc = game:GetService("CoreGui")
+        local isMobileDevice = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+        local nvrLoaded = false
+        local nvrActive = false
+        local nvrCrouch = false
+        local nvrCrouchY = 0
+        local nvrMouseFree = false
+        local nvrReachL = false
+        local nvrReachR = false
+        local nvrLastSend = 0
+        local nvrSendRate = 1 / 30
+        local nvrToggleRef = nil
+        local nvrSuppressToggle = false
+
+        local nvrArmParts = {
+            "LeftUpperArm", "LeftLowerArm", "LeftHand",
+            "RightUpperArm", "RightLowerArm", "RightHand",
+        }
+
+        local nvrCharSvc = nil
+        local nvrModel = nil
+        local nvrMarkersFolder, nvrLeftMark, nvrRightMark
+        local nvrModalGui, nvrModalBtn
+        local nvrPrevCamMode, nvrPrevCamMin, nvrPrevCamMax, nvrPrevCamOffset
+        local nvrMobileGui
+        local nvrRenderConn, nvrStepConn, nvrCharAddConn
+
+        local function nvrEnsureModule()
+            nvrModel = ReplicatedStorageSvc:FindFirstChild("NexusVRCharacterModel")
+            if not nvrModel then
+                return false, "This game does not use NexusVR."
+            end
+            if not nvrModel:FindFirstChild("UpdateInputs") then
+                return false, "NexusVR UpdateInputs remote not found."
+            end
+            if not nvrLoaded then
+                local ok, err = pcall(function()
+                    pcall(function() VRServiceSvc.AvatarGestures = false end)
+                    local settingsInst = require(nvrModel:WaitForChild("State"):WaitForChild("Settings")).GetInstance()
+                    local cfgObj = nvrModel:FindFirstChild("Configuration")
+                    if cfgObj and cfgObj:IsA("StringValue") and cfgObj.Value ~= "" then
+                        settingsInst:SetDefaults(HttpServiceSvc:JSONDecode(cfgObj.Value))
+                    end
+                    nvrCharSvc = require(nvrModel:WaitForChild("State"):WaitForChild("CharacterService")).GetInstance()
+                end)
+                if not ok or not nvrCharSvc then
+                    return false, "Failed to load NexusVR: " .. tostring(err)
+                end
+                nvrLoaded = true
+            end
+            local repReady = nvrModel:FindFirstChild("ReplicationReady")
+            if repReady and repReady:IsA("RemoteEvent") then
+                pcall(function() repReady:FireServer() end)
+            end
+            return true, nil
+        end
+
+        local function nvrDestroyMarkers()
+            if nvrMarkersFolder then
+                pcall(function() nvrMarkersFolder:Destroy() end)
+                nvrMarkersFolder, nvrLeftMark, nvrRightMark = nil, nil, nil
+            end
+        end
+
+        local function nvrEnsureMarkers()
+            if nvrMarkersFolder and nvrMarkersFolder.Parent then return end
+            local folder = Instance.new("Folder")
+            folder.Name = "HAMA_FakeVRHandMarkers"
+            folder.Parent = workspace
+
+            local function mkMark(name, col, labelTxt)
+                local p = Instance.new("Part")
+                p.Name = name
+                p.Shape = Enum.PartType.Ball
+                p.Size = Vector3.new(0.3, 0.3, 0.3)
+                p.Anchored = true
+                p.CanCollide = false
+                p.CanTouch = false
+                p.CanQuery = false
+                p.CastShadow = false
+                p.Material = Enum.Material.Neon
+                p.Color = col
+                p.Transparency = 0.28
+                p.Parent = folder
+
+                local bb = Instance.new("BillboardGui")
+                bb.Name = "HandDot"
+                bb.AlwaysOnTop = true
+                bb.Size = UDim2.fromOffset(20, 20)
+                bb.StudsOffset = Vector3.new(0, 0.2, 0)
+                bb.Parent = p
+
+                local lbl = Instance.new("TextLabel")
+                lbl.BackgroundTransparency = 1
+                lbl.Size = UDim2.fromScale(1, 1)
+                lbl.Text = labelTxt
+                lbl.TextColor3 = col
+                lbl.TextStrokeTransparency = 1
+                lbl.Font = Enum.Font.GothamBold
+                lbl.TextSize = 11
+                lbl.Parent = bb
+
+                return p
+            end
+
+            nvrLeftMark = mkMark("LeftHandMarker", Color3.fromRGB(0, 195, 255), "L")
+            nvrRightMark = mkMark("RightHandMarker", Color3.fromRGB(255, 70, 110), "R")
+            nvrMarkersFolder = folder
+        end
+
+        local function nvrSetMouseFree(free)
+            nvrMouseFree = free
+            if free then
+                if not nvrModalGui or not nvrModalGui.Parent then
+                    local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                    if pg then
+                        local g = Instance.new("ScreenGui")
+                        g.Name = "HAMA_VRMouseUnlockModal"
+                        g.ResetOnSpawn = false
+                        g.IgnoreGuiInset = true
+                        g.DisplayOrder = -1
+                        g.Parent = pg
+
+                        local b = Instance.new("TextButton")
+                        b.Name = "ModalUnlocker"
+                        b.Size = UDim2.fromOffset(1, 1)
+                        b.Position = UDim2.fromOffset(0, 0)
+                        b.BackgroundTransparency = 1
+                        b.Text = ""
+                        b.Active = false
+                        b.Selectable = false
+                        b.Modal = true
+                        b.Visible = true
+                        b.Parent = g
+
+                        nvrModalGui = g
+                        nvrModalBtn = b
+                    end
+                else
+                    pcall(function()
+                        nvrModalBtn.Modal = true
+                        nvrModalBtn.Visible = true
+                    end)
+                end
+                pcall(function()
+                    LocalPlayer.CameraMode = Enum.CameraMode.Classic
+                    LocalPlayer.CameraMinZoomDistance = 0.5
+                    LocalPlayer.CameraMaxZoomDistance = 0.5
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                    UserInputService.MouseIconEnabled = true
+                end)
+            else
+                if nvrModalBtn and nvrModalBtn.Parent then
+                    pcall(function()
+                        nvrModalBtn.Modal = false
+                        nvrModalBtn.Visible = false
+                    end)
+                end
+                if nvrActive then
+                    pcall(function()
+                        LocalPlayer.CameraMinZoomDistance = nvrPrevCamMin or 0.5
+                        LocalPlayer.CameraMaxZoomDistance = nvrPrevCamMax or 128
+                        LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+                        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+                    end)
+                end
+            end
+        end
+
+        local function nvrDestroyModal()
+            nvrMouseFree = false
+            if nvrModalGui then
+                pcall(function() nvrModalGui:Destroy() end)
+                nvrModalGui, nvrModalBtn = nil, nil
+            end
+        end
+
+        local function nvrLockCamera()
+            if nvrPrevCamMode == nil then
+                nvrPrevCamMode = LocalPlayer.CameraMode
+                nvrPrevCamMin = LocalPlayer.CameraMinZoomDistance
+                nvrPrevCamMax = LocalPlayer.CameraMaxZoomDistance
+            end
+            pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson end)
+        end
+
+        local function nvrRestoreCamera()
+            nvrDestroyModal()
+            pcall(function()
+                LocalPlayer.CameraMode = nvrPrevCamMode or Enum.CameraMode.Classic
+                LocalPlayer.CameraMinZoomDistance = 10
+                LocalPlayer.CameraMaxZoomDistance = nvrPrevCamMax or 128
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+            end)
+            task.defer(function()
+                pcall(function()
+                    LocalPlayer.CameraMinZoomDistance = nvrPrevCamMin or 0.5
+                    LocalPlayer.CameraMaxZoomDistance = nvrPrevCamMax or 128
+                end)
+                nvrPrevCamMode = nil
+                nvrPrevCamMin = nil
+                nvrPrevCamMax = nil
+            end)
+        end
+
+        local function nvrComputeInputs(vrChar, hrp, cam, nowT)
+            local look = cam.CFrame.LookVector
+            local yaw = math.atan2(-look.X, -look.Z)
+            local pitch = math.clamp(math.asin(math.clamp(look.Y, -1, 1)), math.rad(-70), math.rad(70))
+            local seatPart = vrChar:GetHumanoidSeatPart()
+            local seated = seatPart ~= nil
+            local yOff = seated and 0 or nvrCrouchY
+            local headCF, neckBaseCF, headLook
+
+            if not seated then
+                local ltRoot = vrChar.Attachments.LowerTorso.RootRigAttachment.CFrame
+                local ltCF = hrp.CFrame * vrChar.Attachments.HumanoidRootPart.RootRigAttachment.CFrame * ltRoot:Inverse()
+                local utWaist = vrChar.Attachments.UpperTorso.WaistRigAttachment.CFrame
+                local utCF = ltCF * vrChar.Attachments.LowerTorso.WaistRigAttachment.CFrame * utWaist:Inverse()
+                local neckPos = (utCF * vrChar.Attachments.UpperTorso.NeckRigAttachment.CFrame).Position + Vector3.new(0, yOff, 0)
+                local headRot = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
+                local hNeck = vrChar.Attachments.Head.NeckRigAttachment.CFrame
+                headCF = (CFrame.new(neckPos) * headRot * hNeck:Inverse()) * vrChar.Head:GetEyesOffset()
+                neckBaseCF = CFrame.new(neckPos - Vector3.new(0, 0.75, 0)) * CFrame.Angles(0, yaw, 0)
+                headLook = headRot.LookVector
+            else
+                local seatYaw = math.atan2(-seatPart.CFrame.LookVector.X, -seatPart.CFrame.LookVector.Z)
+                local relYaw = yaw - seatYaw
+                local headRot = CFrame.Angles(0, relYaw, 0) * CFrame.Angles(pitch, 0, 0)
+                headCF = CFrame.new(0, 0, 0) * headRot
+                neckBaseCF = CFrame.new(0, -0.85, 0) * CFrame.Angles(0, relYaw, 0)
+                headLook = headRot.LookVector
+            end
+
+            local breath = math.sin(nowT * 2.2) * 0.06
+            local velMag = hrp.AssemblyLinearVelocity.Magnitude
+            local swing = math.sin(nowT * 7.5) * math.clamp(velMag / 16, 0, 1) * 0.45
+
+            local leftCF = neckBaseCF * CFrame.new(-1.05, -0.25 + breath, -0.65 + swing) * CFrame.Angles(math.rad(-10), math.rad(12), math.rad(-8))
+            local rightCF = neckBaseCF * CFrame.new(1.05, -0.25 - breath, -0.65 - swing) * CFrame.Angles(math.rad(-10), math.rad(-12), math.rad(8))
+
+            local typing = UserInputService:GetFocusedTextBox() ~= nil
+            local doL = nvrReachL or (not typing and UserInputService:IsKeyDown(Enum.KeyCode.Q))
+            local doR = nvrReachR or (not typing and UserInputService:IsKeyDown(Enum.KeyCode.E))
+
+            if doL then
+                local pL = neckBaseCF.Position + neckBaseCF.RightVector * -0.75 + Vector3.new(0, 0.35, 0) + headLook * 2.4
+                leftCF = CFrame.lookAt(pL, pL + headLook)
+            end
+            if doR then
+                local pR = neckBaseCF.Position + neckBaseCF.RightVector * 0.75 + Vector3.new(0, 0.35, 0) + headLook * 2.4
+                rightCF = CFrame.lookAt(pR, pR + headLook)
+            end
+
+            return headCF, leftCF, rightCF, seated
+        end
+
+        local function nvrResetCharacter(char)
+            if not char then return end
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if hum then
+                pcall(function() hum.AutoRotate = true end)
+                for _, child in ipairs(hum:GetChildren()) do
+                    if child:IsA("IKControl") then
+                        pcall(function()
+                            child.Enabled = false
+                            child:Destroy()
+                        end)
+                    end
+                end
+            end
+            for _, d in ipairs(char:GetDescendants()) do
+                if d:IsA("Motor6D") then
+                    pcall(function() d.Transform = CFrame.identity end)
+                elseif d:IsA("BasePart") then
+                    pcall(function() d.LocalTransparencyModifier = 0 end)
+                end
+            end
+            if hrp and hrp:IsA("BasePart") then
+                pcall(function()
+                    local look = hrp.CFrame.LookVector
+                    local yaw = math.atan2(-look.X, -look.Z)
+                    hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, yaw, 0)
+                end)
+            end
+            if hum then
+                pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+            end
+        end
+
+        local function nvrDestroyMobileHUD()
+            nvrReachL = false
+            nvrReachR = false
+            if nvrMobileGui then
+                pcall(function() nvrMobileGui:Destroy() end)
+                nvrMobileGui = nil
+            end
+        end
+
+        local function nvrCreateMobileHUD()
+            nvrDestroyMobileHUD()
+            if not isMobileDevice and not UserInputService.TouchEnabled then return end
+            local g = Instance.new("ScreenGui")
+            g.Name = "HAMA_VRMobileHUD"
+            g.ResetOnSpawn = false
+            g.IgnoreGuiInset = true
+            g.DisplayOrder = 50
+            local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            if pg then
+                g.Parent = pg
+            else
+                pcall(function() g.Parent = CoreGuiSvc end)
+            end
+
+            local controls = Instance.new("Frame")
+            controls.Name = "Controls"
+            controls.AnchorPoint = Vector2.new(1, 0.5)
+            controls.Position = UDim2.new(1, -16, 0.48, 0)
+            controls.Size = UDim2.fromOffset(118, 176)
+            controls.BackgroundTransparency = 1
+            controls.Parent = g
+
+            local list = Instance.new("UIListLayout")
+            list.FillDirection = Enum.FillDirection.Vertical
+            list.HorizontalAlignment = Enum.HorizontalAlignment.Right
+            list.VerticalAlignment = Enum.VerticalAlignment.Center
+            list.Padding = UDim.new(0, 8)
+            list.Parent = controls
+
+            local function mkBtn(txt, order, onClick)
+                local b = Instance.new("TextButton")
+                b.Name = "Btn_" .. tostring(order)
+                b.Size = UDim2.fromOffset(114, 34)
+                b.BackgroundColor3 = Color3.fromRGB(20, 21, 26)
+                b.BackgroundTransparency = 0.12
+                b.Text = txt
+                b.TextColor3 = Color3.fromRGB(235, 237, 242)
+                b.TextStrokeTransparency = 1
+                b.Font = Enum.Font.GothamBold
+                b.TextSize = 11
+                b.AutoButtonColor = false
+                b.LayoutOrder = order
+                b.Parent = controls
+
+                local cr = Instance.new("UICorner")
+                cr.CornerRadius = UDim.new(0, 10)
+                cr.Parent = b
+
+                local st = Instance.new("UIStroke")
+                st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                st.Color = Color3.fromRGB(225, 228, 235)
+                st.Thickness = 1
+                st.Transparency = 0.72
+                st.Parent = b
+
+                local function setActive(active)
+                    if active then
+                        b.BackgroundColor3 = Color3.fromRGB(48, 52, 62)
+                        st.Transparency = 0.3
+                    else
+                        b.BackgroundColor3 = Color3.fromRGB(20, 21, 26)
+                        st.Transparency = 0.72
+                    end
+                end
+
+                b.MouseButton1Click:Connect(function() onClick(setActive) end)
+            end
+
+            mkBtn("Left Hand (L)", 1, function(setActive)
+                nvrReachL = not nvrReachL
+                setActive(nvrReachL)
+            end)
+            mkBtn("Right Hand (R)", 2, function(setActive)
+                nvrReachR = not nvrReachR
+                setActive(nvrReachR)
+            end)
+            mkBtn("Crouch", 3, function(setActive)
+                nvrCrouch = not nvrCrouch
+                setActive(nvrCrouch)
+            end)
+            mkBtn("Disable VR", 4, function()
+                if nvrStopFn then
+                    nvrStopFn(true, true)
+                    notify("Nexus VR", "Disabled. Respawning in place...", C.Blue)
+                end
+            end)
+
+            nvrMobileGui = g
+        end
+
+        function nvrStopFn(syncToggle, respawnInPlace)
+            local wasActive = nvrActive
+            nvrActive = false
+            nvrCrouch = false
+            nvrCrouchY = 0
+
+            local savedCF
+            if wasActive and respawnInPlace then
+                local ch = LocalPlayer.Character
+                local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+                if hrp then savedCF = hrp.CFrame end
+            end
+
+            if nvrRenderConn then pcall(function() nvrRenderConn:Disconnect() end) nvrRenderConn = nil end
+            if nvrStepConn then pcall(function() nvrStepConn:Disconnect() end) nvrStepConn = nil end
+            if nvrCharAddConn then pcall(function() nvrCharAddConn:Disconnect() end) nvrCharAddConn = nil end
+            pcall(function() RunService:UnbindFromRenderStep("HAMA_VRFreeCursor") end)
+
+            nvrDestroyMarkers()
+            nvrDestroyMobileHUD()
+
+            if nvrCharSvc and nvrCharSvc.Characters then
+                local entry = nvrCharSvc.Characters[LocalPlayer]
+                if entry and entry.VRCharacter then
+                    local vc = entry.VRCharacter
+                    pcall(function()
+                        if vc.LeftArm and vc.LeftArm.Disable then vc.LeftArm:Disable() end
+                        if vc.RightArm and vc.RightArm.Disable then vc.RightArm:Disable() end
+                        if vc.LeftLeg and vc.LeftLeg.Disable then vc.LeftLeg:Disable() end
+                        if vc.RightLeg and vc.RightLeg.Disable then vc.RightLeg:Disable() end
+                        if vc.CurrentMotor6DTransforms then table.clear(vc.CurrentMotor6DTransforms) end
+                        if vc.LastMotor6DTransforms then table.clear(vc.LastMotor6DTransforms) end
+                        vc.ReplicationCFrames = nil
+                    end)
+                end
+                nvrCharSvc.Characters[LocalPlayer] = nil
+            end
+
+            nvrResetCharacter(LocalPlayer.Character)
+            local ch = LocalPlayer.Character
+            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+            if hum and nvrPrevCamOffset ~= nil then
+                pcall(function() hum.CameraOffset = nvrPrevCamOffset end)
+                nvrPrevCamOffset = nil
+            end
+            if wasActive or nvrPrevCamMode ~= nil then
+                nvrRestoreCamera()
+            end
+
+            if syncToggle and nvrToggleRef and nvrToggleRef.set then
+                nvrSuppressToggle = true
+                pcall(function() nvrToggleRef.set(false, true) end)
+                nvrSuppressToggle = false
+            end
+
+            if wasActive and respawnInPlace and hum and hum.Health > 0 then
+                if savedCF then
+                    LocalPlayer.CharacterAdded:Once(function(newChar)
+                        local newHrp = newChar:WaitForChild("HumanoidRootPart", 6)
+                        if newHrp then
+                            task.wait(0.15)
+                            pcall(function()
+                                newHrp.AssemblyLinearVelocity = Vector3.zero
+                                newHrp.CFrame = savedCF
+                            end)
+                        end
+                    end)
+                end
+                pcall(function() hum.Health = 0 end)
+            end
+        end
+
+        local function nvrStart()
+            nvrStopFn(false, false)
+            local okMod, errMod = nvrEnsureModule()
+            if not okMod then
+                notify("Nexus VR", errMod or "NexusVR is not available.", C.Red)
+                return false
+            end
+
+            local ch = LocalPlayer.Character
+            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+            if not ch or not hum or hum.Health <= 0 then
+                notify("Nexus VR", "Character is not ready.", C.Orange)
+                return false
+            end
+            if hum.RigType == Enum.HumanoidRigType.R6 or not ch:FindFirstChild("UpperTorso") then
+                notify("Nexus VR", "Use an R15 avatar. NexusVR only supports R15.", C.Orange)
+                return false
+            end
+
+            local updateInputs = nvrModel and nvrModel:FindFirstChild("UpdateInputs")
+            nvrActive = true
+            nvrCrouch = false
+            nvrCrouchY = 0
+            nvrMouseFree = false
+            nvrLastSend = 0
+
+            pcall(function()
+                nvrPrevCamOffset = hum.CameraOffset
+                hum.AutoRotate = false
+            end)
+
+            nvrLockCamera()
+            nvrCreateMobileHUD()
+
+            nvrCharAddConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
+                task.wait(0.8)
+                if not nvrActive then return end
+                local nh = newChar:FindFirstChildOfClass("Humanoid")
+                if nh and nh.RigType == Enum.HumanoidRigType.R15 then
+                    pcall(function() nh.AutoRotate = false end)
+                end
+                nvrLockCamera()
+                local rr = nvrModel and nvrModel:FindFirstChild("ReplicationReady")
+                if rr then pcall(function() rr:FireServer() end) end
+            end)
+
+            nvrRenderConn = RunService.RenderStepped:Connect(function(dt)
+                if not nvrActive or not nvrCharSvc then return end
+                local c = LocalPlayer.Character
+                local hrp = c and c:FindFirstChild("HumanoidRootPart")
+                local h = c and c:FindFirstChildOfClass("Humanoid")
+                local cam = workspace.CurrentCamera
+                if not c or not hrp or not h or h.Health <= 0 or not cam then
+                    nvrDestroyMarkers()
+                    return
+                end
+                if h.RigType == Enum.HumanoidRigType.R6 or not c:FindFirstChild("UpperTorso") then
+                    return
+                end
+
+                if nvrMouseFree then
+                    if LocalPlayer.CameraMode ~= Enum.CameraMode.Classic then
+                        pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.Classic end)
+                    end
+                    if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                        pcall(function()
+                            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                            UserInputService.MouseIconEnabled = true
+                        end)
+                    end
+                elseif LocalPlayer.CameraMode ~= Enum.CameraMode.LockFirstPerson then
+                    pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson end)
+                end
+
+                if h.AutoRotate then
+                    pcall(function() h.AutoRotate = false end)
+                end
+
+                local targetY = nvrCrouch and -1.65 or 0
+                nvrCrouchY = nvrCrouchY + (targetY - nvrCrouchY) * math.clamp(dt * 12, 0, 1)
+                local baseOff = nvrPrevCamOffset or Vector3.zero
+                pcall(function() h.CameraOffset = Vector3.new(baseOff.X, baseOff.Y + nvrCrouchY, baseOff.Z) end)
+
+                for _, pn in ipairs(nvrArmParts) do
+                    local part = c:FindFirstChild(pn)
+                    if part and part:IsA("BasePart") then
+                        part.LocalTransparencyModifier = 0
+                    end
+                end
+
+                local vrChar
+                pcall(function() vrChar = nvrCharSvc:GetCharacter(LocalPlayer) end)
+                if not vrChar then return end
+
+                local ws = h.MoveDirection.Magnitude > 0.05 and h.WalkSpeed or 0
+                vrChar.CurrentWalkspeed = ws
+                local nowT = os.clock()
+                local headCF, leftCF, rightCF, seated = nvrComputeInputs(vrChar, hrp, cam, nowT)
+                local pos = hrp.Position
+
+                pcall(function() vrChar:UpdateFromInputs(headCF, leftCF, rightCF, ws) end)
+                if not seated and hrp and hrp.Parent then
+                    pcall(function() hrp.CFrame = CFrame.new(pos) * hrp.CFrame.Rotation end)
+                end
+
+                nvrEnsureMarkers()
+                local lh = c:FindFirstChild("LeftHand")
+                local rh = c:FindFirstChild("RightHand")
+                if nvrLeftMark then
+                    nvrLeftMark.CFrame = (lh and lh:IsA("BasePart") and lh.CFrame) or (not seated and leftCF) or hrp.CFrame
+                end
+                if nvrRightMark then
+                    nvrRightMark.CFrame = (rh and rh:IsA("BasePart") and rh.CFrame) or (not seated and rightCF) or hrp.CFrame
+                end
+
+                if updateInputs and nowT - nvrLastSend >= nvrSendRate then
+                    nvrLastSend = nowT
+                    pcall(function()
+                        updateInputs:FireServer({
+                            UpdateTime = tick(),
+                            CurrentWalkspeed = ws,
+                            HeadCFrame = headCF,
+                            LeftHandCFrame = leftCF,
+                            RightHandCFrame = rightCF,
+                        })
+                    end)
+                end
+            end)
+
+            nvrStepConn = RunService.Stepped:Connect(function()
+                if not nvrActive or not nvrCharSvc then return end
+                pcall(function() nvrCharSvc:RefreshAllCharacters() end)
+            end)
+
+            pcall(function() RunService:UnbindFromRenderStep("HAMA_VRFreeCursor") end)
+            pcall(function()
+                RunService:BindToRenderStep("HAMA_VRFreeCursor", Enum.RenderPriority.Last.Value, function()
+                    if nvrActive and nvrMouseFree then
+                        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                        UserInputService.MouseIconEnabled = true
+                    end
+                end)
+            end)
+
+            return true
+        end
+
+        nvrInputConn = UserInputService.InputBegan:Connect(function(inp, gpe)
+            if not nvrActive then return end
+            if inp.KeyCode == Enum.KeyCode.F3 then
+                nvrStopFn(true, true)
+                notify("Nexus VR", "Disabled (F3). Respawning in place...", C.Blue)
+                return
+            end
+            if inp.KeyCode == Enum.KeyCode.LeftAlt or inp.KeyCode == Enum.KeyCode.RightAlt then
+                nvrSetMouseFree(not nvrMouseFree)
+                notify("Nexus VR", nvrMouseFree and "Mouse unlocked (Alt)" or "Mouse locked (Alt)", C.Blue)
+                return
+            end
+            if not gpe and not UserInputService:GetFocusedTextBox() and inp.KeyCode == Enum.KeyCode.C then
+                nvrCrouch = not nvrCrouch
+            end
+        end)
+
+        nvrToggleRef = rowToggle(nvrg, "Enable Nexus VR", "R15 only  •  Alt = Mouse  •  C = Crouch  •  Q/E = Hands  •  F3 = Off", false, function(on)
+            if nvrSuppressToggle then return end
+            if on then
+                task.spawn(function()
+                    if not nvrStart() then
+                        nvrSuppressToggle = true
+                        if nvrToggleRef and nvrToggleRef.set then
+                            pcall(function() nvrToggleRef.set(false, true) end)
+                        end
+                        nvrSuppressToggle = false
+                        return
+                    end
+                    notify("Nexus VR", "ON! Alt=Mouse, C=Crouch, Q/E=Hands, F3=Off.", C.Green)
+                end)
+            else
+                nvrStopFn(false, true)
+                notify("Nexus VR", "OFF. Respawning in place...", C.Blue)
+            end
+        end)
+    end
+
     -- Main heartbeat/render loop
     local espTick = 0
     local mainConn = RunService.RenderStepped:Connect(function(dt)
@@ -22859,6 +23927,8 @@ local MainTab = { shutdown = function() end }
         removeWaterPad()
         despawnPet()
         pcall(destroyMicFloatGui)
+        if nvrStopFn then pcall(nvrStopFn, false, false) end
+        if nvrInputConn then pcall(function() nvrInputConn:Disconnect() end) nvrInputConn = nil end
         despawnShoulderPet()
         pcall(cpRestoreAllC0)
         despawnMainPartner()
@@ -26622,27 +27692,12 @@ end)()
     local CHANGELOG = {
         {
             title = "v" .. VERSION,
-            date = "Dec 21, 2026",
+            date = "Dec 23, 2026",
             lines = {
-                "Restyled Announcement banner to Obsidian theme",
-                "Updated Troll target dropdown to 3-column grid with avatars & pill toggle",
-                "Fixed Fly V2 landing sync for other players",
-                "Upgraded Anti Attach detection and escape",
-                "Updated floating Mute Mic UI (screen clamp & pill toggle)",
-                "Added floating Mute Mic mini UI toggle in Main",
-                "Made Troll target selector a collapsible dropdown",
-                "Added Inject Infinite Yield button in Utility",
                 "Added Anti Voice Ban",
-                "Added Troll tab and synced No Delay attachment system",
-                "Updated Fly V2 (smoother camera, ground-only landing, takeoff fix)",
-                "Updated Anti Attach protection",
-                "Redesigned Home tab layout",
-                "Renamed Anti Nuke to Anti All and moved NoClip into it",
-                "Added Anti Throw, No Hitbox, Anti Ragdoll, God Mode, Anti Crash, Anti Gameplay Paused, and Anti Joker",
-                "Added Tool Click TP and Instant Interact in Utility",
-                "Updated All Emote in Animation tab",
-                "Fixed Larping sync",
-                "Updated Pets, Music, NameTags, and Partner Carry",
+                "Added Nexus VR",
+                "Updated Carry & Troll features",
+                "Updated Fly V2 presets",
             },
         },
     }
@@ -26951,6 +28006,44 @@ end)()
         end)
     end
 
+    --// 2.5) Discord Server copy link card (English-only)
+    local dg = newGroup(page, o())
+    local dcRow = newRow(dg, 48)
+    label({
+        Position = UDim2.new(0, 14, 0, 8), Size = UDim2.new(1, -120, 0, 16),
+        Text = "Discord Server", TextSize = 13, Font = F.Semi, TextColor3 = C.White,
+        TextStrokeTransparency = 1, Parent = dcRow,
+    })
+    label({
+        Position = UDim2.new(0, 14, 0, 24), Size = UDim2.new(1, -120, 0, 14),
+        Text = "Join for updates, keys & support", TextSize = 10, Font = F.Medium,
+        TextColor3 = C.Muted, TextTransparency = 0.25, TextStrokeTransparency = 1, Parent = dcRow,
+    })
+    local copyDcBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
+        Size = UDim2.fromOffset(88, 26), BackgroundColor3 = C.Cell2,
+        Text = "Copy Link", TextColor3 = C.White, TextStrokeTransparency = 1,
+        Font = F.Semi, TextSize = 11, AutoButtonColor = false, Parent = dcRow,
+    })
+    corner(copyDcBtn, 7)
+    create("UIStroke", {
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = C.White,
+        Thickness = 1, Transparency = 0.65, Parent = copyDcBtn,
+    })
+    copyDcBtn.MouseButton1Click:Connect(function()
+        if playUiSfx then pcall(playUiSfx, "click") end
+        if type(setclipboard) == "function" then
+            pcall(setclipboard, DISCORD_INVITE)
+            notify("Discord", "Server link copied!", C.Green)
+            copyDcBtn.Text = "Copied!"
+            task.delay(1.5, function()
+                if copyDcBtn and copyDcBtn.Parent then copyDcBtn.Text = "Copy Link" end
+            end)
+        else
+            notify("Discord", DISCORD_INVITE, C.Blue)
+        end
+    end)
+
     --// 3) Compact Update log card (English-only)
     local ug = newGroup(page, o())
     local logHead = newRow(ug, 36)
@@ -27047,7 +28140,7 @@ end)()
     local DEF_W, DEF_H = 1030, 530
     local BAR_H, TABBAR_H, TAB_H2, GAP = 46, 46, 34, 10
     local MARGIN = 6
-    local GOLD = rgb(255, 214, 102)
+    local GOLD = rgb(228, 232, 238)
 
     local saved = Settings.data.uiSize
     if type(saved) ~= "table" then
@@ -27066,8 +28159,8 @@ end)()
         xo = {}
         Settings.data.xmasUI = xo
     end
-    if xo.snow == nil then xo.snow = true end
-    if xo.lights == nil then xo.lights = true end
+    xo.snow = false
+    xo.lights = false
 
     --// =================================================================
     --// PALET NATAL (Dark) + DEFAULT DARK
@@ -27134,29 +28227,12 @@ end)()
         BackgroundColor3 = C.White, BorderSizePixel = 0, Parent = TopBar,
     })
     corner(logo, 9)
-    create("UIGradient", { Color = ColorSequence.new(rgb(214, 48, 62), rgb(40, 150, 88)), Rotation = 45, Parent = logo })
+    create("UIGradient", { Color = ColorSequence.new(rgb(38, 40, 48), rgb(18, 19, 24)), Rotation = 45, Parent = logo })
+    create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = rgb(225, 228, 235), Thickness = 1, Transparency = 0.65, Parent = logo })
     label({
-        Size = UDim2.new(1, 0, 1, 0), Text = "H", TextSize = 17, TextColor3 = rgb(255, 255, 255), Font = F.Bold,
-        TextXAlignment = Enum.TextXAlignment.Center, Parent = logo,
+        Size = UDim2.new(1, 0, 1, 0), Text = "H", TextSize = 17, TextColor3 = rgb(236, 238, 242), Font = F.Bold,
+        TextStrokeTransparency = 1, TextXAlignment = Enum.TextXAlignment.Center, Parent = logo,
     })
-    -- topi Santa kecil di logo
-    do
-        local hat = rawCreate("Frame", {
-            Position = UDim2.new(0, 2, 0, -11), Size = UDim2.fromOffset(22, 13), Rotation = -14,
-            BackgroundColor3 = rgb(222, 40, 54), BorderSizePixel = 0, ZIndex = 4, Parent = logo,
-        })
-        corner(hat, 8)
-        local brim = rawCreate("Frame", {
-            Position = UDim2.new(0, -3, 0, -2), Size = UDim2.fromOffset(30, 6), Rotation = -14,
-            BackgroundColor3 = rgb(250, 250, 252), BorderSizePixel = 0, ZIndex = 5, Parent = logo,
-        })
-        corner(brim, 3)
-        local pom = rawCreate("Frame", {
-            Position = UDim2.new(0, -3, 0, -13), Size = UDim2.fromOffset(9, 9),
-            BackgroundColor3 = rgb(250, 250, 252), BorderSizePixel = 0, ZIndex = 5, Parent = logo,
-        })
-        corner(pom, 5)
-    end
 
     -- tulisan HAMA UNIVERSAL per huruf (animasi in / out)
     local TITLE = "HAMA UNIVERSAL"
@@ -27191,7 +28267,7 @@ end)()
     end
     local version = label({
         Position = UDim2.new(0, 54, 0, 26), Size = UDim2.new(0, 220, 0, 14),
-        Text = "v" .. VERSION .. "  -  Merry Christmas & New Year", TextSize = 10, TextColor3 = C.Muted,
+        Text = "v" .. VERSION .. "  -  Universal Troller", TextSize = 10, TextColor3 = C.Muted,
         TextTransparency = 1, Parent = TopBar,
     })
 
@@ -27564,19 +28640,7 @@ end)()
         if c:IsA("GuiObject") and c.LayoutOrder == 6 then c.LayoutOrder = 90 end -- catatan kaki tetap paling bawah
     end
 
-    sectionTitle(tp, 8, "Dekorasi Natal")
-    local xg = newGroup(tp, 9)
-    rowToggle(xg, "Salju di jendela", "Butiran salju turun pelan di dalam UI", xo.snow, function(on)
-        xo.snow = on
-        flakeLayer.Visible = on
-        Settings.set("xmasUI", xo)
-    end)
-    rowToggle(xg, "Lampu hias", "Lampu kelap-kelip di tepi atas jendela", xo.lights, function(on)
-        xo.lights = on
-        bulbLayer.Visible = on
-        Settings.set("xmasUI", xo)
-    end)
-    flakeLayer.Visible, bulbLayer.Visible = xo.snow, xo.lights
+    flakeLayer.Visible, bulbLayer.Visible = false, false
 
     sectionTitle(tp, 10, "Ukuran UI")
     local sg = newGroup(tp, 11)
@@ -31135,6 +32199,12 @@ local FlyV2 = { shutdown = function() end }
         LANDING = "rbxassetid://79698004825744",
     }
 
+    local HERO_TAKEOFF_PRESETS = {
+        { name = "Standard",   id = "rbxassetid://92365791487740" },
+        { name = "Homelander", id = "rbxassetid://101443679299191" },
+    }
+    local takeoffIdx = 1
+
     local HERO_IDLE_PRESETS = {
         { name = "Mark V1",      id = "rbxassetid://74775071938710" },
         { name = "Mark V2",      id = "rbxassetid://95042587582224" },
@@ -31148,13 +32218,14 @@ local FlyV2 = { shutdown = function() end }
         { name = "Thrag Idle 3", id = "rbxassetid://105071182713474" },
         { name = "Thrag Idle 4", id = "rbxassetid://127593717003572" },
         { name = "Thrag Idle 5", id = "rbxassetid://116157665289694" },
+        { name = "Homelander",   id = "rbxassetid://70950173927129" },
     }
 
     local HERO_FLY_PRESETS = {
         { name = "Standard Hero", id = "rbxassetid://101291673584393" },
         { name = "Fast Cruise",   id = "rbxassetid://117803396402998" },
         { name = "Thrag V1",      id = "rbxassetid://99694231408564" },
-        { name = "Thrag V3",      id = "rbxassetid://86910986368891" },
+        { name = "Thrag V3",      id = "rbxassetid://114833664438028" },
     }
 
     local idleIdx = 1
@@ -31538,7 +32609,7 @@ local FlyV2 = { shutdown = function() end }
         if not animator then return false end
         tracks.idle    = loadTrack(animator, HERO_IDLE_PRESETS[idleIdx].id, true, Enum.AnimationPriority.Action)
         tracks.move    = loadTrack(animator, HERO_FLY_PRESETS[flyIdx].id, true, Enum.AnimationPriority.Action2)
-        tracks.takeoff = loadTrack(animator, TRANSITIONS.TAKEOFF, false, Enum.AnimationPriority.Action3)
+        tracks.takeoff = loadTrack(animator, HERO_TAKEOFF_PRESETS[takeoffIdx].id, false, Enum.AnimationPriority.Action3)
         tracks.landing = loadTrack(animator, TRANSITIONS.LANDING, false, Enum.AnimationPriority.Action3)
         activeChar = char
         return true
@@ -32071,6 +33142,16 @@ local FlyV2 = { shutdown = function() end }
         flyIdx = i
         local c = LocalPlayer.Character
         if c then rebuildLoopTracks(c) end
+    end)
+
+    createFlyDropdown(8, 9, "Takeoff Animation", "Preset Takeoff", HERO_TAKEOFF_PRESETS, function() return takeoffIdx end, function(i)
+        takeoffIdx = i
+        local c = LocalPlayer.Character
+        local anim = c and getAnimator(c)
+        if anim then
+            if tracks.takeoff then pcall(function() tracks.takeoff:Stop(0.05) end) end
+            tracks.takeoff = loadTrack(anim, HERO_TAKEOFF_PRESETS[takeoffIdx].id, false, Enum.AnimationPriority.Action3)
+        end
     end)
 
     local charConn = LocalPlayer.CharacterAdded:Connect(function()
