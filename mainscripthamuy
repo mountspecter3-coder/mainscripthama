@@ -1803,15 +1803,30 @@ local toastToken = 0
 local function notify(title, body, color)
     toastToken = toastToken + 1
     local token = toastToken
-    toastTitle.Text = title or ""
-    toastBody.Text = body or ""
-    toastIcon.BackgroundColor3 = color or C.Blue
-    tween(Toast, { Position = UDim2.new(0.5, 0, 0, 18) }, 0.35, Enum.EasingStyle.Back)
-    task.delay(2.6, function()
-        if token == toastToken then
-            tween(Toast, { Position = UDim2.new(0.5, 0, 0, -90) }, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-        end
-    end)
+    local function showToast()
+        pcall(function()
+            local setId = setthreadidentity or (syn and syn.set_thread_identity)
+            if setId then pcall(setId, 8) end
+            if not toastTitle or not toastBody or not toastIcon or not Toast then return end
+            toastTitle.Text = tostring(title or "")
+            toastBody.Text = tostring(body or "")
+            toastIcon.BackgroundColor3 = color or C.Blue
+            tween(Toast, { Position = UDim2.new(0.5, 0, 0, 18) }, 0.35, Enum.EasingStyle.Back)
+            task.delay(2.6, function()
+                if token == toastToken then
+                    pcall(function()
+                        local setId2 = setthreadidentity or (syn and syn.set_thread_identity)
+                        if setId2 then pcall(setId2, 8) end
+                        tween(Toast, { Position = UDim2.new(0.5, 0, 0, -90) }, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+                    end)
+                end
+            end)
+        end)
+    end
+    local ok = pcall(showToast)
+    if not ok then
+        task.defer(showToast)
+    end
 end
 
 --// Tabs (sliding blue indicator)
@@ -26625,7 +26640,9 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
+                "Added Nexus VR tab",
                 "Added Anti Voice Ban",
+                "Improved Anti Attach evasive blink",
                 "Updated Carry & Troll features",
                 "Updated Fly V2 presets",
                 "Cleaned up UI theme & layout",
@@ -32104,7 +32121,8 @@ local UtilityExtras = { shutdown = function() end }
     local godModeOn = false
     local antiAttachOn = false
     local autoEscapeOn = true
-    local detectRange = 7
+    local detectRange = 9
+    local escapeDist = 45
     local panicKeyEnabled = true
     local antiCrashOn = false
     local antiPausedOn = false
@@ -32117,6 +32135,42 @@ local UtilityExtras = { shutdown = function() end }
     local savedPrompts = nil
     local attachStatusLbl = nil
     local lastEscapeAt = 0
+    local aaCfg = {
+        wildBlinkOn = true,
+        wildBlinkTime = 0.60,
+        wildBlinkRange = 120,
+        blinkActive = false,
+        blinkEndAt = 0,
+        blinkOrigin = nil,
+        camAnchor = nil,
+        blinkConn = nil,
+    }
+
+    local function stopWildBlink(snapBack)
+        if aaCfg.blinkConn then
+            pcall(function() aaCfg.blinkConn:Disconnect() end)
+            aaCfg.blinkConn = nil
+        end
+        aaCfg.blinkActive = false
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if snapBack and hrp and aaCfg.blinkOrigin then
+            hrp.CFrame = aaCfg.blinkOrigin
+            hrp.AssemblyLinearVelocity = Vector3.zero
+            hrp.AssemblyAngularVelocity = Vector3.zero
+        end
+        local cam = workspace.CurrentCamera
+        if cam and hum and aaCfg.camAnchor and cam.CameraSubject == aaCfg.camAnchor then
+            cam.CameraSubject = hum
+        end
+        if aaCfg.camAnchor then
+            pcall(function() aaCfg.camAnchor:Destroy() end)
+            aaCfg.camAnchor = nil
+        end
+        aaCfg.blinkOrigin = nil
+        lastEscapeAt = os.clock()
+    end
 
     local function setAttachStatus(txt, col)
         if attachStatusLbl and attachStatusLbl.Parent then
@@ -32152,6 +32206,31 @@ local UtilityExtras = { shutdown = function() end }
     end
     snapshotLegitAttachments(LocalPlayer.Character)
 
+    local MOVER_CLASSES = {
+        BodyPosition = true, BodyGyro = true, BodyVelocity = true,
+        BodyThrust = true, BodyForce = true, BodyAngularVelocity = true,
+        AlignPosition = true, AlignOrientation = true,
+        LinearVelocity = true, AngularVelocity = true,
+        VectorForce = true, Torque = true,
+    }
+    local function isForeignMover(inst, char)
+        if not inst or not MOVER_CLASSES[inst.ClassName] then return false end
+        local n = inst.Name
+        if n:sub(1, 5) == "Troll" then return true end
+        -- Ignore HAMA's own Fly/Vehicle/Pet movers
+        if n:sub(1, 4) == "HAMA" or n:sub(1, 3) == "Fly" or n == "BodyGyro" and inst.Parent and inst.Parent.Name == "HumanoidRootPart" then
+            return false
+        end
+        if inst:IsA("Constraint") then
+            local p0 = inst.Attachment0 and inst.Attachment0.Parent
+            local p1 = inst.Attachment1 and inst.Attachment1.Parent
+            if (p0 and not p0:IsDescendantOf(char)) or (p1 and not p1:IsDescendantOf(char)) then
+                return true
+            end
+        end
+        return false
+    end
+
     local function isSuspiciousAttachment(inst)
         if not inst or not inst:IsA("Attachment") then return false end
         local n = inst.Name
@@ -32160,14 +32239,18 @@ local UtilityExtras = { shutdown = function() end }
         end
         if not legitAttachments[inst] then
             local p = inst.Parent
-            if p and (p.Name == "HumanoidRootPart" or p.Name == "Head" or p.Name == "UpperTorso" or p.Name == "Torso") then
-                return true
+            if p and p:IsA("BasePart") then
+                local pn = p.Name
+                if pn == "HumanoidRootPart" or pn == "Head" or pn == "UpperTorso" or pn == "LowerTorso"
+                    or pn == "Torso" or pn:find("Arm") or pn:find("Hand") or pn:find("Leg") or pn:find("Foot") then
+                    return true
+                end
             end
         end
         return false
     end
 
-    --// Cut foreign welds, constraints, AlignPosition/Orientation, and foreign Attachments (like TrollAtt1)
+    --// Cut foreign welds, constraints, movers, and foreign Attachments (like TrollAtt1)
     local function cutAttachments()
         local char = LocalPlayer.Character
         if not char then return 0 end
@@ -32175,31 +32258,25 @@ local UtilityExtras = { shutdown = function() end }
         local function isForeign(part)
             if not part or not part:IsA("BasePart") then return false end
             if part:IsDescendantOf(char) then return false end
-            for _, plr in ipairs(Players:GetPlayers()) do
-                if plr ~= LocalPlayer and plr.Character and part:IsDescendantOf(plr.Character) then
-                    return true
-                end
-            end
-            return false
+            return true
         end
 
         for _, d in ipairs(char:GetDescendants()) do
             if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") or d:IsA("SeatWeld") then
-                if isForeign(d.Part0) or isForeign(d.Part1) then
+                local p0, p1 = d.Part0, d.Part1
+                if (p0 and isForeign(p0)) or (p1 and isForeign(p1)) then
                     pcall(function() d:Destroy() end)
                     removed = removed + 1
                 end
+            elseif isForeignMover(d, char) then
+                pcall(function() d:Destroy() end)
+                removed = removed + 1
             elseif d:IsA("Constraint") then
                 local p0 = d.Attachment0 and d.Attachment0.Parent
                 local p1 = d.Attachment1 and d.Attachment1.Parent
-                if isForeign(p0) or isForeign(p1) then
+                if (p0 and isForeign(p0)) or (p1 and isForeign(p1)) or d.Name:sub(1, 5) == "Troll" then
                     pcall(function() d:Destroy() end)
                     removed = removed + 1
-                elseif d:IsA("AlignPosition") or d:IsA("AlignOrientation") then
-                    if d.Name:sub(1, 5) == "Troll" or (d.Attachment1 and isForeign(d.Attachment1.Parent)) then
-                        pcall(function() d:Destroy() end)
-                        removed = removed + 1
-                    end
                 end
             elseif isSuspiciousAttachment(d) then
                 pcall(function() d:Destroy() end)
@@ -32207,7 +32284,7 @@ local UtilityExtras = { shutdown = function() end }
             end
         end
 
-        -- Also check other players' characters locally for welds/constraints/Align* pointing at our character
+        -- Also check other players' characters locally for welds/constraints pointing at our character
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LocalPlayer and plr.Character then
                 for _, d in ipairs(plr.Character:GetDescendants()) do
@@ -32232,7 +32309,7 @@ local UtilityExtras = { shutdown = function() end }
         return removed
     end
 
-    --// Detect both close attachers AND sticky CFrame/Align-based attachers (headsit/backpack/drag/hug/carry)
+    --// Detect close attachers AND sticky CFrame/Align attachers (even when standing still!)
     local function findAttacher()
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -32253,18 +32330,19 @@ local UtilityExtras = { shutdown = function() end }
                         stickyTrack[plr] = rec
                     end
 
-                    -- Sticky detection: matches our offset closely across ticks (headsit/backpack/drag/hug/piggyback)
-                    -- OR sits/platformStands right next to us while copying our velocity
                     local relDelta = (rel - rec.lastRel).Magnitude
                     local velDiff = (oHrp.AssemblyLinearVelocity - myVel).Magnitude
                     local hasTrollAtt = (oHrp:FindFirstChild("TrollAtt0") ~= nil)
                         or (oHrp:FindFirstChild("TrollAlignPos") ~= nil)
                         or (oHrp:FindFirstChild("TrollAlignOri") ~= nil)
+                    local veryCloseOverlap = (d <= 4.0)
+                    local sittingOrStanding = oHum and (oHum.Sit or oHum.PlatformStand)
 
                     local stickyMatch = (d <= detectRange) and (
                         hasTrollAtt
-                        or (relDelta < 1.25 and (myVel.Magnitude > 1.5 or (oHum and (oHum.Sit or oHum.PlatformStand))))
-                        or (d <= 6.5 and velDiff < 4.5 and myVel.Magnitude > 2)
+                        or veryCloseOverlap
+                        or (relDelta < 1.5 and (myVel.Magnitude > 1.0 or sittingOrStanding))
+                        or (d <= 7.5 and velDiff < 5.0 and myVel.Magnitude > 1.5)
                     )
                     if stickyMatch then
                         rec.ticks = rec.ticks + 1
@@ -32274,7 +32352,7 @@ local UtilityExtras = { shutdown = function() end }
                     rec.lastRel = rel
 
                     if d <= detectRange then
-                        local curSticky = hasTrollAtt or (rec.ticks >= 4)
+                        local curSticky = hasTrollAtt or veryCloseOverlap or (rec.ticks >= 2)
                         if curSticky and not isSticky then
                             bestPlr, bestDist, isSticky = plr, d, true
                         elseif curSticky == isSticky and d < bestDist then
@@ -32293,7 +32371,83 @@ local UtilityExtras = { shutdown = function() end }
     end
 
     local escapeFlip = 1
+    local function startWildBlink(reason)
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not hrp or not hum then return end
+        local cut = cutAttachments()
+        if aaCfg.blinkActive then
+            aaCfg.blinkEndAt = os.clock() + aaCfg.wildBlinkTime
+            return
+        end
+        aaCfg.blinkActive = true
+        aaCfg.blinkOrigin = hrp.CFrame
+        aaCfg.blinkEndAt = os.clock() + aaCfg.wildBlinkTime
+
+        -- Keep camera anchored smoothly so screen does not shake during wild blink
+        local cam = workspace.CurrentCamera
+        local anchor = Instance.new("Part")
+        anchor.Name = "HAMACamAnchor"
+        anchor.Size = Vector3.new(1, 1, 1)
+        anchor.Transparency = 1
+        anchor.Anchored = true
+        anchor.CanCollide = false
+        anchor.CanTouch = false
+        anchor.CanQuery = false
+        anchor.CFrame = aaCfg.blinkOrigin
+        anchor.Parent = workspace
+        aaCfg.camAnchor = anchor
+        if cam then
+            cam.CameraSubject = anchor
+        end
+
+        local minY = (workspace.FallenPartsDestroyHeight or -500) + 120
+        aaCfg.blinkConn = RunService.Heartbeat:Connect(function()
+            local c = LocalPlayer.Character
+            local r = c and c:FindFirstChild("HumanoidRootPart")
+            local h = c and c:FindFirstChildOfClass("Humanoid")
+            if not aaCfg.blinkActive or not r or not h or not aaCfg.blinkOrigin then
+                stopWildBlink(true)
+                return
+            end
+            if os.clock() >= aaCfg.blinkEndAt then
+                stopWildBlink(true)
+                setAttachStatus("Wild Blink done", C.Green)
+                return
+            end
+            if h.Sit then
+                h.Sit = false
+                h.Jump = true
+            end
+            h.PlatformStand = false
+            cutAttachments()
+
+            -- Self-only erratic safe blink with zero velocity (no fling)
+            local rng = aaCfg.wildBlinkRange
+            local ang = math.random() * math.pi * 2
+            local dist = math.random(math.max(35, math.floor(rng * 0.45)), rng)
+            local originPos = aaCfg.blinkOrigin.Position
+            local dy = math.random(20, math.max(40, math.floor(rng * 1.1)))
+            local targetPos = Vector3.new(
+                originPos.X + math.cos(ang) * dist,
+                math.max(minY, originPos.Y + dy),
+                originPos.Z + math.sin(ang) * dist
+            )
+            r.CFrame = CFrame.new(targetPos) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
+            r.AssemblyLinearVelocity = Vector3.zero
+            r.AssemblyAngularVelocity = Vector3.zero
+        end)
+
+        setAttachStatus(string.format("Wild Blink (%s | cut %d)", reason or "auto", cut), C.Green)
+        notify("Anti Attach", string.format("Wild Blink active! (%d cut)", cut), C.Green)
+    end
+
     local function performEscape(reason)
+        if aaCfg.wildBlinkOn then
+            startWildBlink(reason)
+            return
+        end
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -32304,6 +32458,8 @@ local UtilityExtras = { shutdown = function() end }
                 hum.Jump = true
             end
             hum.PlatformStand = false
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+
             local attacher = findAttacher()
             local awayDir
             if attacher and attacher.Character then
@@ -32314,21 +32470,41 @@ local UtilityExtras = { shutdown = function() end }
                 end
             end
             if not awayDir or awayDir.Magnitude < 0.1 then
-                awayDir = hrp.CFrame.RightVector * escapeFlip
-                escapeFlip = -escapeFlip
+                local ang = math.random() * math.pi * 2
+                awayDir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+            else
+                awayDir = awayDir.Unit
             end
-            awayDir = Vector3.new(awayDir.X, 0, awayDir.Z).Unit
-            -- Dash sideways + slightly up to break headsit/drag/carry alignment cleanly (self-only)
+
+            -- Raycast-safe horizontal evasive blink (self-only)
             local sideDir = Vector3.new(-awayDir.Z, 0, awayDir.X) * escapeFlip
             escapeFlip = -escapeFlip
-            local hop = (awayDir * 24) + (sideDir * 14) + Vector3.new(0, 10, 0)
-            hrp.CFrame = hrp.CFrame + hop
+            local moveDir = (awayDir * 0.8 + sideDir * 0.6).Unit
+            local targetPos = hrp.Position + moveDir * escapeDist
+
+            local rcParams = RaycastParams.new()
+            rcParams.FilterType = Enum.RaycastFilterType.Exclude
+            rcParams.FilterDescendantsInstances = { char }
+            local wallHit = workspace:Raycast(hrp.Position, moveDir * escapeDist, rcParams)
+            if wallHit then
+                targetPos = wallHit.Position - moveDir * 3.5
+            end
+            -- Snap gently onto ground if ground is within 25 studs below
+            local groundHit = workspace:Raycast(targetPos + Vector3.new(0, 6, 0), Vector3.new(0, -32, 0), rcParams)
+            if groundHit then
+                local hip = (hum.RigType == Enum.HumanoidRigType.R6) and 2 or hum.HipHeight
+                targetPos = Vector3.new(targetPos.X, groundHit.Position.Y + hip + (hrp.Size.Y * 0.5), targetPos.Z)
+            else
+                targetPos = targetPos + Vector3.new(0, 3, 0)
+            end
+
+            hrp.CFrame = CFrame.new(targetPos) * hrp.CFrame.Rotation
             hrp.AssemblyLinearVelocity = Vector3.zero
             hrp.AssemblyAngularVelocity = Vector3.zero
         end
         lastEscapeAt = os.clock()
         setAttachStatus(string.format("Escaped (%s | cut %d)", reason or "manual", cut), C.Green)
-        notify("Anti Attach", string.format("Escape berhasil! (%d sambungan/attachment diputus)", cut), C.Green)
+        notify("Anti Attach", string.format("Escaped! (%d cut)", cut), C.Green)
     end
 
     local lastCutScan = 0
@@ -32409,7 +32585,7 @@ local UtilityExtras = { shutdown = function() end }
         if antiAttachOn then
             -- Defensive local-only protection: cut foreign welds continuously & disable local collision with other players
             local nowT = os.clock()
-            if (nowT - lastCutScan) > 0.12 then
+            if (nowT - lastCutScan) > 0.04 then
                 lastCutScan = nowT
                 cutAttachments()
             end
@@ -32430,17 +32606,17 @@ local UtilityExtras = { shutdown = function() end }
                 end
                 if isSticky then
                     setAttachStatus("Sticky attacher: " .. attacher.Name, C.Red or C.Orange)
-                    if autoEscapeOn and (nowT - lastEscapeAt) > 0.55 then
+                    if autoEscapeOn and not aaCfg.blinkActive and (nowT - lastEscapeAt) > 0.45 then
                         performEscape("Sticky " .. attacher.Name)
                     end
                 else
                     setAttachStatus(string.format("Near: %s (%.1f)", attacher.Name, dist), C.Orange)
-                    if autoEscapeOn and (nowT - lastEscapeAt) > 0.75 then
+                    if autoEscapeOn and not aaCfg.blinkActive and (nowT - lastEscapeAt) > 0.65 then
                         performEscape(attacher.Name)
                     end
                 end
             else
-                if (nowT - lastEscapeAt) > 2.0 then
+                if not aaCfg.blinkActive and (nowT - lastEscapeAt) > 2.0 then
                     setAttachStatus("Watching for attachers", C.Green)
                 end
             end
@@ -32510,15 +32686,16 @@ local UtilityExtras = { shutdown = function() end }
                 pcall(function() d:Destroy() end)
                 return
             end
-            if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") or d:IsA("SeatWeld") or d:IsA("Constraint") then
-                task.defer(function()
-                    if antiAttachOn then cutAttachments() end
-                end)
+            if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") or d:IsA("SeatWeld") or d:IsA("Constraint") or MOVER_CLASSES[d.ClassName] then
+                if antiAttachOn then cutAttachments() end
             end
         end)
     end
     hookCharAA(LocalPlayer.Character)
-    table.insert(conns, LocalPlayer.CharacterAdded:Connect(hookCharAA))
+    table.insert(conns, LocalPlayer.CharacterAdded:Connect(function(char)
+        stopWildBlink(false)
+        hookCharAA(char)
+    end))
 
     --// Panic Key G
     local panicConn = UserInputService.InputBegan:Connect(function(inp, gpe)
@@ -32566,11 +32743,26 @@ local UtilityExtras = { shutdown = function() end }
 
     rowToggle(aaGroup, "Anti Attach", "Detect headsit, backpack, drag, hug, piggyback, follow", false, function(on)
         antiAttachOn = on
+        if not on then
+            stopWildBlink(true)
+        end
         setAttachStatus(on and "Watching for attachers" or "OFF", on and C.Green or C.Text)
     end)
 
-    rowToggle(aaGroup, "Auto Escape on Attach", "Otomatis lepas & menghindar saat ada yang nempel", true, function(on)
+    rowToggle(aaGroup, "Auto Escape on Attach", "Automatically blink away when someone sticks", true, function(on)
         autoEscapeOn = on
+        if not on then stopWildBlink(true) end
+    end)
+
+    rowToggle(aaGroup, "Wild Evasive Blink", "Rapid erratic blink burst with calm camera (self-only)", true, function(on)
+        aaCfg.wildBlinkOn = on
+        if not on then stopWildBlink(true) end
+    end)
+
+    rowSlider(aaGroup, "Blink Radius (Stud)", 40, 220, aaCfg.wildBlinkRange, function(v)
+        aaCfg.wildBlinkRange = v
+    end, function(v)
+        return tostring(v) .. " st"
     end)
 
     rowSlider(aaGroup, "Detect Range (Stud)", 3, 20, detectRange, function(v)
@@ -32579,7 +32771,13 @@ local UtilityExtras = { shutdown = function() end }
         return tostring(v) .. " st"
     end)
 
-    rowToggle(aaGroup, "Panic Key (G)", "Tekan tombol G untuk kabur cepat + putus attach", true, function(on)
+    rowSlider(aaGroup, "Escape Distance (Stud)", 20, 90, escapeDist, function(v)
+        escapeDist = v
+    end, function(v)
+        return tostring(v) .. " st"
+    end)
+
+    rowToggle(aaGroup, "Panic Key (G)", "Press G to trigger quick escape + cut attach", true, function(on)
         panicKeyEnabled = on
     end)
 
@@ -32590,7 +32788,7 @@ local UtilityExtras = { shutdown = function() end }
     rowButton(aaGroup, "Cut Attachment (No Teleport)", function()
         local cut = cutAttachments()
         setAttachStatus(string.format("Cut %d attachment(s)", cut), C.Orange)
-        notify("Anti Attach", string.format("%d sambungan/weld asing diputus", cut), C.Green)
+        notify("Anti Attach", string.format("Cut %d foreign weld(s)", cut), C.Green)
     end)
 
     sectionTitle(page, 104, "Proteksi Client & Efek")
@@ -34372,6 +34570,840 @@ local TrollAddon = { shutdown = function() end }
     end
 end)()
 
+--// ====================== BAGIAN 2C: TAB NEXUS VR ==========================
+local NexusVRTab = { shutdown = function() end }
+;(function()
+    local TAB = "Nexus VR"
+    if tabs[TAB] or pages[TAB] then return end
+
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local UserInputService = game:GetService("UserInputService")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local HttpService = game:GetService("HttpService")
+    local VRService = game:GetService("VRService")
+    local CoreGui = game:GetService("CoreGui")
+    local LocalPlayer = Players.LocalPlayer
+
+    -- Sidebar tab right after "Troll" (or "FlyV2" / "Fly")
+    local anchorIdx = table.find(TAB_ORDER, "Troll") or table.find(TAB_ORDER, "FlyV2") or table.find(TAB_ORDER, "Fly")
+    table.insert(TAB_ORDER, anchorIdx and (anchorIdx + 1) or (#TAB_ORDER + 1), TAB)
+    local tab = create("TextButton", {
+        Name = TAB, ZIndex = 2, BackgroundColor3 = C.Text, BackgroundTransparency = 1,
+        AutoButtonColor = false, Text = "", Parent = TabList,
+    })
+    corner(tab, 10)
+    tabs[TAB], pages[TAB] = tab, newPage(TAB)
+    tabLabels[TAB] = label({
+        Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -14, 1, 0),
+        Text = "Nexus VR", Font = F.Semi, Parent = tab,
+    })
+    tab.MouseEnter:Connect(function()
+        if currentTab ~= TAB then
+            tween(tab, { BackgroundTransparency = 0.93 }, 0.12)
+        end
+    end)
+    tab.MouseLeave:Connect(function()
+        if currentTab ~= TAB then
+            tween(tab, { BackgroundTransparency = 1 }, 0.12)
+        end
+    end)
+    tab.MouseButton1Click:Connect(function()
+        selectTab(TAB)
+    end)
+
+    local refBox = TabList:FindFirstChild("TabBox_Troll") or TabList:FindFirstChild("TabBox_FlyV2") or TabList:FindFirstChild("TabBox_Fly")
+    local newBox = TabList:FindFirstChild("TabBox_" .. TAB)
+    if not newBox then
+        if refBox then
+            newBox = refBox:Clone()
+            newBox.Name = "TabBox_" .. TAB
+            newBox.Parent = TabList
+        else
+            newBox = create("Frame", {
+                Name = "TabBox_" .. TAB, BackgroundColor3 = C.Cell,
+                BorderSizePixel = 0, ZIndex = 0, Parent = TabList,
+            })
+            corner(newBox, 11)
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255), Transparency = 0.78,
+                Thickness = 1, Parent = newBox,
+            })
+        end
+    end
+
+    -- Re-layout sidebar tabs uniformly
+    do
+        local y = 6
+        local BTN_H, V_GAP = 32, 5
+        for _, name in ipairs(TAB_ORDER) do
+            local t, lbl = tabs[name], tabLabels[name]
+            if t and lbl then
+                lbl.Position = UDim2.new(0, 12, 0, 0)
+                lbl.Size = UDim2.new(1, -18, 1, 0)
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+                t.Position = UDim2.fromOffset(6, y)
+                t.Size = UDim2.new(1, -12, 0, BTN_H)
+
+                local bx = TabList:FindFirstChild("TabBox_" .. name)
+                if bx then
+                    bx.Position, bx.Size = t.Position, t.Size
+                end
+                y = y + BTN_H + V_GAP
+            end
+        end
+        TabList.Size = UDim2.new(1, 0, 0, y + 6)
+        if TabList.Parent and TabList.Parent:IsA("ScrollingFrame") then
+            TabList.Parent.CanvasSize = UDim2.new(0, 0, 0, y + 6)
+        end
+    end
+
+    local page = pages[TAB]
+    local ARM_PARTS = {
+        "LeftUpperArm", "LeftLowerArm", "LeftHand",
+        "RightUpperArm", "RightLowerArm", "RightHand",
+    }
+
+    local vr = {
+        loaded = false,
+        active = false,
+        crouch = false,
+        crouchY = 0,
+        freeCursor = false,
+        leftRaise = false,
+        rightRaise = false,
+        lastSend = 0,
+        sendRate = 1 / 30,
+        charService = nil,
+        modelFolder = nil,
+        markerFolder = nil,
+        leftMarker = nil,
+        rightMarker = nil,
+        modalGui = nil,
+        modalBtn = nil,
+        mobileGui = nil,
+        origCamMode = nil,
+        origMinZoom = nil,
+        origMaxZoom = nil,
+        origCamOffset = nil,
+        renderConn = nil,
+        stepConn = nil,
+        respawnConn = nil,
+        inputConn = nil,
+        statusLbl = nil,
+        mainToggle = nil,
+        leftToggle = nil,
+        rightToggle = nil,
+        crouchToggle = nil,
+        cursorToggle = nil,
+    }
+
+    local function setStatus(txt, col)
+        if vr.statusLbl and vr.statusLbl.Parent then
+            vr.statusLbl.Text = txt
+            if col then vr.statusLbl.TextColor3 = col end
+        end
+    end
+
+    local function loadNexusVR()
+        vr.modelFolder = ReplicatedStorage:FindFirstChild("NexusVRCharacterModel")
+        if not vr.modelFolder then
+            return false, "This game does not use Nexus VR."
+        end
+        if not vr.modelFolder:FindFirstChild("UpdateInputs") then
+            return false, "Nexus VR UpdateInputs remote not found."
+        end
+        if not vr.loaded then
+            local ok, err = pcall(function()
+                pcall(function() VRService.AvatarGestures = false end)
+                local settingsMod = require(vr.modelFolder:WaitForChild("State"):WaitForChild("Settings")).GetInstance()
+                local cfg = vr.modelFolder:FindFirstChild("Configuration")
+                if cfg and cfg:IsA("StringValue") and cfg.Value ~= "" then
+                    settingsMod:SetDefaults(HttpService:JSONDecode(cfg.Value))
+                end
+                vr.charService = require(vr.modelFolder:WaitForChild("State"):WaitForChild("CharacterService")).GetInstance()
+            end)
+            if not ok or not vr.charService then
+                return false, "Failed to load Nexus VR: " .. tostring(err)
+            end
+            vr.loaded = true
+        end
+        local repReady = vr.modelFolder:FindFirstChild("ReplicationReady")
+        if repReady and repReady:IsA("RemoteEvent") then
+            pcall(function() repReady:FireServer() end)
+        end
+        return true, nil
+    end
+
+    local function destroyMarkers()
+        if vr.markerFolder then
+            pcall(function() vr.markerFolder:Destroy() end)
+            vr.markerFolder = nil
+            vr.leftMarker = nil
+            vr.rightMarker = nil
+        end
+    end
+
+    local function ensureMarkers()
+        if vr.markerFolder and vr.markerFolder.Parent then return end
+        local folder = Instance.new("Folder")
+        folder.Name = "HAMAVRFakeHandMarkers"
+        folder.Parent = workspace
+
+        local function makeMarker(name, color, letter)
+            local part = Instance.new("Part")
+            part.Name = name
+            part.Shape = Enum.PartType.Ball
+            part.Size = Vector3.new(0.3, 0.3, 0.3)
+            part.Anchored = true
+            part.CanCollide = false
+            part.CanTouch = false
+            part.CanQuery = false
+            part.CastShadow = false
+            part.Material = Enum.Material.Neon
+            part.Color = color
+            part.Transparency = 0.28
+            part.Parent = folder
+
+            local bb = Instance.new("BillboardGui")
+            bb.Name = "HandDot"
+            bb.AlwaysOnTop = true
+            bb.Size = UDim2.fromOffset(20, 20)
+            bb.StudsOffset = Vector3.new(0, 0.2, 0)
+            bb.Parent = part
+
+            local lbl = Instance.new("TextLabel")
+            lbl.BackgroundTransparency = 1
+            lbl.Size = UDim2.fromScale(1, 1)
+            lbl.Text = letter
+            lbl.TextColor3 = color
+            lbl.Font = Enum.Font.GothamBold
+            lbl.TextSize = 11
+            lbl.Parent = bb
+
+            return part
+        end
+
+        vr.leftMarker = makeMarker("LeftHandMarker", Color3.fromRGB(0, 195, 255), "L")
+        vr.rightMarker = makeMarker("RightHandMarker", Color3.fromRGB(255, 70, 110), "R")
+        vr.markerFolder = folder
+    end
+
+    local function setFreeCursor(on)
+        vr.freeCursor = on and true or false
+        if vr.cursorToggle and vr.cursorToggle.get() ~= vr.freeCursor then
+            vr.cursorToggle.set(vr.freeCursor, true)
+        end
+        if vr.freeCursor then
+            if not vr.modalGui or not vr.modalGui.Parent then
+                local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                if pg then
+                    local gui = Instance.new("ScreenGui")
+                    gui.Name = "HAMAVRMouseUnlockModal"
+                    gui.ResetOnSpawn = false
+                    gui.IgnoreGuiInset = true
+                    gui.DisplayOrder = -1
+                    gui.Parent = pg
+
+                    local btn = Instance.new("TextButton")
+                    btn.Name = "ModalUnlocker"
+                    btn.Size = UDim2.fromOffset(1, 1)
+                    btn.Position = UDim2.fromOffset(0, 0)
+                    btn.BackgroundTransparency = 1
+                    btn.Text = ""
+                    btn.Active = false
+                    btn.Selectable = false
+                    btn.Modal = true
+                    btn.Visible = true
+                    btn.Parent = gui
+
+                    vr.modalGui = gui
+                    vr.modalBtn = btn
+                end
+            else
+                pcall(function()
+                    vr.modalBtn.Modal = true
+                    vr.modalBtn.Visible = true
+                end)
+            end
+            pcall(function()
+                LocalPlayer.CameraMode = Enum.CameraMode.Classic
+                LocalPlayer.CameraMinZoomDistance = 0.5
+                LocalPlayer.CameraMaxZoomDistance = 0.5
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                UserInputService.MouseIconEnabled = true
+            end)
+        else
+            if vr.modalBtn and vr.modalBtn.Parent then
+                pcall(function()
+                    vr.modalBtn.Modal = false
+                    vr.modalBtn.Visible = false
+                end)
+            end
+            if vr.active then
+                pcall(function()
+                    LocalPlayer.CameraMinZoomDistance = vr.origMinZoom or 0.5
+                    LocalPlayer.CameraMaxZoomDistance = vr.origMaxZoom or 128
+                    LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+                end)
+            end
+        end
+    end
+
+    local function destroyModal()
+        vr.freeCursor = false
+        if vr.modalGui then
+            pcall(function() vr.modalGui:Destroy() end)
+            vr.modalGui = nil
+            vr.modalBtn = nil
+        end
+    end
+
+    local function enterFirstPerson()
+        if vr.origCamMode == nil then
+            vr.origCamMode = LocalPlayer.CameraMode
+            vr.origMinZoom = LocalPlayer.CameraMinZoomDistance
+            vr.origMaxZoom = LocalPlayer.CameraMaxZoomDistance
+        end
+        pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson end)
+    end
+
+    local function restoreCamera()
+        destroyModal()
+        pcall(function()
+            LocalPlayer.CameraMode = vr.origCamMode or Enum.CameraMode.Classic
+            LocalPlayer.CameraMinZoomDistance = 10
+            LocalPlayer.CameraMaxZoomDistance = vr.origMaxZoom or 128
+            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        end)
+        task.defer(function()
+            pcall(function()
+                LocalPlayer.CameraMinZoomDistance = vr.origMinZoom or 0.5
+                LocalPlayer.CameraMaxZoomDistance = vr.origMaxZoom or 128
+            end)
+            vr.origCamMode = nil
+            vr.origMinZoom = nil
+            vr.origMaxZoom = nil
+        end)
+    end
+
+    local function computeCFrames(vrChar, hrp, cam, now)
+        local look = cam.CFrame.LookVector
+        local yaw = math.atan2(-look.X, -look.Z)
+        local pitch = math.clamp(math.asin(math.clamp(look.Y, -1, 1)), math.rad(-70), math.rad(70))
+        local seatPart = vrChar:GetHumanoidSeatPart()
+        local isSeated = seatPart ~= nil
+        local crouchOff = isSeated and 0 or vr.crouchY
+        local headCF, neckCF, headLook
+
+        if not isSeated then
+            local baseCF = hrp.CFrame
+            local lowerRig = vrChar.Attachments.LowerTorso.RootRigAttachment.CFrame
+            local pelvisCF = baseCF * vrChar.Attachments.HumanoidRootPart.RootRigAttachment.CFrame * lowerRig:Inverse()
+            local upperWaist = vrChar.Attachments.UpperTorso.WaistRigAttachment.CFrame
+            local torsoCF = pelvisCF * vrChar.Attachments.LowerTorso.WaistRigAttachment.CFrame * upperWaist:Inverse()
+            local neckPos = (torsoCF * vrChar.Attachments.UpperTorso.NeckRigAttachment.CFrame).Position + Vector3.new(0, crouchOff, 0)
+            local rotCF = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
+            local headBase = CFrame.new(neckPos) * rotCF * vrChar.Attachments.Head.NeckRigAttachment.CFrame:Inverse()
+            headCF = headBase * vrChar.Head:GetEyesOffset()
+            neckCF = CFrame.new(neckPos - Vector3.new(0, 0.75, 0)) * CFrame.Angles(0, yaw, 0)
+            headLook = rotCF.LookVector
+        else
+            local seatYaw = math.atan2(-seatPart.CFrame.LookVector.X, -seatPart.CFrame.LookVector.Z)
+            local relYaw = yaw - seatYaw
+            local rotCF = CFrame.Angles(0, relYaw, 0) * CFrame.Angles(pitch, 0, 0)
+            headCF = rotCF
+            neckCF = CFrame.new(0, -0.85, 0) * CFrame.Angles(0, relYaw, 0)
+            headLook = rotCF.LookVector
+        end
+
+        local idleBob = math.sin(now * 2.2) * 0.06
+        local speed = hrp.AssemblyLinearVelocity.Magnitude
+        local walkSwing = math.sin(now * 7.5) * math.clamp(speed / 16, 0, 1) * 0.45
+
+        local leftCF = neckCF * CFrame.new(-1.05, -0.25 + idleBob, -0.65 + walkSwing) * CFrame.Angles(math.rad(-10), math.rad(12), math.rad(-8))
+        local rightCF = neckCF * CFrame.new(1.05, -0.25 - idleBob, -0.65 - walkSwing) * CFrame.Angles(math.rad(-10), math.rad(-12), math.rad(8))
+
+        local typing = UserInputService:GetFocusedTextBox() ~= nil
+        local raiseL = vr.leftRaise or (not typing and UserInputService:IsKeyDown(Enum.KeyCode.Q))
+        local raiseR = vr.rightRaise or (not typing and UserInputService:IsKeyDown(Enum.KeyCode.E))
+
+        if raiseL then
+            local lp = neckCF.Position + neckCF.RightVector * -0.75 + Vector3.new(0, 0.35, 0) + headLook * 2.4
+            leftCF = CFrame.lookAt(lp, lp + headLook)
+        end
+        if raiseR then
+            local rp = neckCF.Position + neckCF.RightVector * 0.75 + Vector3.new(0, 0.35, 0) + headLook * 2.4
+            rightCF = CFrame.lookAt(rp, rp + headLook)
+        end
+
+        return headCF, leftCF, rightCF, isSeated
+    end
+
+    local function resetCharacterPose(char)
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hum then
+            pcall(function() hum.AutoRotate = true end)
+            for _, ch in ipairs(hum:GetChildren()) do
+                if ch:IsA("IKControl") then
+                    pcall(function()
+                        ch.Enabled = false
+                        ch:Destroy()
+                    end)
+                end
+            end
+        end
+        for _, d in ipairs(char:GetDescendants()) do
+            if d:IsA("Motor6D") then
+                pcall(function() d.Transform = CFrame.identity end)
+            elseif d:IsA("BasePart") then
+                pcall(function() d.LocalTransparencyModifier = 0 end)
+            end
+        end
+        if hrp and hrp:IsA("BasePart") then
+            pcall(function()
+                local lv = hrp.CFrame.LookVector
+                local yaw = math.atan2(-lv.X, -lv.Z)
+                hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, yaw, 0)
+            end)
+        end
+        if hum then
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+        end
+    end
+
+    local function destroyMobileHUD()
+        vr.leftRaise = false
+        vr.rightRaise = false
+        if vr.leftToggle and vr.leftToggle.get() then vr.leftToggle.set(false, true) end
+        if vr.rightToggle and vr.rightToggle.get() then vr.rightToggle.set(false, true) end
+        if vr.mobileGui then
+            pcall(function() vr.mobileGui:Destroy() end)
+            vr.mobileGui = nil
+        end
+    end
+
+    local stopVR
+
+    local function createMobileHUD()
+        destroyMobileHUD()
+        if not UserInputService.TouchEnabled then return end
+
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "HAMAVRMobileHUD"
+        gui.ResetOnSpawn = false
+        gui.IgnoreGuiInset = true
+        gui.DisplayOrder = 50
+
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if pg then
+            gui.Parent = pg
+        else
+            pcall(function() gui.Parent = CoreGui end)
+        end
+
+        local holder = Instance.new("Frame")
+        holder.Name = "Controls"
+        holder.AnchorPoint = Vector2.new(1, 0.5)
+        holder.Position = UDim2.new(1, -16, 0.48, 0)
+        holder.Size = UDim2.fromOffset(118, 176)
+        holder.BackgroundTransparency = 1
+        holder.Parent = gui
+
+        local listLayout = Instance.new("UIListLayout")
+        listLayout.FillDirection = Enum.FillDirection.Vertical
+        listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+        listLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+        listLayout.Padding = UDim.new(0, 8)
+        listLayout.Parent = holder
+
+        local function makeBtn(text, accent, order, onClick)
+            local btn = Instance.new("TextButton")
+            btn.Name = "Btn_" .. tostring(order)
+            btn.Size = UDim2.fromOffset(114, 36)
+            btn.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+            btn.BackgroundTransparency = 0.2
+            btn.Text = text
+            btn.TextColor3 = Color3.fromRGB(240, 240, 245)
+            btn.Font = Enum.Font.GothamBold
+            btn.TextSize = 12
+            btn.AutoButtonColor = false
+            btn.LayoutOrder = order
+            btn.Parent = holder
+
+            corner(btn, 10)
+            local stroke = create("UIStroke", {
+                Color = accent, Thickness = 1.4, Transparency = 0.35, Parent = btn,
+            })
+
+            local function setActive(active)
+                if active then
+                    btn.BackgroundColor3 = accent
+                    btn.BackgroundTransparency = 0.15
+                    stroke.Transparency = 0
+                else
+                    btn.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+                    btn.BackgroundTransparency = 0.2
+                    stroke.Transparency = 0.35
+                end
+            end
+
+            btn.MouseButton1Click:Connect(function() onClick(setActive) end)
+            return btn, setActive
+        end
+
+        makeBtn("Left Hand (L)", Color3.fromRGB(70, 170, 255), 1, function(setA)
+            vr.leftRaise = not vr.leftRaise
+            setA(vr.leftRaise)
+            if vr.leftToggle then vr.leftToggle.set(vr.leftRaise, true) end
+        end)
+        makeBtn("Right Hand (R)", Color3.fromRGB(235, 85, 115), 2, function(setA)
+            vr.rightRaise = not vr.rightRaise
+            setA(vr.rightRaise)
+            if vr.rightToggle then vr.rightToggle.set(vr.rightRaise, true) end
+        end)
+        makeBtn("Crouch", Color3.fromRGB(168, 120, 255), 3, function(setA)
+            vr.crouch = not vr.crouch
+            setA(vr.crouch)
+            if vr.crouchToggle then vr.crouchToggle.set(vr.crouch, true) end
+        end)
+        makeBtn("Stop VR", Color3.fromRGB(210, 65, 65), 4, function()
+            if stopVR then
+                stopVR(true, true)
+                notify("Nexus VR", "Stopped. Respawning in place...", C.Orange)
+            end
+        end)
+
+        vr.mobileGui = gui
+    end
+
+    stopVR = function(syncToggle, doRespawn)
+        local wasActive = vr.active
+        vr.active = false
+        vr.crouch = false
+        vr.crouchY = 0
+        vr.leftRaise = false
+        vr.rightRaise = false
+        vr.freeCursor = false
+
+        local savedCF
+        if wasActive and doRespawn then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if hrp then savedCF = hrp.CFrame end
+        end
+
+        if vr.renderConn then pcall(function() vr.renderConn:Disconnect() end) vr.renderConn = nil end
+        if vr.stepConn then pcall(function() vr.stepConn:Disconnect() end) vr.stepConn = nil end
+        if vr.respawnConn then pcall(function() vr.respawnConn:Disconnect() end) vr.respawnConn = nil end
+
+        pcall(function() RunService:UnbindFromRenderStep("HAMAVRFreeCursor") end)
+        destroyMarkers()
+        destroyMobileHUD()
+
+        if vr.charService and vr.charService.Characters then
+            local entry = vr.charService.Characters[LocalPlayer]
+            if entry and entry.VRCharacter then
+                local vrc = entry.VRCharacter
+                pcall(function()
+                    if vrc.LeftArm and vrc.LeftArm.Disable then vrc.LeftArm:Disable() end
+                    if vrc.RightArm and vrc.RightArm.Disable then vrc.RightArm:Disable() end
+                    if vrc.LeftLeg and vrc.LeftLeg.Disable then vrc.LeftLeg:Disable() end
+                    if vrc.RightLeg and vrc.RightLeg.Disable then vrc.RightLeg:Disable() end
+                    if vrc.CurrentMotor6DTransforms then table.clear(vrc.CurrentMotor6DTransforms) end
+                    if vrc.LastMotor6DTransforms then table.clear(vrc.LastMotor6DTransforms) end
+                    vrc.ReplicationCFrames = nil
+                end)
+            end
+            vr.charService.Characters[LocalPlayer] = nil
+        end
+
+        local char = LocalPlayer.Character
+        resetCharacterPose(char)
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and vr.origCamOffset ~= nil then
+            pcall(function() hum.CameraOffset = vr.origCamOffset end)
+            vr.origCamOffset = nil
+        end
+
+        if wasActive or vr.origCamMode ~= nil then
+            restoreCamera()
+        end
+
+        if syncToggle and vr.mainToggle then
+            vr.mainToggle.set(false, true)
+        end
+        if vr.crouchToggle then vr.crouchToggle.set(false, true) end
+        if vr.cursorToggle then vr.cursorToggle.set(false, true) end
+        if vr.leftToggle then vr.leftToggle.set(false, true) end
+        if vr.rightToggle then vr.rightToggle.set(false, true) end
+        setStatus("State: OFF", C.Text)
+
+        if wasActive and doRespawn and hum and hum.Health > 0 then
+            if savedCF then
+                LocalPlayer.CharacterAdded:Once(function(newChar)
+                    local newHrp = newChar:WaitForChild("HumanoidRootPart", 6)
+                    if newHrp then
+                        task.wait(0.15)
+                        pcall(function()
+                            newHrp.AssemblyLinearVelocity = Vector3.zero
+                            newHrp.CFrame = savedCF
+                        end)
+                    end
+                end)
+            end
+            pcall(function() hum.Health = 0 end)
+        end
+    end
+
+    local function startVR()
+        stopVR(false, false)
+        local ok, err = loadNexusVR()
+        if not ok then
+            setStatus("Unavailable", C.Red or C.Orange)
+            notify("Nexus VR", err or "Nexus VR is not available in this game.", C.Red or C.Orange)
+            return false
+        end
+
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not char or not hum or hum.Health <= 0 then
+            notify("Nexus VR", "Character is not ready.", C.Orange)
+            return false
+        end
+        if hum.RigType == Enum.HumanoidRigType.R6 or not char:FindFirstChild("UpperTorso") then
+            setStatus("Requires R15", C.Orange)
+            notify("Nexus VR", "Switch to an R15 avatar. Nexus VR requires R15.", C.Orange)
+            return false
+        end
+
+        local updateInputs = vr.modelFolder and vr.modelFolder:FindFirstChild("UpdateInputs")
+        vr.active = true
+        vr.crouch = false
+        vr.crouchY = 0
+        vr.freeCursor = false
+        vr.lastSend = 0
+
+        pcall(function()
+            vr.origCamOffset = hum.CameraOffset
+            hum.AutoRotate = false
+        end)
+
+        enterFirstPerson()
+        createMobileHUD()
+        setStatus("Active (R15)", C.Green)
+
+        vr.respawnConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
+            task.wait(0.8)
+            if not vr.active then return end
+            local newHum = newChar:FindFirstChildOfClass("Humanoid")
+            if newHum and newHum.RigType == Enum.HumanoidRigType.R15 then
+                pcall(function() newHum.AutoRotate = false end)
+            end
+            enterFirstPerson()
+            local repReady = vr.modelFolder and vr.modelFolder:FindFirstChild("ReplicationReady")
+            if repReady then
+                pcall(function() repReady:FireServer() end)
+            end
+        end)
+
+        vr.renderConn = RunService.RenderStepped:Connect(function(dt)
+            if not vr.active or not vr.charService then return end
+            local c = LocalPlayer.Character
+            local hrp = c and c:FindFirstChild("HumanoidRootPart")
+            local h = c and c:FindFirstChildOfClass("Humanoid")
+            local cam = workspace.CurrentCamera
+            if not c or not hrp or not h or h.Health <= 0 or not cam then
+                destroyMarkers()
+                return
+            end
+            if h.RigType == Enum.HumanoidRigType.R6 or not c:FindFirstChild("UpperTorso") then
+                return
+            end
+
+            if vr.freeCursor then
+                if LocalPlayer.CameraMode ~= Enum.CameraMode.Classic then
+                    pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.Classic end)
+                end
+                if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                    pcall(function()
+                        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                        UserInputService.MouseIconEnabled = true
+                    end)
+                end
+            elseif LocalPlayer.CameraMode ~= Enum.CameraMode.LockFirstPerson then
+                pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson end)
+            end
+
+            if h.AutoRotate then
+                pcall(function() h.AutoRotate = false end)
+            end
+
+            local targetY = vr.crouch and -1.65 or 0
+            vr.crouchY = vr.crouchY + (targetY - vr.crouchY) * math.clamp(dt * 12, 0, 1)
+            local baseOff = vr.origCamOffset or Vector3.zero
+            pcall(function() h.CameraOffset = Vector3.new(baseOff.X, baseOff.Y + vr.crouchY, baseOff.Z) end)
+
+            for _, partName in ipairs(ARM_PARTS) do
+                local p = c:FindFirstChild(partName)
+                if p and p:IsA("BasePart") then
+                    p.LocalTransparencyModifier = 0
+                end
+            end
+
+            local vrChar
+            pcall(function() vrChar = vr.charService:GetCharacter(LocalPlayer) end)
+            if not vrChar then return end
+
+            local ws = h.MoveDirection.Magnitude > 0.05 and h.WalkSpeed or 0
+            vrChar.CurrentWalkspeed = ws
+            local now = os.clock()
+            local headCF, leftCF, rightCF, isSeated = computeCFrames(vrChar, hrp, cam, now)
+            local savedPos = hrp.Position
+
+            pcall(function()
+                vrChar:UpdateFromInputs(headCF, leftCF, rightCF, ws)
+            end)
+
+            if not isSeated and hrp and hrp.Parent then
+                pcall(function()
+                    hrp.CFrame = CFrame.new(savedPos) * hrp.CFrame.Rotation
+                end)
+            end
+
+            ensureMarkers()
+            local lh = c:FindFirstChild("LeftHand")
+            local rh = c:FindFirstChild("RightHand")
+            if vr.leftMarker then
+                vr.leftMarker.CFrame = (lh and lh:IsA("BasePart") and lh.CFrame) or (not isSeated and leftCF) or hrp.CFrame
+            end
+            if vr.rightMarker then
+                vr.rightMarker.CFrame = (rh and rh:IsA("BasePart") and rh.CFrame) or (not isSeated and rightCF) or hrp.CFrame
+            end
+
+            if updateInputs and (now - vr.lastSend) >= vr.sendRate then
+                vr.lastSend = now
+                pcall(function()
+                    updateInputs:FireServer({
+                        UpdateTime = tick(),
+                        CurrentWalkspeed = ws,
+                        HeadCFrame = headCF,
+                        LeftHandCFrame = leftCF,
+                        RightHandCFrame = rightCF,
+                    })
+                end)
+            end
+        end)
+
+        vr.stepConn = RunService.Stepped:Connect(function()
+            if not vr.active or not vr.charService then return end
+            pcall(function() vr.charService:RefreshAllCharacters() end)
+        end)
+
+        pcall(function() RunService:UnbindFromRenderStep("HAMAVRFreeCursor") end)
+        pcall(function()
+            RunService:BindToRenderStep("HAMAVRFreeCursor", Enum.RenderPriority.Last.Value, function()
+                if vr.active and vr.freeCursor then
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                    UserInputService.MouseIconEnabled = true
+                end
+            end)
+        end)
+
+        return true
+    end
+
+    vr.inputConn = UserInputService.InputBegan:Connect(function(inp, gpe)
+        if not vr.active then return end
+        if inp.KeyCode == Enum.KeyCode.F3 then
+            stopVR(true, true)
+            notify("Nexus VR", "Stopped (F3). Respawning in place...", C.Orange)
+            return
+        end
+        if inp.KeyCode == Enum.KeyCode.LeftAlt or inp.KeyCode == Enum.KeyCode.RightAlt then
+            setFreeCursor(not vr.freeCursor)
+            notify("Nexus VR", vr.freeCursor and "Cursor unlocked (Alt)" or "Cursor locked (Alt)", C.Blue)
+            return
+        end
+        if not gpe and not UserInputService:GetFocusedTextBox() and inp.KeyCode == Enum.KeyCode.C then
+            vr.crouch = not vr.crouch
+            if vr.crouchToggle then vr.crouchToggle.set(vr.crouch, true) end
+        end
+    end)
+
+    --// =====================================================================
+    --// UI IN TAB "Nexus VR"
+    --// =====================================================================
+    sectionTitle(page, 1, "Nexus VR")
+    local mainGroup = newGroup(page, 2)
+    vr.statusLbl = rowInfo(mainGroup, "Status", "State: OFF")
+
+    vr.mainToggle = rowToggle(mainGroup, "Fake VR", "Requires R15 | Alt / C / Q-E / F3", false, function(on)
+        if on then
+            task.spawn(function()
+                if not startVR() then
+                    if vr.mainToggle then vr.mainToggle.set(false, true) end
+                    return
+                end
+                notify("Nexus VR", "ON! Alt=Cursor, C=Crouch, Q/E=Hands, F3=Stop", C.Green)
+            end)
+        else
+            stopVR(false, true)
+            notify("Nexus VR", "OFF. Respawning in place...", C.Orange)
+        end
+    end)
+
+    sectionTitle(page, 3, "Pose & Controls")
+    local ctrlGroup = newGroup(page, 4)
+
+    vr.leftToggle = rowToggle(ctrlGroup, "Raise Left Hand (Q)", "Hold Q on PC or toggle here", false, function(on)
+        vr.leftRaise = on
+    end)
+
+    vr.rightToggle = rowToggle(ctrlGroup, "Raise Right Hand (E)", "Hold E on PC or toggle here", false, function(on)
+        vr.rightRaise = on
+    end)
+
+    vr.crouchToggle = rowToggle(ctrlGroup, "Crouch (C)", "Press C to toggle crouch posture", false, function(on)
+        vr.crouch = on
+    end)
+
+    vr.cursorToggle = rowToggle(ctrlGroup, "Unlock Cursor (Alt)", "Release mouse lock while in VR", false, function(on)
+        if vr.active then
+            setFreeCursor(on)
+        else
+            vr.freeCursor = on
+        end
+    end)
+
+    rowButton(ctrlGroup, "Stop VR & Respawn (F3)", function()
+        if vr.active then
+            stopVR(true, true)
+            notify("Nexus VR", "Stopped. Respawning in place...", C.Orange)
+        else
+            notify("Nexus VR", "Fake VR is not active.", C.Orange)
+        end
+    end, "blue")
+
+    sectionTitle(page, 5, "Keybinds & Info")
+    local infoGroup = newGroup(page, 6)
+    rowInfo(infoGroup, "Alt", "Toggle free cursor")
+    rowInfo(infoGroup, "C", "Toggle crouch")
+    rowInfo(infoGroup, "Q / E", "Raise left / right hand")
+    rowInfo(infoGroup, "F3", "Stop VR and respawn in place")
+    rowInfo(infoGroup, "Avatar", "R15 required (Nexus VR game)")
+
+    NexusVRTab.shutdown = function()
+        if vr.inputConn then pcall(function() vr.inputConn:Disconnect() end) vr.inputConn = nil end
+        stopVR(true, false)
+    end
+end)()
+
 ScreenGui.Destroying:Connect(function()
     pcall(Guard.shutdown)
     pcall(Fly.stop)
@@ -34379,6 +35411,7 @@ ScreenGui.Destroying:Connect(function()
     pcall(UtilityExtras.shutdown)
     pcall(FlyV2.shutdown)
     pcall(TrollAddon.shutdown)
+    pcall(NexusVRTab.shutdown)
     pcall(Spectate.stop, true)
     pcall(Dex.shutdown)
     pcall(Visual.shutdown)
