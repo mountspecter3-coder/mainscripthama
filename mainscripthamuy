@@ -5431,96 +5431,54 @@ do
     local o = seq()
     pageHeader(page, o(), "About", "HAMA UNIVERSAL v" .. VERSION)
 
-    --// 3D Rotating Owner Showcase Card
+    --// Apple ID style profile card
     local profileGroup = newGroup(page, o())
-    local profileRow = newRow(profileGroup, 118)
+    local profileRow = newRow(profileGroup, 84)
     local DEV_NAME = CREATORS[1]
 
     local avatarRing = create("Frame", {
         Position = UDim2.new(0, 14, 0, 14),
-        Size = UDim2.fromOffset(90, 90),
-        BackgroundColor3 = C.Cell2,
+        Size = UDim2.fromOffset(56, 56),
+        BackgroundColor3 = C.White,
         BorderSizePixel = 0,
         Parent = profileRow,
     })
-    corner(avatarRing, 16)
-    create("UIStroke", {
-        Color = Color3.fromRGB(255, 255, 255),
-        Transparency = 0.72,
-        Thickness = 1,
-        Parent = avatarRing,
-    })
+    corner(avatarRing, 28)
+    create("UIGradient", { Color = ColorSequence.new(C.Blue, C.Purple), Rotation = 45, Parent = avatarRing })
 
-    -- 2D Fallback image (used only if 3D avatar load is unavailable)
     local avatar = create("ImageLabel", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.new(0.5, 0, 0.5, 0),
         Size = UDim2.new(1, -4, 1, -4),
-        BackgroundColor3 = C.Bg,
+        BackgroundColor3 = C.Cell2,
         Image = "",
-        ZIndex = 1,
         Parent = avatarRing,
     })
-    corner(avatar, 14)
-
-    -- 3D Showcase ViewportFrame
-    local vp = create("ViewportFrame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        Size = UDim2.new(1, -4, 1, -4),
-        BackgroundColor3 = Color3.fromRGB(16, 16, 20),
-        BackgroundTransparency = 0,
-        Ambient = Color3.fromRGB(168, 168, 176),
-        LightColor = Color3.fromRGB(255, 250, 245),
-        LightDirection = Vector3.new(-1, -1.2, -1),
-        Visible = false,
-        ZIndex = 2,
-        Parent = avatarRing,
-    })
-    corner(vp, 14)
-
-    local vpWorld = Instance.new("WorldModel")
-    vpWorld.Parent = vp
-    local vpCam = Instance.new("Camera")
-    vpCam.FieldOfView = 32
-    vpCam.Parent = vp
-    vp.CurrentCamera = vpCam
-
+    corner(avatar, 26)
     local avatarInitial = label({
         Size = UDim2.new(1, 0, 1, 0),
         Text = string.upper(string.sub(DEV_NAME, 1, 1)),
-        TextSize = 26,
+        TextSize = 22,
         Font = F.Bold,
         TextXAlignment = Enum.TextXAlignment.Center,
-        ZIndex = 3,
-        Parent = avatarRing,
+        Parent = avatar,
     })
 
     label({
-        Position = UDim2.new(0, 120, 0, 24),
-        Size = UDim2.new(1, -134, 0, 24),
+        Position = UDim2.new(0, 84, 0, 16),
+        Size = UDim2.new(1, -98, 0, 22),
         Text = "@" .. DEV_NAME,
-        TextSize = 18,
+        TextSize = 17,
         Font = F.Bold,
         TextTruncate = Enum.TextTruncate.AtEnd,
         Parent = profileRow,
     })
     label({
-        Position = UDim2.new(0, 120, 0, 50),
-        Size = UDim2.new(1, -134, 0, 16),
+        Position = UDim2.new(0, 84, 0, 40),
+        Size = UDim2.new(1, -98, 0, 16),
         Text = "Main Developer  -  Roblox",
         TextSize = 12,
         TextColor3 = C.Muted,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        Parent = profileRow,
-    })
-    label({
-        Position = UDim2.new(0, 120, 0, 70),
-        Size = UDim2.new(1, -134, 0, 16),
-        Text = "3D Showcase  -  Auto Rotate",
-        TextSize = 11,
-        TextColor3 = C.TextDim or C.Muted,
-        TextTransparency = 0.2,
         TextTruncate = Enum.TextTruncate.AtEnd,
         Parent = profileRow,
     })
@@ -5529,147 +5487,11 @@ do
         local ok, userId = pcall(function()
             return Players:GetUserIdFromNameAsync(DEV_NAME)
         end)
-        if not ok or not userId or not avatarRing.Parent then
-            warn("[HAMA] ABOUT: failed to look up UserId for " .. DEV_NAME .. " - " .. tostring(userId))
-            return
-        end
-
-        -- Try building 3D showcase model (1: Clone live char if owner, 2: CreateHumanoidModelFromUserId, 3: Description)
-        local charModel = nil
-        if string.lower(LocalPlayer.Name) == string.lower(DEV_NAME) and LocalPlayer.Character then
-            pcall(function()
-                local prevArch = LocalPlayer.Character.Archivable
-                LocalPlayer.Character.Archivable = true
-                local cloned = LocalPlayer.Character:Clone()
-                LocalPlayer.Character.Archivable = prevArch
-                if cloned then charModel = cloned end
-            end)
-        end
-        if not charModel then
-            local ok3d, m = pcall(function()
-                if type(Players.CreateHumanoidModelFromUserId) == "function" then
-                    return Players:CreateHumanoidModelFromUserId(userId)
-                end
-                return nil
-            end)
-            if ok3d and m then
-                charModel = m
-            else
-                local okDesc, desc = pcall(function()
-                    return Players:GetHumanoidDescriptionFromUserId(userId)
-                end)
-                if okDesc and desc then
-                    local okM2, m2 = pcall(function()
-                        return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
-                    end)
-                    if okM2 and m2 then
-                        charModel = m2
-                    end
-                end
-            end
-        end
-
-        local partCount = 0
-        if charModel then
-            for _, d in ipairs(charModel:GetDescendants()) do
-                if d:IsA("BasePart") then partCount = partCount + 1 end
-            end
-        end
-
-        if charModel and partCount > 0 and vp.Parent then
-            local builtOk = pcall(function()
-                vp.Ambient = Color3.fromRGB(195, 195, 205)
-                vp.LightColor = Color3.fromRGB(255, 252, 245)
-                vp.LightDirection = Vector3.new(-0.8, -1.0, -1.0)
-                vp.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
-
-                for _, d in ipairs(charModel:GetDescendants()) do
-                    if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Sound") or d:IsA("ForceField") then
-                        d:Destroy()
-                    elseif d:IsA("BasePart") then
-                        d.Anchored = true
-                        d.CanCollide = false
-                        d.LocalTransparencyModifier = 0
-                    end
-                end
-
-                charModel.Parent = vpWorld
-
-                -- Compute real bounding box from actual visible body parts
-                local minV, maxV
-                for _, d in ipairs(charModel:GetDescendants()) do
-                    if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" and d.Transparency < 1 then
-                        local p = d.Position
-                        local hs = d.Size * 0.5
-                        local lo = p - hs
-                        local hi = p + hs
-                        minV = minV and Vector3.new(math.min(minV.X, lo.X), math.min(minV.Y, lo.Y), math.min(minV.Z, lo.Z)) or lo
-                        maxV = maxV and Vector3.new(math.max(maxV.X, hi.X), math.max(maxV.Y, hi.Y), math.max(maxV.Z, hi.Z)) or hi
-                    end
-                end
-                if not minV or not maxV then
-                    local cfBox, szBox = charModel:GetBoundingBox()
-                    minV = cfBox.Position - szBox * 0.5
-                    maxV = cfBox.Position + szBox * 0.5
-                end
-
-                local center = (minV + maxV) * 0.5
-                local size = maxV - minV
-                -- Recenter model cleanly on top of origin (feet at Y = 0, centered on X=0, Z=0)
-                local offset = Vector3.new(-center.X, -minV.Y, -center.Z)
-                for _, d in ipairs(charModel:GetDescendants()) do
-                    if d:IsA("BasePart") then
-                        d.CFrame = d.CFrame + offset
-                    end
-                end
-
-                -- Subtle circular showcase pedestal right below feet
-                local stand = Instance.new("Part")
-                stand.Name = "ShowcasePedestal"
-                stand.Shape = Enum.PartType.Cylinder
-                stand.Size = Vector3.new(0.24, 3.8, 3.8)
-                stand.Color = Color3.fromRGB(58, 58, 68)
-                stand.Material = Enum.Material.SmoothPlastic
-                stand.Anchored = true
-                stand.CanCollide = false
-                stand.CFrame = CFrame.new(0, -0.12, 0) * CFrame.Angles(0, 0, math.pi / 2)
-                stand.Parent = vpWorld
-
-                -- Exact FOV framing so avatar always fills the showcase nicely
-                local clampedH = math.clamp(size.Y, 3.8, 7.2)
-                local targetY = clampedH * 0.5
-                local fovRad = math.rad(vpCam.FieldOfView * 0.5)
-                local camDist = (clampedH * 0.62) / math.tan(fovRad)
-                vpCam.CFrame = CFrame.lookAt(Vector3.new(0, targetY + 0.35, camDist), Vector3.new(0, targetY, 0))
-
-                avatarInitial.Visible = false
-                avatar.Visible = false
-                vp.Visible = true
-
-                -- Orbit camera smoothly around centered model (never drifts off-center!)
-                local angle = math.pi * 0.12
-                local rotConn = RunService.RenderStepped:Connect(function(dt)
-                    if not vp.Parent or not vpCam.Parent then return end
-                    if vp.AbsoluteSize.X > 0 and vp.Visible then
-                        angle = angle + dt * 0.9
-                        local camPos = Vector3.new(math.sin(angle) * camDist, targetY + 0.35, math.cos(angle) * camDist)
-                        vpCam.CFrame = CFrame.lookAt(camPos, Vector3.new(0, targetY, 0))
-                    end
-                end)
-                table.insert(connections, rotConn)
-            end)
-            if not builtOk then
-                avatar.Image = thumbUrl(userId)
-                avatar.Visible = true
-                avatarInitial.Visible = false
-                vp.Visible = false
-            end
-        else
-            -- Fallback to clean 2D thumbnail
+        if ok and userId and avatar.Parent then
             avatar.Image = thumbUrl(userId)
-            avatar.Visible = true
             avatarInitial.Visible = false
-            vp.Visible = false
+        else
+            warn("[HAMA] ABOUT: failed to look up UserId for " .. DEV_NAME .. " - " .. tostring(userId))
         end
     end)
 
@@ -8908,118 +8730,6 @@ Visual.init()
     slider("Kecerahan", "bright", -100, 100, 0)
     slider("Jam", "clock", 0, 24, 14)
     toggles.bars = rowToggle(lg, "Cinematic border", nil, false, function(on) st.bars = on updateBars() end)
-
-    --// Atmosphere & Lighting Quick Presets
-    do
-        local atmoSnap = nil
-        local function captureAtmoSnapshot()
-            if atmoSnap then return end
-            local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
-            atmoSnap = {
-                Brightness = Lighting.Brightness,
-                ClockTime = Lighting.ClockTime,
-                Ambient = Lighting.Ambient,
-                OutdoorAmbient = Lighting.OutdoorAmbient,
-                ColorShift_Top = Lighting.ColorShift_Top,
-                ColorShift_Bottom = Lighting.ColorShift_Bottom,
-                FogStart = Lighting.FogStart,
-                FogEnd = Lighting.FogEnd,
-                FogColor = Lighting.FogColor,
-                GlobalShadows = Lighting.GlobalShadows,
-                ExposureCompensation = Lighting.ExposureCompensation,
-                hasAtmo = atmo ~= nil,
-                Density = atmo and atmo.Density or nil,
-                Haze = atmo and atmo.Haze or nil,
-                Color = atmo and atmo.Color or nil,
-            }
-        end
-
-        local function applyAtmoPreset(name)
-            captureAtmoSnapshot()
-            local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
-            pcall(function()
-                if name == "Fullbright" then
-                    Lighting.Brightness = 3
-                    Lighting.ClockTime = 14
-                    Lighting.Ambient = Color3.fromRGB(205, 205, 205)
-                    Lighting.OutdoorAmbient = Color3.fromRGB(205, 205, 205)
-                    Lighting.GlobalShadows = false
-                    Lighting.FogStart = 0
-                    Lighting.FogEnd = 100000
-                    Lighting.ExposureCompensation = 0.2
-                    if atmo then
-                        atmo.Density = 0
-                        atmo.Haze = 0
-                    end
-                elseif name == "No Fog" then
-                    Lighting.FogStart = 0
-                    Lighting.FogEnd = 100000
-                    if atmo then
-                        atmo.Density = 0
-                        atmo.Haze = 0
-                    end
-                elseif name == "Sunset" then
-                    Lighting.ClockTime = 17.8
-                    Lighting.Brightness = 2.4
-                    Lighting.Ambient = Color3.fromRGB(140, 95, 70)
-                    Lighting.OutdoorAmbient = Color3.fromRGB(185, 115, 75)
-                    Lighting.ColorShift_Top = Color3.fromRGB(255, 175, 110)
-                    Lighting.FogStart = 120
-                    Lighting.FogEnd = 900
-                    Lighting.FogColor = Color3.fromRGB(220, 140, 95)
-                    Lighting.GlobalShadows = true
-                    Lighting.ExposureCompensation = 0.1
-                    if atmo then
-                        atmo.Density = 0.32
-                        atmo.Haze = 1.4
-                        atmo.Color = Color3.fromRGB(240, 155, 105)
-                    end
-                elseif name == "Midnight" then
-                    Lighting.ClockTime = 0.5
-                    Lighting.Brightness = 1.2
-                    Lighting.Ambient = Color3.fromRGB(35, 45, 75)
-                    Lighting.OutdoorAmbient = Color3.fromRGB(45, 58, 95)
-                    Lighting.ColorShift_Top = Color3.fromRGB(80, 105, 165)
-                    Lighting.FogStart = 60
-                    Lighting.FogEnd = 650
-                    Lighting.FogColor = Color3.fromRGB(22, 28, 48)
-                    Lighting.GlobalShadows = true
-                    Lighting.ExposureCompensation = -0.1
-                    if atmo then
-                        atmo.Density = 0.38
-                        atmo.Haze = 1.2
-                        atmo.Color = Color3.fromRGB(38, 48, 82)
-                    end
-                elseif name == "Restore Default" and atmoSnap then
-                    Lighting.Brightness = atmoSnap.Brightness
-                    Lighting.ClockTime = atmoSnap.ClockTime
-                    Lighting.Ambient = atmoSnap.Ambient
-                    Lighting.OutdoorAmbient = atmoSnap.OutdoorAmbient
-                    Lighting.ColorShift_Top = atmoSnap.ColorShift_Top
-                    Lighting.ColorShift_Bottom = atmoSnap.ColorShift_Bottom
-                    Lighting.FogStart = atmoSnap.FogStart
-                    Lighting.FogEnd = atmoSnap.FogEnd
-                    Lighting.FogColor = atmoSnap.FogColor
-                    Lighting.GlobalShadows = atmoSnap.GlobalShadows
-                    Lighting.ExposureCompensation = atmoSnap.ExposureCompensation
-                    if atmo and atmoSnap.hasAtmo then
-                        if atmoSnap.Density ~= nil then atmo.Density = atmoSnap.Density end
-                        if atmoSnap.Haze ~= nil then atmo.Haze = atmoSnap.Haze end
-                        if atmoSnap.Color ~= nil then atmo.Color = atmoSnap.Color end
-                    end
-                end
-            end)
-            notify("Lighting", "Preset applied: " .. name, name == "Restore Default" and C.Blue or C.Green)
-        end
-
-        sectionTitle(page, o(), "Atmosphere Presets")
-        local apg = newGroup(page, o())
-        rowButton(apg, "Fullbright", function() applyAtmoPreset("Fullbright") end)
-        rowButton(apg, "No Fog", function() applyAtmoPreset("No Fog") end)
-        rowButton(apg, "Sunset", function() applyAtmoPreset("Sunset") end)
-        rowButton(apg, "Midnight", function() applyAtmoPreset("Midnight") end)
-        rowButton(apg, "Restore Default", function() applyAtmoPreset("Restore Default") end, "blue")
-    end
     do
         cfg.presets = (type(cfg.presets) == "table") and cfg.presets or {}
         local PRESET_MAX, NAME_MAX = 30, 24
@@ -11603,53 +11313,39 @@ end)()
     end
 
     local function flowers(B)
-        local petals = {
-            rgb(255, 248, 232), -- daisy white
-            rgb(255, 210, 92),  -- buttercup
-            rgb(196, 160, 245), -- lavender
-            rgb(255, 168, 192), -- soft rose
-            rgb(142, 198, 245), -- sky blue
-        }
-        for i = 1, 7 do
-            local x, z = rnd(-32, 32) / 10, rnd(-32, 32) / 10
-            local h = 0.8 + rnd() * 1.25
+        local petals = { rgb(255, 110, 150), rgb(255, 214, 70), rgb(180, 130, 255), rgb(255, 255, 255), rgb(255, 140, 80), rgb(110, 180, 255) }
+        for i = 1, 5 do
+            local x, z = rnd(-22, 22) / 10, rnd(-22, 22) / 10
+            local h = 0.9 + rnd() * 1.1
             local col = petals[rnd(#petals)]
-            B.rod(V3(x, 0, z), V3(x, h, z), 0.11, rgb(76, 148, 62))
-            B.oval(V3(0.68, 0.08, 0.28), LEAF[rnd(3)], V3(x + 0.26, h * 0.42, z), ANG(0, rnd() * 6, 0.38))
-            B.oval(V3(0.54, 0.08, 0.22), LEAF[rnd(3)], V3(x - 0.22, h * 0.28, z + 0.1), ANG(0, rnd() * 6, -0.35))
+            B.rod(V3(x, 0, z), V3(x, h, z), 0.12, rgb(70, 150, 60))
+            B.oval(V3(0.7, 0.1, 0.3), LEAF[rnd(3)], V3(x + 0.3, h * 0.4, z), ANG(0, rnd() * 6, 0.4))
             for k = 1, 5 do
                 local a = k / 5 * PI * 2 + i
-                B.oval(V3(0.46, 0.11, 0.30), col, V3(x + math.cos(a) * 0.28, h, z + math.sin(a) * 0.28), ANG(0, -a, 0))
+                B.oval(V3(0.5, 0.14, 0.34), col, V3(x + math.cos(a) * 0.3, h, z + math.sin(a) * 0.3), ANG(0, -a, 0))
             end
-            B.ball(0.26, rgb(245, 190, 52), V3(x, h + 0.07, z))
+            B.ball(0.3, rgb(255, 196, 40), V3(x, h + 0.08, z))
         end
     end
 
     local function butterfly(B)
-        local col = ({ rgb(248, 162, 68), rgb(118, 186, 248), rgb(214, 152, 245), rgb(252, 224, 96) })[rnd(4)]
-        local body = B.rod(V3(0, 3, -0.28), V3(0, 3, 0.28), 0.10, BLACK)
+        local col = ({ rgb(255, 140, 40), rgb(80, 170, 255), rgb(220, 110, 255), rgb(255, 224, 60) })[rnd(4)]
+        local body = B.rod(V3(0, 3, -0.3), V3(0, 3, 0.3), 0.14, BLACK)
         local wings = {}
         for _, s in ipairs({ -1, 1 }) do
             local w = {
-                B.oval(V3(0.68, 0.04, 0.54), col, V3(s * 0.38, 3, -0.14), ANG(0, s * 0.38, 0)),
-                B.oval(V3(0.44, 0.04, 0.40), col, V3(s * 0.27, 3, 0.24), ANG(0, -s * 0.28, 0)),
+                B.oval(V3(0.75, 0.05, 0.6), col, V3(s * 0.42, 3, -0.15), ANG(0, s * 0.4, 0), NEON),
+                B.oval(V3(0.5, 0.05, 0.45), col, V3(s * 0.3, 3, 0.28), ANG(0, -s * 0.3, 0)),
             }
             wings[#wings + 1] = { move = B.rig(w, V3(0, 3, 0)), s = s }
         end
         local fly = B.rig({ body }, V3(0, 3, 0))
-        local ph, radX, radZ = rnd() * 6, 2.4 + rnd() * 3.0, 1.8 + rnd() * 2.5
-        local spd = 0.62 + rnd() * 0.35
+        local ph, rad = rnd() * 6, 1.5 + rnd() * 2
         return function(t)
-            local a = t * spd + ph
-            -- Natural figure-8 / curved garden flight path
-            local px = math.sin(a) * radX
-            local pz = math.sin(a * 2) * (radZ * 0.55)
-            local py = math.sin(t * 1.6 + ph) * 0.9 + math.cos(t * 0.9 + ph) * 0.45 + 0.5
-            local nx = math.sin(a + 0.08) * radX
-            local nz = math.sin((a + 0.08) * 2) * (radZ * 0.55)
-            local yaw = math.atan2(-(nx - px), -(nz - pz))
-            local orbit = CF(px, py, pz) * ANG(0, yaw, 0)
-            local flap = math.sin(t * 14 + ph) * 0.85
+            local a = t * 0.9 + ph
+            -- arah terbang mengikuti lintasan lingkaran
+            local orbit = CF(math.cos(a) * rad, math.sin(t * 2 + ph) * 0.7, math.sin(a) * rad) * ANG(0, PI - a, 0)
+            local flap = math.sin(t * 16 + ph) * 0.9
             fly(orbit)
             for _, w in ipairs(wings) do
                 w.move(orbit * ANG(0, 0, w.s * flap))
@@ -11657,87 +11353,23 @@ end)()
         end
     end
 
-    local function rabbit(B, model, originCF)
-        local fur = (rnd() < 0.5) and rgb(242, 238, 234) or rgb(192, 162, 134)
-        B.oval(V3(1.38, 1.25, 1.85), fur, V3(0, 0.82, 0.2))
-        B.ball(1.0, fur, V3(0, 1.68, -0.68))
+    local function rabbit(B, model)
+        local fur = (rnd() < 0.5) and rgb(245, 242, 240) or rgb(188, 156, 128)
+        B.oval(V3(1.4, 1.3, 1.9), fur, V3(0, 0.85, 0.2))
+        B.ball(1.05, fur, V3(0, 1.75, -0.7))
         for s = -1, 1, 2 do
-            B.oval(V3(0.30, 1.32, 0.18), fur, V3(s * 0.24, 2.66, -0.58), ANG(0.15, 0, -s * 0.18))
-            B.oval(V3(0.14, 0.92, 0.09), PINKS[2], V3(s * 0.24, 2.66, -0.69), ANG(0.15, 0, -s * 0.18))
-            B.ball(0.15, BLACK, V3(s * 0.24, 1.82, -1.12))
-            B.oval(V3(0.38, 0.24, 0.78), fur, V3(s * 0.44, 0.14, -0.44))
+            B.oval(V3(0.32, 1.35, 0.2), fur, V3(s * 0.25, 2.75, -0.6), ANG(0.15, 0, -s * 0.2))
+            B.oval(V3(0.16, 0.95, 0.1), PINKS[2], V3(s * 0.25, 2.75, -0.72), ANG(0.15, 0, -s * 0.2))
+            B.ball(0.16, BLACK, V3(s * 0.25, 1.9, -1.17))
+            B.oval(V3(0.4, 0.25, 0.8), fur, V3(s * 0.45, 0.15, -0.45))
         end
-        B.ball(0.16, PINKS[4], V3(0, 1.64, -1.18))
-        B.ball(0.52, WHITE, V3(0, 1.06, 1.15))
-
+        B.ball(0.18, PINKS[4], V3(0, 1.7, -1.23))
+        B.ball(0.55, WHITE, V3(0, 1.1, 1.2))
         local move = B.rig(allParts(model), V3(0, 0, 0))
         local ph = rnd() * 6
-        local homePos = originCF and originCF.Position or V3(0, 0, 0)
-        local curX, curZ, curY = 0, 0, 0
-        local yaw, idleYaw = rnd() * PI * 2, 0
-        local tx, tz = 0, 0
-        local resting, waitUntil = true, 0
-        local lastT = nil
-        local lastRayT = -10
-        local rParams = RaycastParams.new()
-        rParams.FilterType = Enum.RaycastFilterType.Exclude
-
-        local function pickTarget()
-            local ang = rnd() * PI * 2
-            local rad = 3.5 + rnd() * 10.5
-            tx = math.cos(ang) * rad
-            tz = math.sin(ang) * rad
-        end
-        pickTarget()
-
         return function(t)
-            local dt = lastT and math.clamp(t - lastT, 0, 0.1) or 0.016
-            lastT = t
-
-            local hopY, pitch = 0, 0
-            if resting then
-                if t >= waitUntil then
-                    resting = false
-                    pickTarget()
-                else
-                    -- Gently look left/right while resting
-                    idleYaw = math.sin(t * 2.2 + ph) * 0.32
-                end
-            else
-                local dx, dz = tx - curX, tz - curZ
-                local dist = math.sqrt(dx * dx + dz * dz)
-                if dist < 0.75 then
-                    resting = true
-                    waitUntil = t + 1.0 + rnd() * 2.2
-                else
-                    local wantYaw = math.atan2(-dx, -dz)
-                    local diff = (wantYaw - yaw + PI) % (PI * 2) - PI
-                    yaw = yaw + diff * math.clamp(dt * 6.5, 0, 1)
-                    idleYaw = 0
-
-                    local cycle = math.sin(t * 7.8 + ph)
-                    local hopFactor = math.max(0, cycle)
-                    local stepSpeed = 3.6 + hopFactor * 3.8
-                    local step = math.min(dist, stepSpeed * dt)
-                    curX = curX + (dx / dist) * step
-                    curZ = curZ + (dz / dist) * step
-                    hopY = hopFactor * 0.92
-                    pitch = -math.cos(t * 7.8 + ph) * 0.16
-                end
-            end
-
-            -- Snap height to terrain/ground smoothly every ~0.12s so rabbits never float or sink
-            if originCF and (t - lastRayT) >= 0.12 then
-                lastRayT = t
-                local worldXZ = originCF:PointToWorldSpace(V3(curX, 0, curZ))
-                rParams.FilterDescendantsInstances = { model, Workspace.CurrentCamera, LocalPlayer.Character }
-                local hit = Workspace:Raycast(V3(worldXZ.X, homePos.Y + 18, worldXZ.Z), V3(0, -36, 0), rParams)
-                if hit and hit.Material ~= Enum.Material.Water and hit.Normal.Y >= 0.65 then
-                    curY = hit.Position.Y - homePos.Y
-                end
-            end
-
-            move(CF(curX, curY + hopY, curZ) * ANG(0, yaw + idleYaw, 0) * ANG(pitch, 0, 0))
+            local hop = math.max(0, math.sin(t * 4 + ph)) * ((math.sin(t * 0.7 + ph) > 0.3) and 1 or 0)
+            move(CF(0, hop * 1.1, 0) * ANG(-hop * 0.2, 0, 0))
         end
     end
 
@@ -11770,10 +11402,11 @@ end)()
             { fn = penguin,     n = 3, near = 10, far = 55 },
         },
         spring = {
-            { fn = flowers, n = 14, near = 6, far = 58 },
-            { fn = butterfly, n = 10, near = 7, far = 42 },
-            { fn = rabbit, n = 6, near = 8, far = 46 },
-            { fn = mushrooms, n = 5, near = 9, far = 52 },
+            { fn = sakura, n = 5, near = 22, far = 85 },
+            { fn = flowers, n = 10, near = 7, far = 60 },
+            { fn = butterfly, n = 7, near = 8, far = 40 },
+            { fn = rabbit, n = 4, near = 10, far = 50 },
+            { fn = mushrooms, n = 4, near = 10, far = 55 },
         },
     }
 
@@ -11943,8 +11576,8 @@ end)()
     --// ---------- pencahayaan musim semi ----------
     local springLight, springFx = nil, {}
     local SPRING = {
-        ClockTime = 9.8, Brightness = 2.85,
-        Ambient = rgb(158, 156, 150), OutdoorAmbient = rgb(172, 180, 162), ColorShift_Top = rgb(255, 234, 222),
+        ClockTime = 10.3, Brightness = 2.6,
+        Ambient = rgb(150, 144, 150), OutdoorAmbient = rgb(166, 170, 166), ColorShift_Top = rgb(255, 224, 226),
     }
     local function applySpringLight()
         if not springLight then
@@ -11954,17 +11587,13 @@ end)()
             end
             local cc = Instance.new("ColorCorrectionEffect")
             cc.Name = "HamaVisualSpringCC"
-            cc.TintColor, cc.Saturation, cc.Brightness, cc.Contrast = rgb(255, 248, 240), 0.16, 0.03, 0.04
+            cc.TintColor, cc.Saturation, cc.Brightness, cc.Contrast = rgb(255, 243, 246), 0.18, 0.02, 0.05
             cc.Parent = Lighting
             local bloom = Instance.new("BloomEffect")
             bloom.Name = "HamaVisualSpringBloom"
-            bloom.Intensity, bloom.Size, bloom.Threshold = 0.24, 22, 0.92
+            bloom.Intensity, bloom.Size, bloom.Threshold = 0.3, 24, 0.9
             bloom.Parent = Lighting
-            local rays = Instance.new("SunRaysEffect")
-            rays.Name = "HamaVisualSpringRays"
-            rays.Intensity, rays.Spread = 0.14, 0.55
-            rays.Parent = Lighting
-            springFx = { cc, bloom, rays }
+            springFx = { cc, bloom }
         end
         for k, v in pairs(SPRING) do
             Lighting[k] = v
@@ -12088,7 +11717,7 @@ end)()
     local page = pages.Visual
     sectionTitle(page, 14, "Musim")
     local group = newGroup(page, 15)
-    ui.spring = rowToggle(group, "Musim Semi", "Bunga liar, kupu-kupu, kelinci hidup & cahaya hangat", false, function(on)
+    ui.spring = rowToggle(group, "Musim Semi", "Sakura, bunga, kupu-kupu, daun berjatuhan", false, function(on)
         if on then startSpring() else setSeason(nil) end
     end)
     ui.xmas = rowToggle(group, "Model Natal tambahan", "Pohon Natal, rusa, penguin, lampu, permen", false, function(on)
@@ -27016,10 +26645,6 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
-                "Fixed script loading on executors",
-                "Added 3D Owner avatar showcase",
-                "Improved Spring visuals & animals",
-                "Added Lighting & Atmosphere presets",
                 "Added Discord server link in Home",
                 "Fixed Nexus VR toggle crash",
                 "Added Anti Voice Ban",
@@ -30126,17 +29751,22 @@ do
         local roomUrl = string.format("%s/hama_presence/%s.json", baseUrl, game.JobId)
         local myUrl = string.format("%s/hama_presence/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
         local cmdUrl = string.format("%s/hama_commands/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
-        local myRole = isOwner(LocalPlayer) and "owner" or "user"
         local annUrl = string.format("%s/hama_announce.json", baseUrl)
         local skyUrl = string.format("%s/hama_sky.json", baseUrl)
-        local lastAnnId, lastSkyId, lastMeteorId, lastFakeBanId = nil, nil, nil, nil
-        NameTag._fbUrl = string.format("%s/hama_events/%s/fakeban.json", baseUrl, game.JobId)
-        NameTag._mtUrl = string.format("%s/hama_events/%s/meteor.json", baseUrl, game.JobId)
-        NameTag._restoreId = function()
+        local fakeBanUrl = string.format("%s/hama_events/%s/fakeban.json", baseUrl, game.JobId)
+        local meteorUrl = string.format("%s/hama_events/%s/meteor.json", baseUrl, game.JobId)
+        local myRole = isOwner(LocalPlayer) and "owner" or "user"
+        local lastAnnId = nil
+        local lastSkyId = nil
+        local lastMeteorId = nil
+        local lastFakeBanId = nil
+
+        local function ntRestoreId()
             local setId = setthreadidentity or (syn and syn.set_thread_identity)
             if setId then pcall(setId, 8) end
         end
-        NameTag._fbSend = function(url, method, payload)
+
+        local function fbSend(url, method, payload)
             local ok, res = pcall(function()
                 local req = { Url = url, Method = method or "PUT" }
                 if payload ~= nil then
@@ -30150,32 +29780,35 @@ do
             end
             if type(res) == "table" then
                 local code = tonumber(res.StatusCode or res.Status or res.status) or 0
-                if (code >= 200 and code < 300) or res.Success == true then
+                if code >= 200 and code < 300 then
+                    return true, code
+                end
+                if res.Success == true then
                     return true, code
                 end
                 return false, "HTTP " .. tostring(code)
             end
             return true, 200
         end
-        NameTag._genId = function()
+
+        local function genEventId()
             return string.format("%d_%d", os.time(), math.random(1000, 9999))
         end
 
         -- Hubungkan fungsi Owner Panel
         if isOwner(LocalPlayer) then
-            (function()
             OwnerUI.sendAnnouncement = function(msg, annType)
                 local payload = {
                     msg = msg,
                     type = annType or "info",
                     by = LocalPlayer.Name,
-                    id = NameTag._genId(),
+                    id = genEventId(),
                     t = os.time(),
                 }
-                local ok, info = NameTag._fbSend(annUrl, "PUT", payload)
+                local ok, info = fbSend(annUrl, "PUT", payload)
                 if ok then
                     lastAnnId = payload.id
-                    NameTag._restoreId()
+                    ntRestoreId()
                     showAnnouncementBanner(payload.msg, payload.type, payload.by)
                     notify("Announcement", "Berhasil dikirim ke semua pengguna HAMA", C.Green)
                 else
@@ -30184,8 +29817,8 @@ do
             end
 
             OwnerUI.clearAnnouncement = function()
-                NameTag._fbSend(annUrl, "DELETE", nil)
-                NameTag._restoreId()
+                fbSend(annUrl, "DELETE", nil)
+                ntRestoreId()
                 if activeBanner and activeBanner.Parent then
                     pcall(function() activeBanner:Destroy() end)
                 end
@@ -30195,13 +29828,13 @@ do
             OwnerUI.sendFakeBan = function(targetMode, reason)
                 local payload = {
                     type = "fakeban",
-                    id = NameTag._genId(),
+                    id = genEventId(),
                     target = targetMode,
                     reason = reason,
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                local ok, info = NameTag._fbSend(NameTag._fbUrl, "PUT", payload)
+                local ok, info = fbSend(fakeBanUrl, "PUT", payload)
                 if ok then
                     lastFakeBanId = payload.id
                     notify("Fake Ban", "Fake Ban dikirim!", C.Green)
@@ -30213,29 +29846,29 @@ do
             OwnerUI.clearFakeBan = function()
                 local payload = {
                     type = "fakeban_clear",
-                    id = NameTag._genId(),
+                    id = genEventId(),
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                NameTag._fbSend(NameTag._fbUrl, "PUT", payload)
-                NameTag._restoreId()
+                fbSend(fakeBanUrl, "PUT", payload)
+                ntRestoreId()
                 hideFakeBanUI()
                 notify("Fake Ban", "Fake Ban UI dihapus", C.Blue)
             end
 
             OwnerUI.sendSky = function(urlOrId, musicId, sfxId)
                 local payload = {
-                    id = NameTag._genId(),
+                    id = genEventId(),
                     url = tostring(urlOrId or ""),
                     music = tostring(musicId or ""),
                     sfx = tostring(sfxId or ""),
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                local ok, info = NameTag._fbSend(skyUrl, "PUT", payload)
+                local ok, info = fbSend(skyUrl, "PUT", payload)
                 if ok then
                     lastSkyId = payload.id
-                    NameTag._restoreId()
+                    ntRestoreId()
                     task.spawn(applyCustomSky, payload.url, payload.music, payload.sfx)
                     notify("Sky", "Sky & audio disinkron ke semua user HAMA!", C.Green)
                 else
@@ -30244,9 +29877,9 @@ do
             end
 
             OwnerUI.resetSky = function()
-                NameTag._fbSend(skyUrl, "DELETE", nil)
+                fbSend(skyUrl, "DELETE", nil)
                 lastSkyId = "RESET"
-                NameTag._restoreId()
+                ntRestoreId()
                 resetCustomSky()
                 notify("Sky", "Sky dikembalikan ke default", C.Blue)
             end
@@ -30254,7 +29887,7 @@ do
             OwnerUI.launchMeteor = function(targetName, pos)
                 local payload = {
                     type = "meteor",
-                    id = NameTag._genId(),
+                    id = genEventId(),
                     target = targetName,
                     x = pos.X,
                     y = pos.Y,
@@ -30262,10 +29895,10 @@ do
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                local ok, info = NameTag._fbSend(NameTag._mtUrl, "PUT", payload)
+                local ok, info = fbSend(meteorUrl, "PUT", payload)
                 if ok then
                     lastMeteorId = payload.id
-                    NameTag._restoreId()
+                    ntRestoreId()
                     task.spawn(spawnMeteorVFX, pos)
                     notify("Meteor", "Meteor diluncurkan ke " .. tostring(targetName) .. "!", C.Green)
                 else
@@ -30276,12 +29909,12 @@ do
             OwnerUI.clearMeteor = function()
                 local payload = {
                     type = "meteor_clear",
-                    id = NameTag._genId(),
+                    id = genEventId(),
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                NameTag._fbSend(NameTag._mtUrl, "PUT", payload)
-                NameTag._restoreId()
+                fbSend(meteorUrl, "PUT", payload)
+                ntRestoreId()
                 clearMeteors()
                 notify("Meteor", "Meteor dibersihkan", C.Blue)
             end
@@ -30652,7 +30285,6 @@ do
                     notify("Owner", "Tidak ada pengguna HAMA lain di server ini", C.Orange)
                 end
             end
-            end)()
         end
 
         -- Loop 1: Presence heartbeat + daftar user (setiap 15 detik)
@@ -30708,7 +30340,7 @@ do
                         -- Hanya terima announcement dari creator terdaftar
                         if creatorSet[string.lower(tostring(ann.by or ""))] then
                             lastAnnId = ann.id
-                            NameTag._restoreId()
+                            ntRestoreId()
                             pcall(showAnnouncementBanner, ann.msg, ann.type, ann.by)
                         end
                     end
@@ -30759,9 +30391,9 @@ do
                         if okSJ and type(sk) == "table" and sk.id and sk.url ~= nil and sk.id ~= lastSkyId then
                             if creatorSet[string.lower(tostring(sk.by or ""))] then
                                 lastSkyId = sk.id
-                                NameTag._restoreId()
+                                ntRestoreId()
                                 task.spawn(function()
-                                    NameTag._restoreId()
+                                    ntRestoreId()
                                     pcall(applyCustomSky, sk.url, sk.music, sk.sfx)
                                 end)
                             end
@@ -30770,7 +30402,7 @@ do
                 end
 
                 local okM, resM = pcall(function()
-                    return httpRequest({ Url = NameTag._mtUrl, Method = "GET" })
+                    return httpRequest({ Url = meteorUrl, Method = "GET" })
                 end)
                 if okM and type(resM) == "table" and type(resM.Body) == "string" and resM.Body ~= "" and resM.Body ~= "null" then
                     local okMJ, mv = pcall(function() return HttpService:JSONDecode(resM.Body) end)
@@ -30780,20 +30412,20 @@ do
                             lastMeteorId = mv.id
                             if type(mv.x) == "number" and type(mv.y) == "number" and type(mv.z) == "number" then
                                 task.spawn(function()
-                                    NameTag._restoreId()
+                                    ntRestoreId()
                                     pcall(spawnMeteorVFX, Vector3.new(mv.x, mv.y, mv.z))
                                 end)
                             end
                         elseif mv.type == "meteor_clear" and mv.id ~= lastMeteorId then
                             lastMeteorId = mv.id
-                            NameTag._restoreId()
+                            ntRestoreId()
                             pcall(clearMeteors)
                         end
                     end
                 end
 
                 local okFB, resFB = pcall(function()
-                    return httpRequest({ Url = NameTag._fbUrl, Method = "GET" })
+                    return httpRequest({ Url = fakeBanUrl, Method = "GET" })
                 end)
                 if okFB and type(resFB) == "table" and type(resFB.Body) == "string" and resFB.Body ~= "" and resFB.Body ~= "null" then
                     local okFBJ, fb = pcall(function() return HttpService:JSONDecode(resFB.Body) end)
@@ -30803,13 +30435,13 @@ do
                             lastFakeBanId = fb.id
                             if fb.target == "ALL" or fb.target == LocalPlayer.UserId or tonumber(fb.target) == LocalPlayer.UserId then
                                 if not isOwner(LocalPlayer) then
-                                    NameTag._restoreId()
+                                    ntRestoreId()
                                     pcall(showFakeBanUI, fb.reason)
                                 end
                             end
                         elseif fb.type == "fakeban_clear" and fb.id ~= lastFakeBanId then
                             lastFakeBanId = fb.id
-                            NameTag._restoreId()
+                            ntRestoreId()
                             pcall(hideFakeBanUI)
                         end
                     end
