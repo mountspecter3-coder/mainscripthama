@@ -105,7 +105,12 @@ function HAMA_ACCESS._http(opts)
     if not ok or type(res) ~= "table" then
         return false, nil
     end
-    local code = tonumber(res.StatusCode or res.status_code or res.status or 0) or 0
+    local rawCode = res.StatusCode or res.status_code or res.status
+    local code = tonumber(rawCode)
+    if code == nil then
+        -- Some executors omit StatusCode when successful
+        return (type(res.Body) == "string" and res.Body ~= ""), res
+    end
     return (code >= 200 and code < 300), res
 end
 function HAMA_ACCESS.fetchRemoteWhitelist()
@@ -124,8 +129,10 @@ function HAMA_ACCESS.fetchRemoteWhitelist()
         end
     end
     if not body then return false end
+    -- Strip trailing commas before ] or } so malformed JSON still decodes cleanly
+    local sanitized = string.gsub(body, ",%s*([%]%}])", "%1")
     local added = 0
-    local okJ, parsed = pcall(function() return HttpService:JSONDecode(body) end)
+    local okJ, parsed = pcall(function() return HttpService:JSONDecode(sanitized) end)
     if okJ and type(parsed) == "table" then
         local list = type(parsed.users) == "table" and parsed.users or parsed
         for _, u in ipairs(list) do
@@ -137,9 +144,17 @@ function HAMA_ACCESS.fetchRemoteWhitelist()
                 end
             end
         end
+    elseif string.find(body, '"', 1, true) then
+        -- Fallback: extract quoted usernames if JSONDecode failed
+        for tok in string.gmatch(body, '"([^"]+)"') do
+            local clean = string.lower((string.gsub(tok, "^%s*(.-)%s*$", "%1")))
+            if clean ~= "" and clean ~= "users" then
+                HAMA_ACCESS.premiumSet[clean] = true
+                added = added + 1
+            end
+        end
     else
-        for line in string.gmatch(body, "[^
-]+") do
+        for line in string.gmatch(body, "[^\r\n]+") do
             local clean = (string.gsub(line, "^%s*(.-)%s*$", "%1"))
             if clean ~= "" and string.sub(clean, 1, 1) ~= "#" and string.sub(clean, 1, 2) ~= "//" and string.sub(clean, 1, 2) ~= "--" then
                 HAMA_ACCESS.premiumSet[string.lower(clean)] = true
