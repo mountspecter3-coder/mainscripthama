@@ -59,10 +59,9 @@ local COPY = {
     },
 }
 
-local CREATORS = { "fire6uns", "dpnvhr", "BobaTumble42" } -- Roblox username
+local CREATORS = {"fire6uns","dpnvhr", "BobaTumble42" } -- Roblox username
 
 local DISCORD_NAME = "1bian_"
-local DISCORD_INVITE = "https://discord.gg/HAhRAx7THS"
 
 --// =====================================================================
 --// SAVED SETTINGS (theme, snow, anti afk) - stored in a workspace file
@@ -26645,7 +26644,6 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
-                "Added Discord server link in Home",
                 "Fixed Nexus VR toggle crash",
                 "Added Anti Voice Ban",
                 "Improved Anti Attach evasive blink",
@@ -26959,43 +26957,6 @@ end)()
             regionBusy = false
         end)
     end
-
-    --// 2.5) Discord Server Card (no raw URL shown)
-    local dg = newGroup(page, o())
-    local dRow = newRow(dg, 46)
-    label({
-        Position = UDim2.new(0, 14, 0, 7), Size = UDim2.new(1, -120, 0, 18),
-        Text = "Discord Server", TextSize = 13, Font = F.Semi, TextColor3 = C.White, Parent = dRow,
-    })
-    label({
-        Position = UDim2.new(0, 14, 0, 24), Size = UDim2.new(1, -120, 0, 15),
-        Text = "Join for updates, support & suggestions", TextSize = 11, Font = F.Medium,
-        TextColor3 = C.TextDim or C.Text, TextTransparency = 0.25, Parent = dRow,
-    })
-    local copyDcBtn = create("TextButton", {
-        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
-        Size = UDim2.fromOffset(88, 28), BackgroundColor3 = C.Cell2,
-        Text = "Copy Link", TextColor3 = C.White, Font = F.Semi, TextSize = 11,
-        AutoButtonColor = false, Parent = dRow,
-    })
-    corner(copyDcBtn, 8)
-    create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.78, Thickness = 1, Parent = copyDcBtn })
-    copyDcBtn.MouseButton1Click:Connect(function()
-        if playUiSfx then pcall(playUiSfx, "click") end
-        local ok = false
-        if type(copyText) == "function" then
-            ok = copyText(DISCORD_INVITE)
-        elseif type(setclipboard) == "function" then
-            ok = pcall(setclipboard, DISCORD_INVITE)
-        end
-        copyDcBtn.Text = ok and "Copied!" or "Failed"
-        notify("Discord", ok and "Invite link copied to clipboard" or "Clipboard not supported", ok and C.Green or C.Orange)
-        task.delay(1.8, function()
-            if copyDcBtn and copyDcBtn.Parent then
-                copyDcBtn.Text = "Copy Link"
-            end
-        end)
-    end)
 
     --// 3) Compact Update log card (English-only)
     local ug = newGroup(page, o())
@@ -29753,47 +29714,12 @@ do
         local cmdUrl = string.format("%s/hama_commands/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
         local annUrl = string.format("%s/hama_announce.json", baseUrl)
         local skyUrl = string.format("%s/hama_sky.json", baseUrl)
-        local fakeBanUrl = string.format("%s/hama_events/%s/fakeban.json", baseUrl, game.JobId)
-        local meteorUrl = string.format("%s/hama_events/%s/meteor.json", baseUrl, game.JobId)
+        local evtUrl = string.format("%s/hama_events/%s.json", baseUrl, game.JobId)
         local myRole = isOwner(LocalPlayer) and "owner" or "user"
         local lastAnnId = nil
         local lastSkyId = nil
         local lastMeteorId = nil
         local lastFakeBanId = nil
-
-        local function ntRestoreId()
-            local setId = setthreadidentity or (syn and syn.set_thread_identity)
-            if setId then pcall(setId, 8) end
-        end
-
-        local function fbSend(url, method, payload)
-            local ok, res = pcall(function()
-                local req = { Url = url, Method = method or "PUT" }
-                if payload ~= nil then
-                    req.Headers = { ["Content-Type"] = "application/json" }
-                    req.Body = HttpService:JSONEncode(payload)
-                end
-                return httpRequest(req)
-            end)
-            if not ok then
-                return false, tostring(res)
-            end
-            if type(res) == "table" then
-                local code = tonumber(res.StatusCode or res.Status or res.status) or 0
-                if code >= 200 and code < 300 then
-                    return true, code
-                end
-                if res.Success == true then
-                    return true, code
-                end
-                return false, "HTTP " .. tostring(code)
-            end
-            return true, 200
-        end
-
-        local function genEventId()
-            return string.format("%d_%d", os.time(), math.random(1000, 9999))
-        end
 
         -- Hubungkan fungsi Owner Panel
         if isOwner(LocalPlayer) then
@@ -29802,23 +29728,29 @@ do
                     msg = msg,
                     type = annType or "info",
                     by = LocalPlayer.Name,
-                    id = genEventId(),
-                    t = os.time(),
+                    id = os.time(),
                 }
-                local ok, info = fbSend(annUrl, "PUT", payload)
+                local ok = pcall(function()
+                    httpRequest({
+                        Url = annUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
                 if ok then
                     lastAnnId = payload.id
-                    ntRestoreId()
                     showAnnouncementBanner(payload.msg, payload.type, payload.by)
                     notify("Announcement", "Berhasil dikirim ke semua pengguna HAMA", C.Green)
                 else
-                    notify("Announcement", "Gagal mengirim (" .. tostring(info) .. ")", C.Red)
+                    notify("Announcement", "Gagal mengirim (cek Rules Firebase)", C.Red)
                 end
             end
 
             OwnerUI.clearAnnouncement = function()
-                fbSend(annUrl, "DELETE", nil)
-                ntRestoreId()
+                pcall(function()
+                    httpRequest({ Url = annUrl, Method = "DELETE" })
+                end)
                 if activeBanner and activeBanner.Parent then
                     pcall(function() activeBanner:Destroy() end)
                 end
@@ -29828,58 +29760,77 @@ do
             OwnerUI.sendFakeBan = function(targetMode, reason)
                 local payload = {
                     type = "fakeban",
-                    id = genEventId(),
+                    id = os.time() + math.random(1, 999),
                     target = targetMode,
                     reason = reason,
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                local ok, info = fbSend(fakeBanUrl, "PUT", payload)
+                local ok = pcall(function()
+                    httpRequest({
+                        Url = evtUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
                 if ok then
                     lastFakeBanId = payload.id
                     notify("Fake Ban", "Fake Ban dikirim!", C.Green)
                 else
-                    notify("Fake Ban", "Gagal mengirim (" .. tostring(info) .. ")", C.Red)
+                    notify("Fake Ban", "Gagal mengirim (cek Rules Firebase)", C.Red)
                 end
             end
 
             OwnerUI.clearFakeBan = function()
                 local payload = {
                     type = "fakeban_clear",
-                    id = genEventId(),
+                    id = os.time() + math.random(1, 999),
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                fbSend(fakeBanUrl, "PUT", payload)
-                ntRestoreId()
+                pcall(function()
+                    httpRequest({
+                        Url = evtUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
                 hideFakeBanUI()
                 notify("Fake Ban", "Fake Ban UI dihapus", C.Blue)
             end
 
             OwnerUI.sendSky = function(urlOrId, musicId, sfxId)
                 local payload = {
-                    id = genEventId(),
+                    id = os.time() + math.random(1, 999),
                     url = tostring(urlOrId or ""),
                     music = tostring(musicId or ""),
                     sfx = tostring(sfxId or ""),
                     by = LocalPlayer.Name,
-                    t = os.time(),
                 }
-                local ok, info = fbSend(skyUrl, "PUT", payload)
+                local ok = pcall(function()
+                    httpRequest({
+                        Url = skyUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
                 if ok then
                     lastSkyId = payload.id
-                    ntRestoreId()
                     task.spawn(applyCustomSky, payload.url, payload.music, payload.sfx)
                     notify("Sky", "Sky & audio disinkron ke semua user HAMA!", C.Green)
                 else
-                    notify("Sky", "Gagal mengirim Sky (" .. tostring(info) .. ")", C.Red)
+                    notify("Sky", "Gagal mengirim Sky (cek Rules Firebase)", C.Red)
                 end
             end
 
             OwnerUI.resetSky = function()
-                fbSend(skyUrl, "DELETE", nil)
+                pcall(function()
+                    httpRequest({ Url = skyUrl, Method = "DELETE" })
+                end)
                 lastSkyId = "RESET"
-                ntRestoreId()
                 resetCustomSky()
                 notify("Sky", "Sky dikembalikan ke default", C.Blue)
             end
@@ -29887,7 +29838,7 @@ do
             OwnerUI.launchMeteor = function(targetName, pos)
                 local payload = {
                     type = "meteor",
-                    id = genEventId(),
+                    id = os.time() + math.random(1, 999),
                     target = targetName,
                     x = pos.X,
                     y = pos.Y,
@@ -29895,26 +29846,38 @@ do
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                local ok, info = fbSend(meteorUrl, "PUT", payload)
+                local ok = pcall(function()
+                    httpRequest({
+                        Url = evtUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
                 if ok then
                     lastMeteorId = payload.id
-                    ntRestoreId()
                     task.spawn(spawnMeteorVFX, pos)
                     notify("Meteor", "Meteor diluncurkan ke " .. tostring(targetName) .. "!", C.Green)
                 else
-                    notify("Meteor", "Gagal mengirim Meteor (" .. tostring(info) .. ")", C.Red)
+                    notify("Meteor", "Gagal mengirim Meteor (cek Rules Firebase)", C.Red)
                 end
             end
 
             OwnerUI.clearMeteor = function()
                 local payload = {
                     type = "meteor_clear",
-                    id = genEventId(),
+                    id = os.time() + math.random(1, 999),
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                fbSend(meteorUrl, "PUT", payload)
-                ntRestoreId()
+                pcall(function()
+                    httpRequest({
+                        Url = evtUrl,
+                        Method = "PUT",
+                        Headers = { ["Content-Type"] = "application/json" },
+                        Body = HttpService:JSONEncode(payload),
+                    })
+                end)
                 clearMeteors()
                 notify("Meteor", "Meteor dibersihkan", C.Blue)
             end
@@ -30340,8 +30303,7 @@ do
                         -- Hanya terima announcement dari creator terdaftar
                         if creatorSet[string.lower(tostring(ann.by or ""))] then
                             lastAnnId = ann.id
-                            ntRestoreId()
-                            pcall(showAnnouncementBanner, ann.msg, ann.type, ann.by)
+                            showAnnouncementBanner(ann.msg, ann.type, ann.by)
                         end
                     end
                 end
@@ -30391,58 +30353,36 @@ do
                         if okSJ and type(sk) == "table" and sk.id and sk.url ~= nil and sk.id ~= lastSkyId then
                             if creatorSet[string.lower(tostring(sk.by or ""))] then
                                 lastSkyId = sk.id
-                                ntRestoreId()
-                                task.spawn(function()
-                                    ntRestoreId()
-                                    pcall(applyCustomSky, sk.url, sk.music, sk.sfx)
-                                end)
+                                task.spawn(applyCustomSky, sk.url, sk.music, sk.sfx)
                             end
                         end
                     end
                 end
-
-                local okM, resM = pcall(function()
-                    return httpRequest({ Url = meteorUrl, Method = "GET" })
+                local okE, resE = pcall(function()
+                    return httpRequest({ Url = evtUrl, Method = "GET" })
                 end)
-                if okM and type(resM) == "table" and type(resM.Body) == "string" and resM.Body ~= "" and resM.Body ~= "null" then
-                    local okMJ, mv = pcall(function() return HttpService:JSONDecode(resM.Body) end)
-                    if okMJ and type(mv) == "table" and mv.id and creatorSet[string.lower(tostring(mv.by or ""))] then
-                        local age = math.abs(os.time() - (tonumber(mv.t) or 0))
-                        if mv.type == "meteor" and mv.id ~= lastMeteorId and age <= 120 then
-                            lastMeteorId = mv.id
-                            if type(mv.x) == "number" and type(mv.y) == "number" and type(mv.z) == "number" then
-                                task.spawn(function()
-                                    ntRestoreId()
-                                    pcall(spawnMeteorVFX, Vector3.new(mv.x, mv.y, mv.z))
-                                end)
+                if okE and type(resE) == "table" and type(resE.Body) == "string" and resE.Body ~= "" and resE.Body ~= "null" then
+                    local okEJ, ev = pcall(function() return HttpService:JSONDecode(resE.Body) end)
+                    if okEJ and type(ev) == "table" and ev.id and creatorSet[string.lower(tostring(ev.by or ""))] then
+                        local age = os.time() - (tonumber(ev.t) or 0)
+                        if ev.type == "meteor" and ev.id ~= lastMeteorId and age <= 25 then
+                            lastMeteorId = ev.id
+                            if type(ev.x) == "number" and type(ev.y) == "number" and type(ev.z) == "number" then
+                                task.spawn(spawnMeteorVFX, Vector3.new(ev.x, ev.y, ev.z))
                             end
-                        elseif mv.type == "meteor_clear" and mv.id ~= lastMeteorId then
-                            lastMeteorId = mv.id
-                            ntRestoreId()
-                            pcall(clearMeteors)
-                        end
-                    end
-                end
-
-                local okFB, resFB = pcall(function()
-                    return httpRequest({ Url = fakeBanUrl, Method = "GET" })
-                end)
-                if okFB and type(resFB) == "table" and type(resFB.Body) == "string" and resFB.Body ~= "" and resFB.Body ~= "null" then
-                    local okFBJ, fb = pcall(function() return HttpService:JSONDecode(resFB.Body) end)
-                    if okFBJ and type(fb) == "table" and fb.id and creatorSet[string.lower(tostring(fb.by or ""))] then
-                        local age = math.abs(os.time() - (tonumber(fb.t) or 0))
-                        if fb.type == "fakeban" and fb.id ~= lastFakeBanId and age <= 120 then
-                            lastFakeBanId = fb.id
-                            if fb.target == "ALL" or fb.target == LocalPlayer.UserId or tonumber(fb.target) == LocalPlayer.UserId then
+                        elseif ev.type == "meteor_clear" and ev.id ~= lastMeteorId then
+                            lastMeteorId = ev.id
+                            clearMeteors()
+                        elseif ev.type == "fakeban" and ev.id ~= lastFakeBanId and age <= 25 then
+                            lastFakeBanId = ev.id
+                            if ev.target == "ALL" or ev.target == LocalPlayer.UserId then
                                 if not isOwner(LocalPlayer) then
-                                    ntRestoreId()
-                                    pcall(showFakeBanUI, fb.reason)
+                                    showFakeBanUI(ev.reason)
                                 end
                             end
-                        elseif fb.type == "fakeban_clear" and fb.id ~= lastFakeBanId then
-                            lastFakeBanId = fb.id
-                            ntRestoreId()
-                            pcall(hideFakeBanUI)
+                        elseif ev.type == "fakeban_clear" and ev.id ~= lastFakeBanId then
+                            lastFakeBanId = ev.id
+                            hideFakeBanUI()
                         end
                     end
                 end
