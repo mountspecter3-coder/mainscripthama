@@ -25605,7 +25605,140 @@ local OwnerUI = { onUsersUpdate = nil }
         end
     end)
 
-    sectionFooter(page, o(), "This tab is only visible to registered owners.")
+    --// Bagian 6: Prank Tools (Lightweight procedural troll FX via hama_events)
+    sectionTitle(page, o(), "Prank Tools")
+    do
+        local prGroup = newGroup(page, o())
+        local prTargetMode = "ALL"
+        local prLocalOnly = false
+
+        local prTargetRow = newRow(prGroup, 40)
+        local prTargetLbl = label({
+            Position = UDim2.new(0, 14, 0, 0),
+            Size = UDim2.new(1, -130, 1, 0),
+            Text = "Target: All HAMA Users",
+            TextSize = 12, Font = F.Semi,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = prTargetRow,
+        })
+        local prPickBtn = create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -12, 0.5, 0),
+            Size = UDim2.fromOffset(106, 26),
+            BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+            Text = "Select Target v", TextColor3 = C.White,
+            Font = F.Semi, TextSize = 11, Parent = prTargetRow,
+        })
+        corner(prPickBtn, 7)
+
+        groupCounts[prGroup] = (groupCounts[prGroup] or 0) + 1
+        local prListFrame = create("Frame", {
+            LayoutOrder = groupCounts[prGroup],
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Visible = false,
+            Parent = prGroup,
+        })
+        create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), Parent = prListFrame })
+        create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = prListFrame })
+
+        local function rebuildPrTargets()
+            for _, ch in ipairs(prListFrame:GetChildren()) do
+                if ch:IsA("TextButton") then ch:Destroy() end
+            end
+            local allBtn = create("TextButton", {
+                LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 26),
+                BackgroundColor3 = (prTargetMode == "ALL") and Color3.fromRGB(240, 240, 245) or C.Cell2,
+                AutoButtonColor = false,
+                Text = "All HAMA Users",
+                TextColor3 = (prTargetMode == "ALL") and Color3.fromRGB(16, 16, 18) or C.White,
+                Font = F.Semi, TextSize = 11, Parent = prListFrame,
+            })
+            corner(allBtn, 6)
+            allBtn.MouseButton1Click:Connect(function()
+                prTargetMode = "ALL"
+                prTargetLbl.Text = "Target: All HAMA Users"
+                prListFrame.Visible = false
+                prPickBtn.Text = "Select Target v"
+            end)
+            for i, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= LocalPlayer then
+                    local b = create("TextButton", {
+                        LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26),
+                        BackgroundColor3 = (prTargetMode == plr.UserId) and Color3.fromRGB(240, 240, 245) or C.Cell2,
+                        AutoButtonColor = false,
+                        Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
+                        TextColor3 = (prTargetMode == plr.UserId) and Color3.fromRGB(16, 16, 18) or C.White,
+                        Font = F.Semi, TextSize = 11,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        Parent = prListFrame,
+                    })
+                    corner(b, 6)
+                    create("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = b })
+                    b.MouseButton1Click:Connect(function()
+                        prTargetMode = plr.UserId
+                        prTargetLbl.Text = "Target: " .. plr.DisplayName
+                        prListFrame.Visible = false
+                        prPickBtn.Text = "Select Target v"
+                    end)
+                end
+            end
+        end
+        prPickBtn.MouseButton1Click:Connect(function()
+            local vis = not prListFrame.Visible
+            if vis then rebuildPrTargets() end
+            prListFrame.Visible = vis
+            prPickBtn.Text = vis and "Close ^" or "Select Target v"
+        end)
+
+        rowToggle(prGroup, "Local Test Mode", "Preview prank on yourself only (not sent)", false, function(on)
+            prLocalOnly = on
+        end)
+
+        local pranks = {
+            { key = "flashbang",   label = "Flashbang" },
+            { key = "blackout",    label = "Blackout" },
+            { key = "upside_down", label = "Upside-Down" },
+            { key = "drunk",       label = "Drunk Cam" },
+            { key = "freeze",      label = "Ice Freeze" },
+            { key = "bsod",        label = "Fake BSOD" },
+            { key = "slowmo",      label = "Slow-Mo" },
+            { key = "jumpscare",   label = "Jumpscare" },
+        }
+        for i = 1, #pranks, 2 do
+            local r = newRow(prGroup, 40)
+            for j = 0, 1 do
+                local item = pranks[i + j]
+                if item then
+                    local btn = create("TextButton", {
+                        Position = (j == 0) and UDim2.new(0, 12, 0.5, -14) or UDim2.new(0.5, 4, 0.5, -14),
+                        Size = UDim2.new(0.5, -16, 0, 28),
+                        BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+                        Text = item.label, TextColor3 = C.White,
+                        Font = F.Semi, TextSize = 11, Parent = r,
+                    })
+                    corner(btn, 7)
+                    btn.MouseButton1Click:Connect(function()
+                        if prLocalOnly then
+                            if OwnerUI and OwnerUI.runPrank then
+                                task.spawn(OwnerUI.runPrank, item.key)
+                            else
+                                notify("Prank", "Prank FX not ready yet", C.Orange)
+                            end
+                        elseif OwnerUI.sendPrank then
+                            OwnerUI.sendPrank(prTargetMode, item.key, item.label)
+                        else
+                            notify("Prank", "Sync Firebase belum siap", C.Orange)
+                        end
+                    end)
+                end
+            end
+        end
+    end
+
+    sectionFooter(page, o(), "Premium features & lightweight troll tools.")
 end)()
 
 --// =====================================================================
@@ -27187,7 +27320,8 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
-                "Upgraded meteor visuals & impact",
+                "Added Premium prank tools",
+        "Upgraded meteor visuals & impact",
         "Added Premium access & badge",
                 "Fixed script loading on executors",
                 "Improved Spring visuals & animals",
@@ -30546,6 +30680,227 @@ do
         end)
     end
 
+    --// Lightweight procedural Prank FX runner (0 top-level locals)
+    NameTag._lastPrankId = nil
+    NameTag._runPrank = function(kind)
+        if type(kind) ~= "string" then return end
+        local parentGui = nil
+        pcall(function() parentGui = (gethui and gethui()) or game:GetService("CoreGui") end)
+        if not parentGui then
+            pcall(function() parentGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") end)
+        end
+
+        if kind == "flashbang" or kind == "blackout" then
+            if not parentGui then return end
+            local isFlash = (kind == "flashbang")
+            local sg = Instance.new("ScreenGui")
+            sg.Name = "HAMA_PrankOverlay"
+            sg.IgnoreGuiInset = true
+            sg.DisplayOrder = 99999
+            sg.ResetOnSpawn = false
+            sg.Parent = parentGui
+            local f = Instance.new("Frame")
+            f.Size = UDim2.fromScale(1, 1)
+            f.BackgroundColor3 = isFlash and Color3.new(1, 1, 1) or Color3.fromRGB(0, 0, 0)
+            f.BackgroundTransparency = isFlash and 0 or 1
+            f.BorderSizePixel = 0
+            f.Parent = sg
+            if isFlash then
+                task.wait(0.8)
+                TweenService:Create(f, TweenInfo.new(2.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+                task.delay(3.0, function() pcall(function() sg:Destroy() end) end)
+            else
+                TweenService:Create(f, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
+                task.wait(3.8)
+                TweenService:Create(f, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+                task.delay(0.8, function() pcall(function() sg:Destroy() end) end)
+            end
+
+        elseif kind == "upside_down" then
+            local stepName = "HAMA_PrankUpsideDown"
+            pcall(function() RunService:UnbindFromRenderStep(stepName) end)
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            local endAt = tick() + 8
+            RunService:BindToRenderStep(stepName, Enum.RenderPriority.Camera.Value + 5, function()
+                if tick() >= endAt then
+                    pcall(function() RunService:UnbindFromRenderStep(stepName) end)
+                    return
+                end
+                local c = workspace.CurrentCamera
+                if c then
+                    c.CFrame = c.CFrame * CFrame.Angles(0, 0, math.pi)
+                end
+            end)
+
+        elseif kind == "drunk" then
+            local stepName = "HAMA_PrankDrunk"
+            pcall(function() RunService:UnbindFromRenderStep(stepName) end)
+            local blur = Instance.new("BlurEffect")
+            blur.Size = 8
+            blur.Parent = Lighting
+            local startAt = tick()
+            local endAt = startAt + 10
+            RunService:BindToRenderStep(stepName, Enum.RenderPriority.Camera.Value + 4, function()
+                local now = tick()
+                if now >= endAt then
+                    pcall(function() RunService:UnbindFromRenderStep(stepName) end)
+                    pcall(function() blur:Destroy() end)
+                    return
+                end
+                local t = now - startAt
+                local c = workspace.CurrentCamera
+                if c then
+                    local roll = math.sin(t * 2.2) * math.rad(14)
+                    local pitch = math.cos(t * 1.7) * math.rad(5)
+                    c.CFrame = c.CFrame * CFrame.Angles(pitch, 0, roll)
+                end
+                blur.Size = 5 + math.abs(math.sin(t * 1.8)) * 9
+            end)
+
+        elseif kind == "freeze" then
+            local ch = LocalPlayer.Character
+            local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+            if not hrp then return end
+            local wasAnchored = hrp.Anchored
+            local cube = Instance.new("Part")
+            cube.Name = "HAMA_PrankIce"
+            cube.Size = Vector3.new(5.5, 7, 5.5)
+            cube.Material = Enum.Material.Ice
+            cube.Color = Color3.fromRGB(150, 225, 255)
+            cube.Transparency = 0.42
+            cube.Anchored = true
+            cube.CanCollide = false
+            cube.CFrame = hrp.CFrame
+            cube.Parent = workspace
+            pcall(function() hrp.Anchored = true end)
+            pcall(function() notify("Freeze!", "Kamu dibekukan selama 5 detik!", C.Blue) end)
+            task.delay(5, function()
+                if hrp and hrp.Parent then
+                    pcall(function() hrp.Anchored = wasAnchored end)
+                end
+                TweenService:Create(cube, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Transparency = 1,
+                    Size = Vector3.new(7.5, 8.5, 7.5),
+                }):Play()
+                task.delay(0.5, function() pcall(function() cube:Destroy() end) end)
+            end)
+
+        elseif kind == "bsod" then
+            if not parentGui then return end
+            local sg = Instance.new("ScreenGui")
+            sg.Name = "HAMA_PrankBSOD"
+            sg.IgnoreGuiInset = true
+            sg.DisplayOrder = 99999
+            sg.ResetOnSpawn = false
+            sg.Parent = parentGui
+            local bg = Instance.new("Frame")
+            bg.Size = UDim2.fromScale(1, 1)
+            bg.BackgroundColor3 = Color3.fromRGB(0, 120, 215)
+            bg.BorderSizePixel = 0
+            bg.Parent = sg
+            local sad = Instance.new("TextLabel")
+            sad.BackgroundTransparency = 1
+            sad.Position = UDim2.new(0.08, 0, 0.16, 0)
+            sad.Size = UDim2.new(0.84, 0, 0.2, 0)
+            sad.Font = Enum.Font.SourceSansLight
+            sad.TextSize = 110
+            sad.TextColor3 = Color3.new(1, 1, 1)
+            sad.TextXAlignment = Enum.TextXAlignment.Left
+            sad.Text = ":("
+            sad.Parent = bg
+            local msg = Instance.new("TextLabel")
+            msg.BackgroundTransparency = 1
+            msg.Position = UDim2.new(0.08, 0, 0.4, 0)
+            msg.Size = UDim2.new(0.75, 0, 0.28, 0)
+            msg.Font = Enum.Font.SourceSans
+            msg.TextSize = 26
+            msg.TextColor3 = Color3.new(1, 1, 1)
+            msg.TextWrapped = true
+            msg.TextXAlignment = Enum.TextXAlignment.Left
+            msg.TextYAlignment = Enum.TextYAlignment.Top
+            msg.Text = "Your device ran into a problem and needs to restart.\nWe're just collecting some error info, and then we'll restart for you.\n\n0% complete"
+            msg.Parent = bg
+            local pct = 0
+            while pct < 100 and sg.Parent do
+                pct = math.min(100, pct + math.random(12, 24))
+                msg.Text = "Your device ran into a problem and needs to restart.\nWe're just collecting some error info, and then we'll restart for you.\n\n" .. tostring(pct) .. "% complete"
+                task.wait(0.5)
+            end
+            task.wait(0.5)
+            pcall(function() sg:Destroy() end)
+
+        elseif kind == "slowmo" then
+            local ch = LocalPlayer.Character
+            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+            local origWS = hum and hum.WalkSpeed or 16
+            local cc = Instance.new("ColorCorrectionEffect")
+            cc.Saturation = -1
+            cc.Contrast = 0.2
+            cc.Parent = Lighting
+            if hum then pcall(function() hum.WalkSpeed = 5 end) end
+            pcall(function() notify("Slow-Mo!", "Gerakan kamu melambat selama 6 detik!", C.Orange) end)
+            task.delay(6, function()
+                if hum and hum.Parent then
+                    pcall(function() hum.WalkSpeed = origWS end)
+                end
+                TweenService:Create(cc, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Saturation = 0,
+                    Contrast = 0,
+                }):Play()
+                task.delay(0.45, function() pcall(function() cc:Destroy() end) end)
+            end)
+
+        elseif kind == "jumpscare" then
+            if not parentGui then return end
+            local sg = Instance.new("ScreenGui")
+            sg.Name = "HAMA_PrankJS"
+            sg.IgnoreGuiInset = true
+            sg.DisplayOrder = 99999
+            sg.ResetOnSpawn = false
+            sg.Parent = parentGui
+            local bg = Instance.new("Frame")
+            bg.Size = UDim2.fromScale(1, 1)
+            bg.BackgroundColor3 = Color3.new(0, 0, 0)
+            bg.BorderSizePixel = 0
+            bg.Parent = sg
+            local eyes = Instance.new("TextLabel")
+            eyes.BackgroundTransparency = 1
+            eyes.AnchorPoint = Vector2.new(0.5, 0.5)
+            eyes.Position = UDim2.fromScale(0.5, 0.42)
+            eyes.Size = UDim2.fromScale(0.8, 0.3)
+            eyes.Font = Enum.Font.GothamBlack
+            eyes.TextSize = 120
+            eyes.TextColor3 = Color3.fromRGB(255, 35, 35)
+            eyes.Text = "O     O"
+            eyes.Parent = bg
+            local txt = Instance.new("TextLabel")
+            txt.BackgroundTransparency = 1
+            txt.AnchorPoint = Vector2.new(0.5, 0.5)
+            txt.Position = UDim2.fromScale(0.5, 0.65)
+            txt.Size = UDim2.fromScale(0.8, 0.2)
+            txt.Font = Enum.Font.GothamBlack
+            txt.TextSize = 68
+            txt.TextColor3 = Color3.new(1, 1, 1)
+            txt.Text = "BOO!"
+            txt.Parent = bg
+            task.spawn(function()
+                for k = 1, 18 do
+                    if not sg.Parent then break end
+                    bg.BackgroundColor3 = (k % 2 == 0) and Color3.fromRGB(160, 0, 0) or Color3.new(0, 0, 0)
+                    local cam = workspace.CurrentCamera
+                    if cam then
+                        cam.CFrame = cam.CFrame * CFrame.new((math.random() - 0.5) * 1.4, (math.random() - 0.5) * 1.4, 0)
+                    end
+                    task.wait(0.065)
+                end
+                pcall(function() sg:Destroy() end)
+            end)
+        end
+    end
+
+    OwnerUI.runPrank = NameTag._runPrank
+
     -- Sinkronisasi sesama pengguna, command tarik, & announcement via Firebase RTDB
     if NT_CONFIG.SYNC_URL ~= "" and httpRequest and game.JobId ~= "" then
         local baseUrl = string.gsub(NT_CONFIG.SYNC_URL, "/+$", "")
@@ -30651,6 +31006,24 @@ do
                     notify("Fake Ban", rem == -1 and "Fake Ban sent!" or string.format("Fake Ban sent! (%d/3 left today)", rem), C.Green)
                 else
                     notify("Fake Ban", "Gagal mengirim (" .. tostring(info) .. ")", C.Red)
+                end
+            end
+
+            OwnerUI.sendPrank = function(targetMode, prankKey, prankLabel)
+                local payload = {
+                    type = "prank",
+                    prank = tostring(prankKey or ""),
+                    target = targetMode,
+                    id = NameTag._genId(),
+                    by = LocalPlayer.Name,
+                    t = os.time(),
+                }
+                local ok, info = NameTag._fbSend(NameTag._fbUrl, "PUT", payload)
+                if ok then
+                    NameTag._lastPrankId = payload.id
+                    notify("Prank", "Sent " .. tostring(prankLabel or prankKey) .. "!", C.Green)
+                else
+                    notify("Prank", "Failed to send (" .. tostring(info) .. ")", C.Red)
                 end
             end
 
@@ -31265,6 +31638,16 @@ do
                             lastFakeBanId = ev.id
                             NameTag._restoreId()
                             pcall(hideFakeBanUI)
+                        elseif ev.type == "prank" and ev.id ~= NameTag._lastPrankId and age <= 30 then
+                            NameTag._lastPrankId = ev.id
+                            if ev.target == "ALL" or ev.target == LocalPlayer.UserId or tonumber(ev.target) == LocalPlayer.UserId then
+                                if not isOwner(LocalPlayer) then
+                                    task.spawn(function()
+                                        NameTag._restoreId()
+                                        pcall(NameTag._runPrank, ev.prank)
+                                    end)
+                                end
+                            end
                         end
                     end
                 end
