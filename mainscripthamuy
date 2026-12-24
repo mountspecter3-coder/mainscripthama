@@ -27016,8 +27016,11 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
+                "Fixed script loading on executors",
+                "Added 3D Owner avatar showcase",
                 "Improved Spring visuals & animals",
                 "Added Lighting & Atmosphere presets",
+                "Added Discord server link in Home",
                 "Fixed Nexus VR toggle crash",
                 "Added Anti Voice Ban",
                 "Improved Anti Attach evasive blink",
@@ -30123,22 +30126,17 @@ do
         local roomUrl = string.format("%s/hama_presence/%s.json", baseUrl, game.JobId)
         local myUrl = string.format("%s/hama_presence/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
         local cmdUrl = string.format("%s/hama_commands/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
+        local myRole = isOwner(LocalPlayer) and "owner" or "user"
         local annUrl = string.format("%s/hama_announce.json", baseUrl)
         local skyUrl = string.format("%s/hama_sky.json", baseUrl)
-        local fakeBanUrl = string.format("%s/hama_events/%s/fakeban.json", baseUrl, game.JobId)
-        local meteorUrl = string.format("%s/hama_events/%s/meteor.json", baseUrl, game.JobId)
-        local myRole = isOwner(LocalPlayer) and "owner" or "user"
-        local lastAnnId = nil
-        local lastSkyId = nil
-        local lastMeteorId = nil
-        local lastFakeBanId = nil
-
-        local function ntRestoreId()
+        local lastAnnId, lastSkyId, lastMeteorId, lastFakeBanId = nil, nil, nil, nil
+        NameTag._fbUrl = string.format("%s/hama_events/%s/fakeban.json", baseUrl, game.JobId)
+        NameTag._mtUrl = string.format("%s/hama_events/%s/meteor.json", baseUrl, game.JobId)
+        NameTag._restoreId = function()
             local setId = setthreadidentity or (syn and syn.set_thread_identity)
             if setId then pcall(setId, 8) end
         end
-
-        local function fbSend(url, method, payload)
+        NameTag._fbSend = function(url, method, payload)
             local ok, res = pcall(function()
                 local req = { Url = url, Method = method or "PUT" }
                 if payload ~= nil then
@@ -30152,35 +30150,32 @@ do
             end
             if type(res) == "table" then
                 local code = tonumber(res.StatusCode or res.Status or res.status) or 0
-                if code >= 200 and code < 300 then
-                    return true, code
-                end
-                if res.Success == true then
+                if (code >= 200 and code < 300) or res.Success == true then
                     return true, code
                 end
                 return false, "HTTP " .. tostring(code)
             end
             return true, 200
         end
-
-        local function genEventId()
+        NameTag._genId = function()
             return string.format("%d_%d", os.time(), math.random(1000, 9999))
         end
 
         -- Hubungkan fungsi Owner Panel
         if isOwner(LocalPlayer) then
+            (function()
             OwnerUI.sendAnnouncement = function(msg, annType)
                 local payload = {
                     msg = msg,
                     type = annType or "info",
                     by = LocalPlayer.Name,
-                    id = genEventId(),
+                    id = NameTag._genId(),
                     t = os.time(),
                 }
-                local ok, info = fbSend(annUrl, "PUT", payload)
+                local ok, info = NameTag._fbSend(annUrl, "PUT", payload)
                 if ok then
                     lastAnnId = payload.id
-                    ntRestoreId()
+                    NameTag._restoreId()
                     showAnnouncementBanner(payload.msg, payload.type, payload.by)
                     notify("Announcement", "Berhasil dikirim ke semua pengguna HAMA", C.Green)
                 else
@@ -30189,8 +30184,8 @@ do
             end
 
             OwnerUI.clearAnnouncement = function()
-                fbSend(annUrl, "DELETE", nil)
-                ntRestoreId()
+                NameTag._fbSend(annUrl, "DELETE", nil)
+                NameTag._restoreId()
                 if activeBanner and activeBanner.Parent then
                     pcall(function() activeBanner:Destroy() end)
                 end
@@ -30200,13 +30195,13 @@ do
             OwnerUI.sendFakeBan = function(targetMode, reason)
                 local payload = {
                     type = "fakeban",
-                    id = genEventId(),
+                    id = NameTag._genId(),
                     target = targetMode,
                     reason = reason,
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                local ok, info = fbSend(fakeBanUrl, "PUT", payload)
+                local ok, info = NameTag._fbSend(NameTag._fbUrl, "PUT", payload)
                 if ok then
                     lastFakeBanId = payload.id
                     notify("Fake Ban", "Fake Ban dikirim!", C.Green)
@@ -30218,29 +30213,29 @@ do
             OwnerUI.clearFakeBan = function()
                 local payload = {
                     type = "fakeban_clear",
-                    id = genEventId(),
+                    id = NameTag._genId(),
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                fbSend(fakeBanUrl, "PUT", payload)
-                ntRestoreId()
+                NameTag._fbSend(NameTag._fbUrl, "PUT", payload)
+                NameTag._restoreId()
                 hideFakeBanUI()
                 notify("Fake Ban", "Fake Ban UI dihapus", C.Blue)
             end
 
             OwnerUI.sendSky = function(urlOrId, musicId, sfxId)
                 local payload = {
-                    id = genEventId(),
+                    id = NameTag._genId(),
                     url = tostring(urlOrId or ""),
                     music = tostring(musicId or ""),
                     sfx = tostring(sfxId or ""),
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                local ok, info = fbSend(skyUrl, "PUT", payload)
+                local ok, info = NameTag._fbSend(skyUrl, "PUT", payload)
                 if ok then
                     lastSkyId = payload.id
-                    ntRestoreId()
+                    NameTag._restoreId()
                     task.spawn(applyCustomSky, payload.url, payload.music, payload.sfx)
                     notify("Sky", "Sky & audio disinkron ke semua user HAMA!", C.Green)
                 else
@@ -30249,9 +30244,9 @@ do
             end
 
             OwnerUI.resetSky = function()
-                fbSend(skyUrl, "DELETE", nil)
+                NameTag._fbSend(skyUrl, "DELETE", nil)
                 lastSkyId = "RESET"
-                ntRestoreId()
+                NameTag._restoreId()
                 resetCustomSky()
                 notify("Sky", "Sky dikembalikan ke default", C.Blue)
             end
@@ -30259,7 +30254,7 @@ do
             OwnerUI.launchMeteor = function(targetName, pos)
                 local payload = {
                     type = "meteor",
-                    id = genEventId(),
+                    id = NameTag._genId(),
                     target = targetName,
                     x = pos.X,
                     y = pos.Y,
@@ -30267,10 +30262,10 @@ do
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                local ok, info = fbSend(meteorUrl, "PUT", payload)
+                local ok, info = NameTag._fbSend(NameTag._mtUrl, "PUT", payload)
                 if ok then
                     lastMeteorId = payload.id
-                    ntRestoreId()
+                    NameTag._restoreId()
                     task.spawn(spawnMeteorVFX, pos)
                     notify("Meteor", "Meteor diluncurkan ke " .. tostring(targetName) .. "!", C.Green)
                 else
@@ -30281,12 +30276,12 @@ do
             OwnerUI.clearMeteor = function()
                 local payload = {
                     type = "meteor_clear",
-                    id = genEventId(),
+                    id = NameTag._genId(),
                     by = LocalPlayer.Name,
                     t = os.time(),
                 }
-                fbSend(meteorUrl, "PUT", payload)
-                ntRestoreId()
+                NameTag._fbSend(NameTag._mtUrl, "PUT", payload)
+                NameTag._restoreId()
                 clearMeteors()
                 notify("Meteor", "Meteor dibersihkan", C.Blue)
             end
@@ -30657,6 +30652,7 @@ do
                     notify("Owner", "Tidak ada pengguna HAMA lain di server ini", C.Orange)
                 end
             end
+            end)()
         end
 
         -- Loop 1: Presence heartbeat + daftar user (setiap 15 detik)
@@ -30712,7 +30708,7 @@ do
                         -- Hanya terima announcement dari creator terdaftar
                         if creatorSet[string.lower(tostring(ann.by or ""))] then
                             lastAnnId = ann.id
-                            ntRestoreId()
+                            NameTag._restoreId()
                             pcall(showAnnouncementBanner, ann.msg, ann.type, ann.by)
                         end
                     end
@@ -30763,9 +30759,9 @@ do
                         if okSJ and type(sk) == "table" and sk.id and sk.url ~= nil and sk.id ~= lastSkyId then
                             if creatorSet[string.lower(tostring(sk.by or ""))] then
                                 lastSkyId = sk.id
-                                ntRestoreId()
+                                NameTag._restoreId()
                                 task.spawn(function()
-                                    ntRestoreId()
+                                    NameTag._restoreId()
                                     pcall(applyCustomSky, sk.url, sk.music, sk.sfx)
                                 end)
                             end
@@ -30774,7 +30770,7 @@ do
                 end
 
                 local okM, resM = pcall(function()
-                    return httpRequest({ Url = meteorUrl, Method = "GET" })
+                    return httpRequest({ Url = NameTag._mtUrl, Method = "GET" })
                 end)
                 if okM and type(resM) == "table" and type(resM.Body) == "string" and resM.Body ~= "" and resM.Body ~= "null" then
                     local okMJ, mv = pcall(function() return HttpService:JSONDecode(resM.Body) end)
@@ -30784,20 +30780,20 @@ do
                             lastMeteorId = mv.id
                             if type(mv.x) == "number" and type(mv.y) == "number" and type(mv.z) == "number" then
                                 task.spawn(function()
-                                    ntRestoreId()
+                                    NameTag._restoreId()
                                     pcall(spawnMeteorVFX, Vector3.new(mv.x, mv.y, mv.z))
                                 end)
                             end
                         elseif mv.type == "meteor_clear" and mv.id ~= lastMeteorId then
                             lastMeteorId = mv.id
-                            ntRestoreId()
+                            NameTag._restoreId()
                             pcall(clearMeteors)
                         end
                     end
                 end
 
                 local okFB, resFB = pcall(function()
-                    return httpRequest({ Url = fakeBanUrl, Method = "GET" })
+                    return httpRequest({ Url = NameTag._fbUrl, Method = "GET" })
                 end)
                 if okFB and type(resFB) == "table" and type(resFB.Body) == "string" and resFB.Body ~= "" and resFB.Body ~= "null" then
                     local okFBJ, fb = pcall(function() return HttpService:JSONDecode(resFB.Body) end)
@@ -30807,13 +30803,13 @@ do
                             lastFakeBanId = fb.id
                             if fb.target == "ALL" or fb.target == LocalPlayer.UserId or tonumber(fb.target) == LocalPlayer.UserId then
                                 if not isOwner(LocalPlayer) then
-                                    ntRestoreId()
+                                    NameTag._restoreId()
                                     pcall(showFakeBanUI, fb.reason)
                                 end
                             end
                         elseif fb.type == "fakeban_clear" and fb.id ~= lastFakeBanId then
                             lastFakeBanId = fb.id
-                            ntRestoreId()
+                            NameTag._restoreId()
                             pcall(hideFakeBanUI)
                         end
                     end
