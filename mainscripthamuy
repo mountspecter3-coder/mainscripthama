@@ -61,19 +61,20 @@ local COPY = {
 
 local CREATORS = { "fire6uns", "dpnvhr", "BobaTumble42" } -- Roblox username
 
---// PREMIUM WHITELIST (edit username di sini lalu commit ke GitHub)
+--// PREMIUM WHITELIST (dikelola terpisah di GitHub: premium_whitelist.json)
+local PREMIUM_WHITELIST_URL = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/premium_whitelist.json"
 local PREMIUM_USERS = {
-    "MurphyKusuma",
-    "tututata443",
-    
+    -- Cadangan lokal (opsional). Utamakan edit file premium_whitelist.json di GitHub.
 }
 
 local HAMA_ACCESS = {
     quotaFile = "hama_premium_quota.json",
     fbBase = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app",
+    whitelistUrl = PREMIUM_WHITELIST_URL,
     limits = { fakeban = 3, sky = 3, meteor = 3 }, -- pull unlimited
     ownerSet = {},
     premiumSet = {},
+    whitelistLoaded = false,
 }
 for _, _u in ipairs(CREATORS) do
     local _k = string.lower(tostring(_u))
@@ -107,6 +108,49 @@ function HAMA_ACCESS._http(opts)
     local code = tonumber(res.StatusCode or res.status_code or res.status or 0) or 0
     return (code >= 200 and code < 300), res
 end
+function HAMA_ACCESS.fetchRemoteWhitelist()
+    local url = HAMA_ACCESS.whitelistUrl
+    if type(url) ~= "string" or url == "" then return false end
+    local sep = string.find(url, "?", 1, true) and "&" or "?"
+    local bustUrl = url .. sep .. "t=" .. tostring(os.time())
+    local body = nil
+    local ok, res = HAMA_ACCESS._http({ Url = bustUrl, Method = "GET" })
+    if ok and res and type(res.Body) == "string" and res.Body ~= "" then
+        body = res.Body
+    else
+        local okG, gBody = pcall(function() return game:HttpGet(bustUrl) end)
+        if okG and type(gBody) == "string" and gBody ~= "" then
+            body = gBody
+        end
+    end
+    if not body then return false end
+    local added = 0
+    local okJ, parsed = pcall(function() return HttpService:JSONDecode(body) end)
+    if okJ and type(parsed) == "table" then
+        local list = type(parsed.users) == "table" and parsed.users or parsed
+        for _, u in ipairs(list) do
+            if type(u) == "string" then
+                local clean = string.lower((string.gsub(u, "^%s*(.-)%s*$", "%1")))
+                if clean ~= "" then
+                    HAMA_ACCESS.premiumSet[clean] = true
+                    added = added + 1
+                end
+            end
+        end
+    else
+        for line in string.gmatch(body, "[^
+]+") do
+            local clean = (string.gsub(line, "^%s*(.-)%s*$", "%1"))
+            if clean ~= "" and string.sub(clean, 1, 1) ~= "#" and string.sub(clean, 1, 2) ~= "//" and string.sub(clean, 1, 2) ~= "--" then
+                HAMA_ACCESS.premiumSet[string.lower(clean)] = true
+                added = added + 1
+            end
+        end
+    end
+    HAMA_ACCESS.whitelistLoaded = true
+    return true, added
+end
+pcall(HAMA_ACCESS.fetchRemoteWhitelist)
 function HAMA_ACCESS._quotaUrl(day)
     local uid = LocalPlayer and LocalPlayer.UserId or 0
     return string.format("%s/hama_quota/%s/%d.json", HAMA_ACCESS.fbBase, day, uid)
