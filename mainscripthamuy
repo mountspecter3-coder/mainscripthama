@@ -61,6 +61,127 @@ local COPY = {
 
 local CREATORS = { "fire6uns", "dpnvhr", "BobaTumble42" } -- Roblox username
 
+--// PREMIUM WHITELIST (edit username di sini lalu commit ke GitHub)
+local PREMIUM_USERS = {
+    "MurphyKusuma",
+    
+}
+
+local HAMA_ACCESS = {
+    quotaFile = "hama_premium_quota.json",
+    fbBase = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app",
+    limits = { fakeban = 3, sky = 3, meteor = 3 }, -- pull unlimited
+    ownerSet = {},
+    premiumSet = {},
+}
+for _, _u in ipairs(CREATORS) do
+    local _k = string.lower(tostring(_u))
+    HAMA_ACCESS.ownerSet[_k] = true
+    HAMA_ACCESS.premiumSet[_k] = true
+end
+for _, _u in ipairs(PREMIUM_USERS) do
+    HAMA_ACCESS.premiumSet[string.lower(tostring(_u))] = true
+end
+function HAMA_ACCESS.isOwnerName(name)
+    return name ~= nil and HAMA_ACCESS.ownerSet[string.lower(tostring(name))] == true
+end
+function HAMA_ACCESS.isPremiumName(name)
+    return name ~= nil and HAMA_ACCESS.premiumSet[string.lower(tostring(name))] == true
+end
+function HAMA_ACCESS.isOwner(plr)
+    return plr and HAMA_ACCESS.isOwnerName(plr.Name)
+end
+function HAMA_ACCESS.isPremium(plr)
+    return plr and HAMA_ACCESS.isPremiumName(plr.Name)
+end
+function HAMA_ACCESS._http(opts)
+    local fn = request or http_request or (syn and syn.request) or (fluxus and fluxus.request) or (http and http.request)
+    if type(fn) ~= "function" then
+        return false, nil
+    end
+    local ok, res = pcall(fn, opts)
+    if not ok or type(res) ~= "table" then
+        return false, nil
+    end
+    local code = tonumber(res.StatusCode or res.status_code or res.status or 0) or 0
+    return (code >= 200 and code < 300), res
+end
+function HAMA_ACCESS._quotaUrl(day)
+    local uid = LocalPlayer and LocalPlayer.UserId or 0
+    return string.format("%s/hama_quota/%s/%d.json", HAMA_ACCESS.fbBase, day, uid)
+end
+function HAMA_ACCESS.getQuotaData()
+    local today = os.date("!%Y-%m-%d")
+    local used = { fakeban = 0, sky = 0, meteor = 0 }
+    if type(isfile) == "function" and type(readfile) == "function" and isfile(HAMA_ACCESS.quotaFile) then
+        local ok, raw = pcall(readfile, HAMA_ACCESS.quotaFile)
+        if ok and type(raw) == "string" and raw ~= "" then
+            local okJ, parsed = pcall(function() return HttpService:JSONDecode(raw) end)
+            if okJ and type(parsed) == "table" and parsed.day == today and type(parsed.used) == "table" then
+                for k in pairs(used) do
+                    used[k] = math.max(used[k], tonumber(parsed.used[k]) or 0)
+                end
+            end
+        end
+    end
+    local fbOk, res = HAMA_ACCESS._http({ Url = HAMA_ACCESS._quotaUrl(today), Method = "GET" })
+    if fbOk and type(res.Body) == "string" and res.Body ~= "" and res.Body ~= "null" then
+        local okJ, parsed = pcall(function() return HttpService:JSONDecode(res.Body) end)
+        if okJ and type(parsed) == "table" then
+            for k in pairs(used) do
+                used[k] = math.max(used[k], tonumber(parsed[k]) or 0)
+            end
+        end
+    end
+    local data = { day = today, used = used, fbOk = fbOk }
+    if fbOk then
+        HAMA_ACCESS.saveQuotaData(data)
+    end
+    return data
+end
+function HAMA_ACCESS.saveQuotaData(data)
+    if type(writefile) == "function" then
+        pcall(function() writefile(HAMA_ACCESS.quotaFile, HttpService:JSONEncode({ day = data.day, used = data.used })) end)
+    end
+end
+function HAMA_ACCESS.tryConsumeQuota(key)
+    if HAMA_ACCESS.isOwner(LocalPlayer) then
+        return true, -1, "owner"
+    end
+    if not HAMA_ACCESS.isPremium(LocalPlayer) then
+        return false, 0, "not_premium"
+    end
+    local limit = HAMA_ACCESS.limits[key]
+    if not limit then
+        return true, -1, "unlimited"
+    end
+    local data = HAMA_ACCESS.getQuotaData()
+    if not data.fbOk then
+        return false, 0, "fb_offline"
+    end
+    local cur = tonumber(data.used[key]) or 0
+    if cur >= limit then
+        return false, 0, "limit_reached"
+    end
+    local nextVal = cur + 1
+    data.used[key] = nextVal
+    local putOk = HAMA_ACCESS._http({
+        Url = HAMA_ACCESS._quotaUrl(data.day),
+        Method = "PUT",
+        Headers = { ["Content-Type"] = "application/json" },
+        Body = HttpService:JSONEncode({
+            fakeban = math.floor(tonumber(data.used.fakeban) or 0),
+            sky = math.floor(tonumber(data.used.sky) or 0),
+            meteor = math.floor(tonumber(data.used.meteor) or 0),
+        }),
+    })
+    if not putOk then
+        return false, 0, "fb_denied"
+    end
+    HAMA_ACCESS.saveQuotaData(data)
+    return true, math.max(0, limit - nextVal), "ok"
+end
+
 local DISCORD_NAME = "1bian_"
 local DISCORD_INVITE = "https://discord.gg/HAhRAx7THS"
 
@@ -1841,7 +1962,21 @@ local tabLabels = {}
 local tabIconScales = {}
 local currentTab = nil
 
+local function notifyPremiumLock(feature)
+    if notify then
+        notify("Premium Only", tostring(feature or "This feature") .. " requires HAMA Premium whitelist.", C.Orange)
+    end
+end
+
 local function selectTab(name)
+    if (name == "WB" or name == "Nexus VR") and not HAMA_ACCESS.isPremium(LocalPlayer) then
+        notifyPremiumLock(name)
+        return
+    end
+    if name == "Owner" and not HAMA_ACCESS.isOwner(LocalPlayer) then
+        if notify then notify("Owner Only", "Owner tab is only for creators.", C.Red) end
+        return
+    end
     local prev = currentTab
     if prev ~= nil and prev ~= name and playUiSfx then
         playUiSfx("tab")
@@ -22287,10 +22422,22 @@ local MainTab = { shutdown = function() end }
       if wasR then setRiding(true) end
     end
   end)
-  rowToggle(petg, "Spawn Pet", "Munculkan / hapus pet 3D dengan efek asap", false, function(on)
+  local _petSpawnTgl
+  _petSpawnTgl = rowToggle(petg, "Spawn Pet [PRO]", "Premium only - spawn/remove 3D pet with smoke VFX", false, function(on)
+    if on and not HAMA_ACCESS.isPremium(LocalPlayer) then
+      if _petSpawnTgl then _petSpawnTgl.set(false, true) end
+      notifyPremiumLock("3D Pet")
+      return
+    end
     if on then spawnPet() else despawnPet() end
   end)
-  rowToggle(petg, "Naik / Turun Pet", "Duduk di punggung pet / gantung cakar Elang / panjat 90° Tarantula", false, function(on)
+  local _petRideTgl
+  _petRideTgl = rowToggle(petg, "Naik / Turun Pet [PRO]", "Premium only - ride pet / eagle grip / spider climb", false, function(on)
+    if on and not HAMA_ACCESS.isPremium(LocalPlayer) then
+      if _petRideTgl then _petRideTgl.set(false, true) end
+      notifyPremiumLock("3D Pet")
+      return
+    end
     setRiding(on)
   end)
   rowToggle(petg, "Suara Pet (Idle / Jalan / Lompat)", "Sinkron otomatis saat diam, melangkah/terbang, & lompat", true, function(on)
@@ -22679,14 +22826,26 @@ local MainTab = { shutdown = function() end }
       if cpOn and cpUsername ~= "" then spawnMainPartner() end
     end)
   end
-  rowToggle(cpg, "Spawn Pasangan", "Load avatar asli Roblox by username (bisa offline)", false, function(on)
+  local _cpSpawnTgl
+  _cpSpawnTgl = rowToggle(cpg, "Spawn Pasangan [PRO]", "Premium only - load Roblox avatar by username", false, function(on)
+    if on and not HAMA_ACCESS.isPremium(LocalPlayer) then
+      if _cpSpawnTgl then _cpSpawnTgl.set(false, true) end
+      notifyPremiumLock("Spawn Pasangan")
+      return
+    end
     cpOn = on
     if on then spawnMainPartner() else despawnMainPartner() end
   end)
   makeDropdown(cpg, "Gaya Carry", cpCarryStyles, "Carry Punggung", function(opt)
     cpCarryStyle = opt
   end)
-  rowToggle(cpg, "Aktifkan Carry", "Gendong / bawa pasangan sesuai gaya pilihan", false, function(on)
+  local _cpCarryTgl
+  _cpCarryTgl = rowToggle(cpg, "Aktifkan Carry [PRO]", "Premium only - carry partner in selected style", false, function(on)
+    if on and not HAMA_ACCESS.isPremium(LocalPlayer) then
+      if _cpCarryTgl then _cpCarryTgl.set(false, true) end
+      notifyPremiumLock("Carry")
+      return
+    end
     cpCarryOn = on
     if not on then
       cpRestoreAllC0()
@@ -24607,14 +24766,9 @@ end)()
 local OwnerUI = { onUsersUpdate = nil }
 ;(function()
     local ownerSet = {}
-    for _, uname in ipairs(CREATORS) do
-        ownerSet[string.lower(tostring(uname))] = true
-    end
-    if not ownerSet[string.lower(LocalPlayer.Name)] then
-        return -- sembunyikan tab sepenuhnya untuk non-owner
-    end
+    local isPremUser = HAMA_ACCESS.isPremium(LocalPlayer)
 
-    local TAB = "Owner"
+    local TAB = "Premium"
     table.insert(TAB_ORDER, TAB)
     local tab = create("TextButton", {
         Name = TAB, ZIndex = 2, BackgroundColor3 = C.Text, BackgroundTransparency = 1,
@@ -24624,7 +24778,7 @@ local OwnerUI = { onUsersUpdate = nil }
     tabs[TAB], pages[TAB] = tab, newPage(TAB)
     tabLabels[TAB] = label({
         Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -14, 1, 0),
-        Text = "Owner", Font = F.Semi, Parent = tab,
+        Text = "Premium", Font = F.Semi, Parent = tab,
     })
     tab.MouseEnter:Connect(function()
         if currentTab ~= TAB then
@@ -24653,89 +24807,218 @@ local OwnerUI = { onUsersUpdate = nil }
 
     local page = pages[TAB]
     local o = seq()
-    pageHeader(page, o(), "Owner Panel", "Announcements & HAMA user controls")
+    if not isPremUser then
+        pageHeader(page, o(), "HAMA Premium", "Locked — get whitelisted to unlock exclusive features")
 
-    -- Bagian 1: Announcement Broadcast
-    sectionTitle(page, o(), "Announcement")
-    local annGroup = newGroup(page, o())
-
-    local inputRow = newRow(annGroup, 72)
-    local msgBox = create("TextBox", {
-        Position = UDim2.new(0, 12, 0, 10),
-        Size = UDim2.new(1, -24, 1, -20),
-        BackgroundColor3 = C.Cell2,
-        BackgroundTransparency = 0.2,
-        ClearTextOnFocus = false,
-        MultiLine = true,
-        TextWrapped = true,
-        Text = "",
-        PlaceholderText = "Tulis pengumuman buat semua pengguna HAMA...",
-        PlaceholderColor3 = C.Muted,
-        TextColor3 = C.Text,
-        Font = F.Medium,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Top,
-        Parent = inputRow,
-    })
-    corner(msgBox, 10)
-    create("UIPadding", {
-        PaddingTop = UDim.new(0, 8),
-        PaddingBottom = UDim.new(0, 8),
-        PaddingLeft = UDim.new(0, 10),
-        PaddingRight = UDim.new(0, 10),
-        Parent = msgBox,
-    })
-
-    local annType = "info"
-    rowSegment(annGroup, { "Info", "Event", "Penting" }, 1, function(choice)
-        annType = string.lower(choice)
-    end)
-
-    local btnRow = newRow(annGroup, 48)
-    local sendBtn = create("TextButton", {
-        Position = UDim2.new(0, 12, 0, 8),
-        Size = UDim2.new(0.64, -16, 0, 32),
-        BackgroundColor3 = C.Blue,
-        AutoButtonColor = false,
-        Text = "Send Announcement",
-        TextColor3 = C.White,
-        Font = F.Bold,
-        TextSize = 13,
-        Parent = btnRow,
-    })
-    corner(sendBtn, 9)
-    pressable(sendBtn, "Blue", "BlueHover")
-
-    local clearBtn = create("TextButton", {
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -12, 0, 8),
-        Size = UDim2.new(0.36, -8, 0, 32),
-        BackgroundColor3 = C.Cell2,
-        AutoButtonColor = false,
-        Text = "Hapus Banner",
-        TextColor3 = C.Red,
-        Font = F.Semi,
-        TextSize = 12,
-        Parent = btnRow,
-    })
-    corner(clearBtn, 9)
-
-    sendBtn.MouseButton1Click:Connect(function()
-        local text = string.gsub(msgBox.Text or "", "^%s*(.-)%s*$", "%1")
-        if text == "" then
-            notify("Announcement", "Tulis pesannya dulu ya!", C.Orange)
-            return
+        sectionTitle(page, o(), "Included Features")
+        local perksGrp = newGroup(page, o())
+        local perks = {
+            { "WB & Nexus VR Tabs", "Full access to both locked tabs" },
+            { "Server Troll Tools", "Fake Ban, Sky & Meteor (3x/day) + Unlimited Pull" },
+            { "3D Pet System", "Spawn and ride custom 3D pets" },
+            { "Partner & Carry", "Spawn avatar partner and carry styles" },
+            { "NameTag Perks", "Hide NameTag + HAMA PREMIUM badge" },
+        }
+        for _, pk in ipairs(perks) do
+            local r = newRow(perksGrp, 44)
+            label({
+                Position = UDim2.new(0, 14, 0, 7),
+                Size = UDim2.new(1, -28, 0, 16),
+                Text = pk[1], TextSize = 12, Font = F.Semi,
+                TextColor3 = C.White, Parent = r,
+            })
+            label({
+                Position = UDim2.new(0, 14, 0, 23),
+                Size = UDim2.new(1, -28, 0, 14),
+                Text = pk[2], TextSize = 10, Font = F.Medium,
+                TextColor3 = C.Sub, Parent = r,
+            })
         end
-        if OwnerUI.sendAnnouncement then
-            OwnerUI.sendAnnouncement(text, annType)
-        end
-    end)
-    clearBtn.MouseButton1Click:Connect(function()
-        if OwnerUI.clearAnnouncement then
-            OwnerUI.clearAnnouncement()
-        end
-    end)
+
+        sectionTitle(page, o(), "Get Access")
+        local buyGrp = newGroup(page, o())
+        local dcRow = newRow(buyGrp, 50)
+        label({
+            Position = UDim2.new(0, 14, 0, 8),
+            Size = UDim2.new(1, -135, 0, 18),
+            Text = "Join HAMA Discord Server", TextSize = 12, Font = F.Bold,
+            TextColor3 = C.White, Parent = dcRow,
+        })
+        label({
+            Position = UDim2.new(0, 14, 0, 26),
+            Size = UDim2.new(1, -135, 0, 14),
+            Text = "DM @" .. DISCORD_NAME .. " to buy Premium whitelist", TextSize = 10, Font = F.Medium,
+            TextColor3 = C.Sub, Parent = dcRow,
+        })
+        local copyInvBtn = create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -12, 0.5, 0),
+            Size = UDim2.fromOffset(108, 28),
+            BackgroundColor3 = Color3.fromRGB(240, 240, 245), AutoButtonColor = false,
+            Text = "Copy Discord", TextColor3 = Color3.fromRGB(16, 16, 18),
+            Font = F.Bold, TextSize = 11, Parent = dcRow,
+        })
+        corner(copyInvBtn, 8)
+        copyInvBtn.MouseButton1Click:Connect(function()
+            local clip = setclipboard or toclipboard or (Clipboard and Clipboard.set)
+            if clip then
+                pcall(clip, DISCORD_INVITE)
+                notify("HAMA Premium", "Discord link copied! DM @" .. DISCORD_NAME .. " to buy.", C.Green)
+            else
+                notify("HAMA Premium", "Executor does not support clipboard.", C.Orange)
+            end
+        end)
+
+        local dmRow = newRow(buyGrp, 42)
+        label({
+            Position = UDim2.new(0, 14, 0, 0),
+            Size = UDim2.new(1, -135, 1, 0),
+            Text = "Developer Discord: @" .. DISCORD_NAME, TextSize = 11, Font = F.Semi,
+            TextColor3 = C.Sub, Parent = dmRow,
+        })
+        local copyDmBtn = create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -12, 0.5, 0),
+            Size = UDim2.fromOffset(108, 26),
+            BackgroundColor3 = C.Cell2, AutoButtonColor = false,
+            Text = "Copy Username", TextColor3 = C.White,
+            Font = F.Semi, TextSize = 11, Parent = dmRow,
+        })
+        corner(copyDmBtn, 7)
+        copyDmBtn.MouseButton1Click:Connect(function()
+            local clip = setclipboard or toclipboard or (Clipboard and Clipboard.set)
+            if clip then
+                pcall(clip, DISCORD_NAME)
+                notify("HAMA Premium", "Copied @" .. DISCORD_NAME, C.Green)
+            else
+                notify("HAMA Premium", "Executor does not support clipboard.", C.Orange)
+            end
+        end)
+
+        return
+    end
+    pageHeader(page, o(), "Premium Panel", HAMA_ACCESS.isOwner(LocalPlayer) and "Owner access (unlimited)" or "Daily limits: 3x Fake Ban / Sky / Meteor (Pull unlimited)")
+
+    --// Create separate Owner-only tab for Announcement
+    if HAMA_ACCESS.isOwner(LocalPlayer) then
+        (function()
+            local oTabName = "Owner"
+            if tabs[oTabName] or pages[oTabName] then return end
+            table.insert(TAB_ORDER, oTabName)
+            local oTab = create("TextButton", {
+                Name = oTabName, ZIndex = 2, BackgroundColor3 = C.Text, BackgroundTransparency = 1,
+                AutoButtonColor = false, Text = "", Parent = TabList,
+            })
+            corner(oTab, 10)
+            tabs[oTabName], pages[oTabName] = oTab, newPage(oTabName)
+            tabLabels[oTabName] = label({
+                Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -14, 1, 0),
+                Text = "Owner", Font = F.Semi, Parent = oTab,
+            })
+            oTab.MouseEnter:Connect(function()
+                if currentTab ~= oTabName then tween(oTab, { BackgroundTransparency = 0.93 }, 0.12) end
+            end)
+            oTab.MouseLeave:Connect(function()
+                if currentTab ~= oTabName then tween(oTab, { BackgroundTransparency = 1 }, 0.12) end
+            end)
+            oTab.MouseButton1Click:Connect(function()
+                selectTab(oTabName)
+            end)
+            for i, name in ipairs(TAB_ORDER) do
+                local t = tabs[name]
+                if t then
+                    t.Position = UDim2.new(0, 0, 0, (i - 1) * 31)
+                    t.Size = UDim2.new(1, 0, 0, 29)
+                end
+            end
+            TabList.Size = UDim2.new(1, 0, 0, #TAB_ORDER * 31)
+            if TabList.Parent and TabList.Parent:IsA("ScrollingFrame") then
+                TabList.Parent.CanvasSize = UDim2.new(0, 0, 0, #TAB_ORDER * 31)
+            end
+
+            local op = pages[oTabName]
+            local oo = seq()
+            pageHeader(op, oo(), "Owner Panel", "Global announcements (Owner only)")
+            sectionTitle(op, oo(), "Announcement")
+            local annGroup = newGroup(op, oo())
+
+            local inputRow = newRow(annGroup, 72)
+            local msgBox = create("TextBox", {
+                Position = UDim2.new(0, 12, 0, 10),
+                Size = UDim2.new(1, -24, 1, -20),
+                BackgroundColor3 = C.Cell2,
+                BackgroundTransparency = 0.2,
+                ClearTextOnFocus = false,
+                MultiLine = true,
+                TextWrapped = true,
+                Text = "",
+                PlaceholderText = "Write an announcement for all HAMA users...",
+                PlaceholderColor3 = C.Muted,
+                TextColor3 = C.Text,
+                Font = F.Medium,
+                TextSize = 13,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextYAlignment = Enum.TextYAlignment.Top,
+                Parent = inputRow,
+            })
+            corner(msgBox, 10)
+            create("UIPadding", {
+                PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
+                PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
+                Parent = msgBox,
+            })
+
+            local annType = "info"
+            rowSegment(annGroup, { "Info", "Event", "Penting" }, 1, function(choice)
+                annType = string.lower(choice)
+            end)
+
+            local btnRow = newRow(annGroup, 48)
+            local sendBtn = create("TextButton", {
+                Position = UDim2.new(0, 12, 0, 8),
+                Size = UDim2.new(0.64, -16, 0, 32),
+                BackgroundColor3 = C.Blue,
+                AutoButtonColor = false,
+                Text = "Send Announcement",
+                TextColor3 = C.White,
+                Font = F.Bold,
+                TextSize = 13,
+                Parent = btnRow,
+            })
+            corner(sendBtn, 9)
+            pressable(sendBtn, "Blue", "BlueHover")
+
+            local clearBtn = create("TextButton", {
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -12, 0, 8),
+                Size = UDim2.new(0.36, -8, 0, 32),
+                BackgroundColor3 = C.Cell2,
+                AutoButtonColor = false,
+                Text = "Clear Banner",
+                TextColor3 = C.Red,
+                Font = F.Semi,
+                TextSize = 12,
+                Parent = btnRow,
+            })
+            corner(clearBtn, 9)
+
+            sendBtn.MouseButton1Click:Connect(function()
+                local txt = string.gsub(msgBox.Text or "", "^%s*(.-)%s*$", "%1")
+                if txt == "" then
+                    notify("Announcement", "Write a message first.", C.Orange)
+                    return
+                end
+                if OwnerUI.sendAnnouncement then
+                    OwnerUI.sendAnnouncement(txt, annType)
+                end
+            end)
+            clearBtn.MouseButton1Click:Connect(function()
+                if OwnerUI.clearAnnouncement then
+                    OwnerUI.clearAnnouncement()
+                end
+            end)
+        end)()
+    end
 
     -- Bagian 2: Tarik Pengguna HAMA di server ini
     sectionTitle(page, o(), "Pull HAMA Users (This Server)")
@@ -24896,7 +25179,9 @@ local OwnerUI = { onUsersUpdate = nil }
     })
     corner(fbPickBtn, 7)
 
+    groupCounts[fbGroup] = (groupCounts[fbGroup] or 0) + 1
     local fbListFrame = create("Frame", {
+        LayoutOrder = groupCounts[fbGroup],
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundTransparency = 1,
@@ -24904,7 +25189,7 @@ local OwnerUI = { onUsersUpdate = nil }
         Parent = fbGroup,
     })
     create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), Parent = fbListFrame })
-    create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = fbListFrame })
+    create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = fbListFrame })
 
     local function rebuildFbTargets()
         for _, ch in ipairs(fbListFrame:GetChildren()) do
@@ -25052,7 +25337,9 @@ local OwnerUI = { onUsersUpdate = nil }
     })
     corner(skyPresetBtn, 7)
 
+    groupCounts[skyGroup] = (groupCounts[skyGroup] or 0) + 1
     local skyPresetList = create("Frame", {
+        LayoutOrder = groupCounts[skyGroup],
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundTransparency = 1,
@@ -25060,7 +25347,7 @@ local OwnerUI = { onUsersUpdate = nil }
         Parent = skyGroup,
     })
     create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), Parent = skyPresetList })
-    create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = skyPresetList })
+    create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = skyPresetList })
 
     local skyBtnRow = newRow(skyGroup, 42)
     local skyApplyBtn = create("TextButton", {
@@ -25157,7 +25444,9 @@ local OwnerUI = { onUsersUpdate = nil }
     })
     corner(metPickBtn, 7)
 
+    groupCounts[metGroup] = (groupCounts[metGroup] or 0) + 1
     local metListFrame = create("Frame", {
+        LayoutOrder = groupCounts[metGroup],
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundTransparency = 1,
@@ -25165,7 +25454,7 @@ local OwnerUI = { onUsersUpdate = nil }
         Parent = metGroup,
     })
     create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), Parent = metListFrame })
-    create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = metListFrame })
+    create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = metListFrame })
 
     local function rebuildMetTargets()
         for _, ch in ipairs(metListFrame:GetChildren()) do
@@ -26838,6 +27127,8 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
+                "Upgraded meteor visuals & impact",
+        "Added Premium access & badge",
                 "Fixed script loading on executors",
                 "Improved Spring visuals & animals",
                 "Added Lighting & Atmosphere presets",
@@ -28788,6 +29079,7 @@ do
 
         USER_TEXT = "HAMA USER",
         OWNER_TEXT = "HAMA OWNER",
+        PREMIUM_TEXT = "HAMA PREMIUM",
 
         -- Opsional: URL Firebase RTDB untuk sinkronisasi antar pengguna di server yang sama.
         SYNC_URL = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app",
@@ -28822,6 +29114,7 @@ do
     local function roleOf(plr)
         if not plr then return nil end
         if isOwner(plr) then return "owner" end
+        if HAMA_ACCESS.isPremium(plr) then return "premium" end
         if plr == LocalPlayer then return "user" end
         if activeUsers[plr.UserId] then return "user" end
         return nil
@@ -28846,6 +29139,15 @@ do
             end
             if stroke then
                 stroke.Color = Color3.fromRGB(255, 184, 52)
+            end
+        elseif role == "premium" then
+            if dot then dot.BackgroundColor3 = Color3.fromRGB(175, 225, 255) end
+            if txt then
+                txt.Text = NT_CONFIG.PREMIUM_TEXT
+                txt.TextColor3 = dark and Color3.fromRGB(220, 240, 255) or Color3.fromRGB(24, 72, 128)
+            end
+            if stroke then
+                stroke.Color = Color3.fromRGB(155, 215, 255)
             end
         else
             if dot then dot.BackgroundColor3 = C.Blue end
@@ -29793,138 +30095,381 @@ do
         meteorFolder.Name = "HAMA_MeteorVFX"
         meteorFolder.Parent = workspace
 
+        local myFolder = meteorFolder
         local impactPos = targetPos
-        local startPos = impactPos + Vector3.new(160, 260, -140)
-        local flyTime = 1.65
+        -- Snap impact position to ground surface for clean crater & warning ring
+        local rayParams = RaycastParams.new()
+        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+        local ignoreList = { myFolder }
+        if LocalPlayer.Character then table.insert(ignoreList, LocalPlayer.Character) end
+        rayParams.FilterDescendantsInstances = ignoreList
+        local gHit = workspace:Raycast(targetPos + Vector3.new(0, 12, 0), Vector3.new(0, -120, 0), rayParams)
+        if gHit then
+            impactPos = gHit.Position
+        end
 
-        -- Giant magma core
-        local core = Instance.new("Part")
+        local startPos = impactPos + Vector3.new(175, 290, -145)
+        local flyTime = 1.75
+        local blastRadius = 56
+        local dirUnit = (impactPos - startPos).Unit
+
+        local function makePart(size, mat, col, trans, shape)
+            local p = Instance.new("Part")
+            if shape then p.Shape = shape end
+            p.Size = size
+            p.Material = mat
+            p.Color = col
+            p.Transparency = trans or 0
+            p.Anchored = true
+            p.CanCollide = false
+            p.CastShadow = false
+            p.Parent = myFolder
+            return p
+        end
+
+        -- Faceted jagged asteroid assembly (rotated relative to core)
+        local core = makePart(Vector3.new(18, 16, 17), Enum.Material.CrackedLava, Color3.fromRGB(255, 95, 20), 0)
         core.Name = "MeteorCore"
-        core.Shape = Enum.PartType.Ball
-        core.Size = Vector3.new(26, 26, 26)
-        core.Material = Enum.Material.CrackedLava
-        core.Color = Color3.fromRGB(255, 95, 25)
-        core.Anchored = true
-        core.CanCollide = false
-        core.CastShadow = false
-        core.Position = startPos
-        core.Parent = meteorFolder
+        core.CFrame = CFrame.new(startPos)
 
-        -- Glowing aura shell
-        local aura = Instance.new("Part")
-        aura.Name = "MeteorAura"
-        aura.Shape = Enum.PartType.Ball
-        aura.Size = Vector3.new(36, 36, 36)
-        aura.Material = Enum.Material.Neon
-        aura.Color = Color3.fromRGB(255, 165, 50)
-        aura.Transparency = 0.48
-        aura.Anchored = true
-        aura.CanCollide = false
-        aura.CastShadow = false
-        aura.Position = startPos
-        aura.Parent = meteorFolder
+        local shardOffsets = {}
+        local crustCols = {
+            Color3.fromRGB(36, 26, 24),
+            Color3.fromRGB(48, 34, 30),
+            Color3.fromRGB(28, 22, 22),
+            Color3.fromRGB(62, 38, 28),
+        }
+        for i = 1, 16 do
+            local ang1 = (i / 16) * math.pi * 2 + (math.random() * 0.4)
+            local ang2 = (math.random() - 0.5) * 1.9
+            local r = math.random(55, 88) / 10
+            local offset = CFrame.new(
+                math.cos(ang1) * math.cos(ang2) * r,
+                math.sin(ang2) * r * 0.85,
+                math.sin(ang1) * math.cos(ang2) * r
+            ) * CFrame.Angles(math.random() * 6.28, math.random() * 6.28, math.random() * 6.28)
+            local isWedge = (i % 2 == 0)
+            local part
+            if isWedge then
+                part = Instance.new("WedgePart")
+                part.Size = Vector3.new(math.random(55, 95) / 10, math.random(60, 110) / 10, math.random(65, 115) / 10)
+                part.Anchored = true
+                part.CanCollide = false
+                part.CastShadow = false
+                part.Parent = myFolder
+            else
+                part = makePart(
+                    Vector3.new(math.random(60, 105) / 10, math.random(55, 95) / 10, math.random(60, 105) / 10),
+                    (i % 4 == 0) and Enum.Material.CrackedLava or Enum.Material.Basalt,
+                    (i % 4 == 0) and Color3.fromRGB(220, 75, 18) or crustCols[(i % #crustCols) + 1],
+                    0
+                )
+            end
+            if isWedge then
+                part.Material = Enum.Material.Slate
+                part.Color = crustCols[(i % #crustCols) + 1]
+            end
+            part.CFrame = core.CFrame * offset
+            table.insert(shardOffsets, { part = part, offset = offset })
+        end
+
+        -- Plasma bow-shock shell & streaking ribbons (oriented along trajectory)
+        local shockNode = makePart(Vector3.new(1, 1, 1), Enum.Material.SmoothPlastic, Color3.new(1, 1, 1), 1)
+        shockNode.CFrame = CFrame.lookAt(startPos, impactPos)
+
+        local bowOuter = makePart(Vector3.new(26, 26, 30), Enum.Material.Neon, Color3.fromRGB(255, 125, 30), 0.58, Enum.PartType.Ball)
+        local bowHot = makePart(Vector3.new(19, 19, 22), Enum.Material.Neon, Color3.fromRGB(255, 230, 145), 0.42, Enum.PartType.Ball)
+
+        local attA = Instance.new("Attachment")
+        attA.Position = Vector3.new(0, 8, 2)
+        attA.Parent = shockNode
+        local attB = Instance.new("Attachment")
+        attB.Position = Vector3.new(0, -8, 2)
+        attB.Parent = shockNode
+
+        local trailMain = Instance.new("Trail")
+        trailMain.Attachment0 = attA
+        trailMain.Attachment1 = attB
+        trailMain.Lifetime = 0.75
+        trailMain.MinLength = 0.2
+        trailMain.FaceCamera = true
+        trailMain.LightEmission = 0.9
+        trailMain.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 175)),
+            ColorSequenceKeypoint.new(0.28, Color3.fromRGB(255, 130, 28)),
+            ColorSequenceKeypoint.new(0.7, Color3.fromRGB(145, 40, 15)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 22, 22)),
+        })
+        trailMain.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.12),
+            NumberSequenceKeypoint.new(0.45, 0.42),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        trailMain.WidthScale = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1.3),
+            NumberSequenceKeypoint.new(0.5, 0.75),
+            NumberSequenceKeypoint.new(1, 0),
+        })
+        trailMain.Parent = shockNode
 
         local pLight = Instance.new("PointLight")
-        pLight.Color = Color3.fromRGB(255, 130, 40)
-        pLight.Range = 60
-        pLight.Brightness = 4
-        pLight.Parent = core
+        pLight.Color = Color3.fromRGB(255, 145, 45)
+        pLight.Range = 95
+        pLight.Brightness = 6
+        pLight.Parent = shockNode
 
-        local fire = Instance.new("Fire")
-        fire.Size = 30
-        fire.Heat = 20
-        fire.Color = Color3.fromRGB(255, 160, 50)
-        fire.SecondaryColor = Color3.fromRGB(255, 60, 10)
-        fire.Parent = core
+        -- Modern ParticleEmitter embers + volcanic smoke tail
+        local emberEmit = Instance.new("ParticleEmitter")
+        emberEmit.Rate = 95
+        emberEmit.Lifetime = NumberRange.new(0.5, 1.15)
+        emberEmit.Speed = NumberRange.new(18, 42)
+        emberEmit.SpreadAngle = Vector2.new(35, 35)
+        emberEmit.EmissionDirection = Enum.NormalId.Back
+        emberEmit.LightEmission = 1
+        emberEmit.Color = ColorSequence.new(Color3.fromRGB(255, 235, 150), Color3.fromRGB(255, 70, 15))
+        emberEmit.Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 2.2),
+            NumberSequenceKeypoint.new(1, 0),
+        })
+        emberEmit.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        emberEmit.Parent = shockNode
 
-        local smoke = Instance.new("Smoke")
-        smoke.Size = 24
-        smoke.Opacity = 0.55
-        smoke.Color = Color3.fromRGB(40, 35, 35)
-        smoke.RiseVelocity = 14
-        smoke.Parent = core
+        local ashEmit = Instance.new("ParticleEmitter")
+        ashEmit.Rate = 55
+        ashEmit.Lifetime = NumberRange.new(0.9, 1.8)
+        ashEmit.Speed = NumberRange.new(8, 22)
+        ashEmit.SpreadAngle = Vector2.new(25, 25)
+        ashEmit.EmissionDirection = Enum.NormalId.Back
+        ashEmit.Color = ColorSequence.new(Color3.fromRGB(65, 50, 45), Color3.fromRGB(20, 18, 18))
+        ashEmit.Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 10),
+            NumberSequenceKeypoint.new(1, 26),
+        })
+        ashEmit.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.4),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        ashEmit.RotSpeed = NumberRange.new(-40, 40)
+        ashEmit.Parent = shockNode
 
-        -- Ground warning ring
-        local warnRing = Instance.new("Part")
-        warnRing.Name = "MeteorWarning"
-        warnRing.Shape = Enum.PartType.Cylinder
-        warnRing.Size = Vector3.new(0.4, 54, 54)
-        warnRing.Material = Enum.Material.Neon
-        warnRing.Color = Color3.fromRGB(255, 80, 30)
-        warnRing.Transparency = 0.65
-        warnRing.Anchored = true
-        warnRing.CanCollide = false
-        warnRing.CFrame = CFrame.new(impactPos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
-        warnRing.Parent = meteorFolder
+        -- Dual ground warning telegraph + faint entry beam
+        local warnOuter = makePart(Vector3.new(0.35, blastRadius * 2, blastRadius * 2), Enum.Material.Neon, Color3.fromRGB(255, 70, 25), 0.78, Enum.PartType.Cylinder)
+        warnOuter.CFrame = CFrame.new(impactPos + Vector3.new(0, 0.22, 0)) * CFrame.Angles(0, 0, math.rad(90))
+        local warnInner = makePart(Vector3.new(0.42, 22, 22), Enum.Material.Neon, Color3.fromRGB(255, 210, 90), 0.55, Enum.PartType.Cylinder)
+        warnInner.CFrame = CFrame.new(impactPos + Vector3.new(0, 0.26, 0)) * CFrame.Angles(0, 0, math.rad(90))
 
-        local tInfo = TweenInfo.new(flyTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-        TweenService:Create(core, tInfo, { Position = impactPos }):Play()
-        TweenService:Create(aura, tInfo, { Position = impactPos }):Play()
-        TweenService:Create(warnRing, tInfo, { Transparency = 0.15, Size = Vector3.new(0.4, 18, 18) }):Play()
+        local warnTweenInfo = TweenInfo.new(flyTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        TweenService:Create(warnOuter, warnTweenInfo, {
+            Size = Vector3.new(0.35, 26, 26),
+            Transparency = 0.22,
+        }):Play()
+        TweenService:Create(warnInner, warnTweenInfo, {
+            Size = Vector3.new(0.42, 10, 10),
+            Transparency = 0.1,
+        }):Play()
+
+        -- Smooth Heartbeat flight with realistic acceleration & tumbling rock spin
+        local elapsed = 0
+        local spinConn
+        spinConn = RunService.Heartbeat:Connect(function(dt)
+            if not myFolder or not myFolder.Parent or meteorFolder ~= myFolder then
+                if spinConn then spinConn:Disconnect() end
+                return
+            end
+            elapsed = elapsed + dt
+            local alpha = math.clamp(elapsed / flyTime, 0, 1)
+            local ease = alpha * alpha -- accelerating fall
+            local pos = startPos:Lerp(impactPos, ease)
+            local spinCF = CFrame.new(pos) * CFrame.Angles(elapsed * 2.4, elapsed * 3.1, elapsed * 1.7)
+            core.CFrame = spinCF
+            for _, item in ipairs(shardOffsets) do
+                item.part.CFrame = spinCF * item.offset
+            end
+            shockNode.CFrame = CFrame.lookAt(pos, impactPos)
+            bowOuter.CFrame = CFrame.lookAt(pos + dirUnit * 4.5, impactPos)
+            bowHot.CFrame = CFrame.lookAt(pos + dirUnit * 6.5, impactPos)
+            pLight.Brightness = 5 + alpha * 10
+            if alpha >= 1 then
+                if spinConn then spinConn:Disconnect() end
+            end
+        end)
 
         task.delay(flyTime, function()
-            if not meteorFolder or not meteorFolder.Parent then return end
-            pcall(function() warnRing:Destroy() end)
-            pcall(function() fire.Enabled = false smoke.Enabled = false end)
-            pcall(function() core.Transparency = 1 aura.Transparency = 1 end)
+            if spinConn then spinConn:Disconnect() end
+            if not myFolder or not myFolder.Parent or meteorFolder ~= myFolder then return end
 
-            -- Impact shockwave sphere
-            local wave = Instance.new("Part")
-            wave.Shape = Enum.PartType.Ball
-            wave.Size = Vector3.new(12, 12, 12)
-            wave.Material = Enum.Material.Neon
-            wave.Color = Color3.fromRGB(255, 190, 90)
-            wave.Transparency = 0.15
-            wave.Anchored = true
-            wave.CanCollide = false
-            wave.Position = impactPos
-            wave.Parent = meteorFolder
-            TweenService:Create(wave, TweenInfo.new(0.85, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-                Size = Vector3.new(135, 135, 135),
+            pcall(function() warnOuter:Destroy() warnInner:Destroy() end)
+            pcall(function() emberEmit.Enabled = false ashEmit.Enabled = false trailMain.Enabled = false end)
+            pcall(function() core.Transparency = 1 bowOuter.Transparency = 1 bowHot.Transparency = 1 end)
+            for _, item in ipairs(shardOffsets) do
+                pcall(function() item.part.Transparency = 1 end)
+            end
+
+            -- 1. Brief blinding impact flash light & ColorCorrection pulse
+            local flashLight = Instance.new("PointLight")
+            flashLight.Color = Color3.fromRGB(255, 220, 150)
+            flashLight.Range = 160
+            flashLight.Brightness = 22
+            local flashAnchor = makePart(Vector3.new(1, 1, 1), Enum.Material.SmoothPlastic, Color3.new(1, 1, 1), 1)
+            flashAnchor.Position = impactPos + Vector3.new(0, 6, 0)
+            flashLight.Parent = flashAnchor
+            TweenService:Create(flashLight, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Brightness = 0 }):Play()
+
+            -- 2. Double expanding plasma domes
+            local innerDome = makePart(Vector3.new(14, 14, 14), Enum.Material.Neon, Color3.fromRGB(255, 245, 200), 0.05, Enum.PartType.Ball)
+            innerDome.Position = impactPos + Vector3.new(0, 2, 0)
+            TweenService:Create(innerDome, TweenInfo.new(0.42, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Size = Vector3.new(82, 82, 82),
                 Transparency = 1,
             }):Play()
 
-            -- Crater glow ring
-            local crater = Instance.new("Part")
-            crater.Shape = Enum.PartType.Cylinder
-            crater.Size = Vector3.new(0.8, 48, 48)
-            crater.Material = Enum.Material.CrackedLava
-            crater.Color = Color3.fromRGB(255, 85, 25)
-            crater.Anchored = true
-            crater.CanCollide = false
-            crater.CFrame = CFrame.new(impactPos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
-            crater.Parent = meteorFolder
-            TweenService:Create(crater, TweenInfo.new(6, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
+            local outerDome = makePart(Vector3.new(20, 20, 20), Enum.Material.Neon, Color3.fromRGB(255, 115, 25), 0.25, Enum.PartType.Ball)
+            outerDome.Position = impactPos + Vector3.new(0, 2, 0)
+            TweenService:Create(outerDome, TweenInfo.new(0.95, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Size = Vector3.new(155, 155, 155),
+                Transparency = 1,
+            }):Play()
 
-            -- Flying visual debris rocks (purely client-side visual)
+            -- 3. Ground-skimming shockwave ring
+            local waveRing = makePart(Vector3.new(1.1, 24, 24), Enum.Material.Neon, Color3.fromRGB(255, 175, 75), 0.2, Enum.PartType.Cylinder)
+            waveRing.CFrame = CFrame.new(impactPos + Vector3.new(0, 0.8, 0)) * CFrame.Angles(0, 0, math.rad(90))
+            TweenService:Create(waveRing, TweenInfo.new(0.85, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Size = Vector3.new(0.4, 165, 165),
+                Transparency = 1,
+            }):Play()
+
+            -- 4. Scorched crater + molten lava core + jagged basalt rim rocks
+            local craterOuter = makePart(Vector3.new(1.1, 56, 56), Enum.Material.Basalt, Color3.fromRGB(28, 22, 22), 0.05, Enum.PartType.Cylinder)
+            craterOuter.CFrame = CFrame.new(impactPos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90))
+            local craterLava = makePart(Vector3.new(1.25, 34, 34), Enum.Material.CrackedLava, Color3.fromRGB(255, 85, 20), 0.1, Enum.PartType.Cylinder)
+            craterLava.CFrame = CFrame.new(impactPos + Vector3.new(0, 0.22, 0)) * CFrame.Angles(0, 0, math.rad(90))
+            TweenService:Create(craterOuter, TweenInfo.new(8, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
+            TweenService:Create(craterLava, TweenInfo.new(7.5, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
+
             for i = 1, 14 do
-                local rock = Instance.new("Part")
-                local sz = math.random(25, 55) / 10
-                rock.Size = Vector3.new(sz, sz, sz)
-                rock.Material = Enum.Material.Slate
-                rock.Color = Color3.fromRGB(65, 50, 45)
-                rock.Anchored = true
-                rock.CanCollide = false
-                rock.Position = impactPos
-                rock.Parent = meteorFolder
-                local ang = (i / 14) * math.pi * 2 + math.random() * 0.4
-                local dist = math.random(22, 65)
-                local dest = impactPos + Vector3.new(math.cos(ang) * dist, math.random(12, 34), math.sin(ang) * dist)
-                TweenService:Create(rock, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                    Position = dest,
-                    Orientation = Vector3.new(math.random(0, 360), math.random(0, 360), math.random(0, 360)),
-                    Transparency = 0.85,
-                }):Play()
+                local ang = (i / 14) * math.pi * 2 + (math.random() * 0.25)
+                local rr = math.random(22, 28)
+                local rim = makePart(
+                    Vector3.new(math.random(55, 95) / 10, math.random(35, 65) / 10, math.random(55, 95) / 10),
+                    (i % 3 == 0) and Enum.Material.CrackedLava or Enum.Material.Slate,
+                    (i % 3 == 0) and Color3.fromRGB(190, 65, 18) or Color3.fromRGB(45, 35, 32),
+                    0
+                )
+                rim.CFrame = CFrame.new(impactPos + Vector3.new(math.cos(ang) * rr, 0.6, math.sin(ang) * rr))
+                    * CFrame.Angles(math.random(-35, 35) * 0.01, -ang, math.random(-35, 35) * 0.01)
+                TweenService:Create(rim, TweenInfo.new(7.5, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
             end
 
-            -- Distance-scaled camera shake
+            -- 5. Rising ash & fire plume emitter
+            local plumeEmit = Instance.new("ParticleEmitter")
+            plumeEmit.Rate = 65
+            plumeEmit.Lifetime = NumberRange.new(1.5, 2.8)
+            plumeEmit.Speed = NumberRange.new(18, 42)
+            plumeEmit.SpreadAngle = Vector2.new(28, 28)
+            plumeEmit.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 165, 55)),
+                ColorSequenceKeypoint.new(0.25, Color3.fromRGB(200, 65, 20)),
+                ColorSequenceKeypoint.new(0.6, Color3.fromRGB(45, 38, 36)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 16, 16)),
+            })
+            plumeEmit.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 12),
+                NumberSequenceKeypoint.new(0.5, 26),
+                NumberSequenceKeypoint.new(1, 38),
+            })
+            plumeEmit.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.25),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            plumeEmit.Parent = flashAnchor
+            task.delay(2.2, function()
+                if plumeEmit and plumeEmit.Parent then plumeEmit.Enabled = false end
+            end)
+
+            -- 6. Parabolic flying magma boulders (with gravity arc)
+            for i = 1, 18 do
+                local isHot = (i % 2 == 0)
+                local sz = math.random(22, 52) / 10
+                local rock = makePart(
+                    Vector3.new(sz, sz * 0.85, sz),
+                    isHot and Enum.Material.CrackedLava or Enum.Material.Slate,
+                    isHot and Color3.fromRGB(255, 100, 22) or Color3.fromRGB(50, 38, 34),
+                    0
+                )
+                local ang = (i / 18) * math.pi * 2 + (math.random() * 0.35)
+                local hSpeed = math.random(28, 68)
+                local vSpeed = math.random(36, 72)
+                local startR = impactPos + Vector3.new(0, 2, 0)
+                local vx = math.cos(ang) * hSpeed
+                local vz = math.sin(ang) * hSpeed
+                local rotSpeed = Vector3.new(math.random(-6, 6), math.random(-6, 6), math.random(-6, 6))
+                task.spawn(function()
+                    local t = 0
+                    while t < 1.35 and rock.Parent do
+                        local step = task.wait()
+                        t = t + step
+                        local rx = startR.X + vx * t
+                        local rz = startR.Z + vz * t
+                        local ry = startR.Y + vSpeed * t - 0.5 * 95 * t * t
+                        rock.CFrame = CFrame.new(rx, math.max(impactPos.Y + 0.5, ry), rz)
+                            * CFrame.Angles(rotSpeed.X * t, rotSpeed.Y * t, rotSpeed.Z * t)
+                        if t > 0.75 then
+                            rock.Transparency = (t - 0.75) / 0.6
+                        end
+                    end
+                    pcall(function() rock:Destroy() end)
+                end)
+            end
+
+            -- 7. Automatic Hit & HP Damage for fellow HAMA users inside blast radius
+            local myChar = LocalPlayer.Character
+            local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+            local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+            if myHrp and myHum and myHum.Health > 0 then
+                local hitDist = (myHrp.Position - impactPos).Magnitude
+                if hitDist <= blastRadius then
+                    local falloff = 1 - (hitDist / blastRadius)
+                    local dmg = math.floor(15 + falloff * 70) -- 15 to 85 HP damage
+                    pcall(function()
+                        myHum:TakeDamage(dmg)
+                    end)
+                    -- Outward & upward blast knockback
+                    local away = myHrp.Position - impactPos
+                    if away.Magnitude < 0.5 then away = Vector3.new(1, 0, 0) end
+                    away = Vector3.new(away.Unit.X, 0, away.Unit.Z)
+                    pcall(function()
+                        myHrp.AssemblyLinearVelocity = away * (38 + falloff * 45) + Vector3.new(0, 32 + falloff * 28, 0)
+                    end)
+                    pcall(function()
+                        notify("Meteor Hit!", string.format("Kamu terkena ledakan meteor (-%d HP)!", dmg), C.Red)
+                    end)
+                end
+            end
+
+            -- 8. Distance-scaled camera shake & subtle heat flash
             local cam = workspace.CurrentCamera
             if cam then
                 local dist = (cam.CFrame.Position - impactPos).Magnitude
-                local mag = math.clamp(1 - (dist / 260), 0.15, 1) * 2.2
+                local mag = math.clamp(1 - (dist / 280), 0.2, 1) * 3.0
+                if dist <= 180 then
+                    pcall(function()
+                        local cc = Instance.new("ColorCorrectionEffect")
+                        cc.TintColor = Color3.fromRGB(255, 195, 130)
+                        cc.Brightness = 0.28 * math.clamp(1 - (dist / 180), 0.2, 1)
+                        cc.Parent = Lighting
+                        TweenService:Create(cc, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                            TintColor = Color3.new(1, 1, 1),
+                            Brightness = 0,
+                        }):Play()
+                        task.delay(0.6, function() pcall(function() cc:Destroy() end) end)
+                    end)
+                end
                 task.spawn(function()
-                    for k = 1, 14 do
-                        local fade = (1 - (k / 14)) * mag
+                    for k = 1, 18 do
+                        local fade = (1 - (k / 18)) * mag
                         cam.CFrame = cam.CFrame * CFrame.new(
                             (math.random() - 0.5) * fade,
                             (math.random() - 0.5) * fade,
@@ -29935,8 +30480,8 @@ do
                 end)
             end
 
-            task.delay(6.5, function()
-                if meteorFolder then clearMeteors() end
+            task.delay(8.5, function()
+                if meteorFolder == myFolder then clearMeteors() end
             end)
         end)
     end
@@ -29990,8 +30535,9 @@ do
         end
 
         -- Hubungkan fungsi Owner Panel
-        if isOwner(LocalPlayer) then
+        if HAMA_ACCESS.isPremium(LocalPlayer) then
             (function()
+            if HAMA_ACCESS.isOwner(LocalPlayer) then
             OwnerUI.sendAnnouncement = function(msg, annType)
                 local payload = {
                     msg = msg,
@@ -30020,7 +30566,17 @@ do
                 notify("Announcement", "Banner dihapus", C.Blue)
             end
 
+            end
             OwnerUI.sendFakeBan = function(targetMode, reason)
+                local okQ, rem, qErr = HAMA_ACCESS.tryConsumeQuota("fakeban")
+                if not okQ then
+                    if qErr == "fb_offline" or qErr == "fb_denied" then
+                        notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
+                    else
+                        notify("Premium Limit", "Daily limit reached (3/3 Fake Ban today).", C.Orange)
+                    end
+                    return
+                end
                 local payload = {
                     type = "fakeban",
                     id = NameTag._genId(),
@@ -30032,7 +30588,7 @@ do
                 local ok, info = NameTag._fbSend(NameTag._fbUrl, "PUT", payload)
                 if ok then
                     lastFakeBanId = payload.id
-                    notify("Fake Ban", "Fake Ban dikirim!", C.Green)
+                    notify("Fake Ban", rem == -1 and "Fake Ban sent!" or string.format("Fake Ban sent! (%d/3 left today)", rem), C.Green)
                 else
                     notify("Fake Ban", "Gagal mengirim (" .. tostring(info) .. ")", C.Red)
                 end
@@ -30052,6 +30608,15 @@ do
             end
 
             OwnerUI.sendSky = function(urlOrId, musicId, sfxId)
+                local okQ, rem, qErr = HAMA_ACCESS.tryConsumeQuota("sky")
+                if not okQ then
+                    if qErr == "fb_offline" or qErr == "fb_denied" then
+                        notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
+                    else
+                        notify("Premium Limit", "Daily limit reached (3/3 Sky today).", C.Orange)
+                    end
+                    return
+                end
                 local payload = {
                     id = NameTag._genId(),
                     url = tostring(urlOrId or ""),
@@ -30065,7 +30630,7 @@ do
                     lastSkyId = payload.id
                     NameTag._restoreId()
                     task.spawn(applyCustomSky, payload.url, payload.music, payload.sfx)
-                    notify("Sky", "Sky & audio disinkron ke semua user HAMA!", C.Green)
+                    notify("Sky", rem == -1 and "Sky synced to all users!" or string.format("Sky synced! (%d/3 left today)", rem), C.Green)
                 else
                     notify("Sky", "Gagal mengirim Sky (" .. tostring(info) .. ")", C.Red)
                 end
@@ -30080,6 +30645,15 @@ do
             end
 
             OwnerUI.launchMeteor = function(targetName, pos)
+                local okQ, rem, qErr = HAMA_ACCESS.tryConsumeQuota("meteor")
+                if not okQ then
+                    if qErr == "fb_offline" or qErr == "fb_denied" then
+                        notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
+                    else
+                        notify("Premium Limit", "Daily limit reached (3/3 Meteor today).", C.Orange)
+                    end
+                    return
+                end
                 local payload = {
                     type = "meteor",
                     id = NameTag._genId(),
@@ -30095,7 +30669,7 @@ do
                     lastMeteorId = payload.id
                     NameTag._restoreId()
                     task.spawn(spawnMeteorVFX, pos)
-                    notify("Meteor", "Meteor diluncurkan ke " .. tostring(targetName) .. "!", C.Green)
+                    notify("Meteor", rem == -1 and ("Meteor launched to " .. tostring(targetName) .. "!") or string.format("Meteor launched! (%d/3 left today)", rem), C.Green)
                 else
                     notify("Meteor", "Gagal mengirim Meteor (" .. tostring(info) .. ")", C.Red)
                 end
@@ -30435,8 +31009,8 @@ do
                 local myChar = LocalPlayer.Character
                 local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
                 if not myHrp then
-                    notify("Owner", "Karakter kamu belum siap", C.Orange)
-                    return
+                    notify("Pull", "Karakter kamu belum siap", C.Orange)
+                    return false
                 end
                 local targetPos = myHrp.Position + myHrp.CFrame.LookVector * 3
                 local targetUrl = string.format("%s/hama_commands/%s/%d.json", baseUrl, game.JobId, targetPlr.UserId)
@@ -30451,7 +31025,7 @@ do
                 }
                 if dragEnabled then
                     OwnerUI.selectDragTarget(targetPlr)
-                    return
+                    return true
                 end
                 local ok = pcall(function()
                     httpRequest({
@@ -30462,9 +31036,11 @@ do
                     })
                 end)
                 if ok then
-                    notify("Owner", "Menarik " .. targetPlr.DisplayName .. " (instan)...", C.Green)
+                    notify("Pull", "Menarik " .. targetPlr.DisplayName .. " (instan)...", C.Green)
+                    return true
                 else
-                    notify("Owner", "Gagal mengirim perintah tarik", C.Red)
+                    notify("Pull", "Gagal mengirim perintah tarik", C.Red)
+                    return false
                 end
             end
 
@@ -30472,12 +31048,13 @@ do
                 local count = 0
                 for _, plr in ipairs(Players:GetPlayers()) do
                     if plr ~= LocalPlayer and activeUsers[plr.UserId] then
-                        OwnerUI.pullUser(plr)
-                        count = count + 1
+                        if OwnerUI.pullUser(plr) then
+                            count = count + 1
+                        end
                     end
                 end
                 if count == 0 then
-                    notify("Owner", "Tidak ada pengguna HAMA lain di server ini", C.Orange)
+                    notify("Pull", "Tidak ada pengguna HAMA lain di server ini", C.Orange)
                 end
             end
             end)()
@@ -30585,7 +31162,7 @@ do
                     else
                         local okSJ, sk = pcall(function() return HttpService:JSONDecode(resS.Body) end)
                         if okSJ and type(sk) == "table" and sk.id and sk.url ~= nil and sk.id ~= lastSkyId then
-                            if creatorSet[string.lower(tostring(sk.by or ""))] then
+                            if HAMA_ACCESS.isPremiumName(sk.by) then
                                 lastSkyId = sk.id
                                 NameTag._restoreId()
                                 task.spawn(function()
@@ -30602,7 +31179,7 @@ do
                 end)
                 if okE and type(resE) == "table" and type(resE.Body) == "string" and resE.Body ~= "" and resE.Body ~= "null" then
                     local okEJ, ev = pcall(function() return HttpService:JSONDecode(resE.Body) end)
-                    if okEJ and type(ev) == "table" and ev.id and creatorSet[string.lower(tostring(ev.by or ""))] then
+                    if okEJ and type(ev) == "table" and ev.id and HAMA_ACCESS.isPremiumName(ev.by) then
                         local age = math.abs(os.time() - (tonumber(ev.t) or 0))
                         if ev.type == "meteor" and ev.id ~= lastMeteorId and age <= 120 then
                             lastMeteorId = ev.id
@@ -30646,7 +31223,7 @@ do
                     if okC and type(resC) == "table" and type(resC.Body) == "string" and resC.Body ~= "" and resC.Body ~= "null" then
                         local okJ, cmd = pcall(function() return HttpService:JSONDecode(resC.Body) end)
                         if okJ and type(cmd) == "table" and type(cmd.t) == "number" then
-                            local senderOk = creatorSet[string.lower(tostring(cmd.by or ""))]
+                            local senderOk = HAMA_ACCESS.isPremiumName(cmd.by)
                             if senderOk and (os.time() - cmd.t) <= 20 then
                                 local char = LocalPlayer.Character
                                 local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -30683,10 +31260,22 @@ do
         if not tp then return end
         sectionTitle(tp, 14, "NameTag Pengguna")
         local ntg = newGroup(tp, 15)
-        rowToggle(ntg, "Tampilkan NameTag", "Badge di atas kepala pengguna HAMA", ntOpt.enabled, function(on)
+        local _ntEnTgl
+        _ntEnTgl = rowToggle(ntg, "Tampilkan NameTag", "Hide NameTag requires HAMA Premium", ntOpt.enabled, function(on)
+            if not on and not HAMA_ACCESS.isPremium(LocalPlayer) then
+                if _ntEnTgl then _ntEnTgl.set(true, true) end
+                notifyPremiumLock("Hide NameTag")
+                return
+            end
             NameTag.setEnabled(on)
         end)
-        rowToggle(ntg, "Tampilkan di kepala sendiri", "Lihat badge HAMA di karaktermu sendiri", ntOpt.showSelf, function(on)
+        local _ntSelfTgl
+        _ntSelfTgl = rowToggle(ntg, "Tampilkan di kepala sendiri", "Hide own NameTag requires HAMA Premium", ntOpt.showSelf, function(on)
+            if not on and not HAMA_ACCESS.isPremium(LocalPlayer) then
+                if _ntSelfTgl then _ntSelfTgl.set(true, true) end
+                notifyPremiumLock("Hide NameTag")
+                return
+            end
             NameTag.setShowSelf(on)
         end)
     end)
