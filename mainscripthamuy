@@ -166,42 +166,25 @@ function HAMA_ACCESS.fetchRemoteWhitelist()
     return true, added
 end
 pcall(HAMA_ACCESS.fetchRemoteWhitelist)
-function HAMA_ACCESS._quotaUrl(day)
-    local uid = LocalPlayer and LocalPlayer.UserId or 0
-    return string.format("%s/hama_quota/%s/%d.json", HAMA_ACCESS.fbBase, day, uid)
-end
-function HAMA_ACCESS.getQuotaData()
-    local today = os.date("!%Y-%m-%d")
-    local used = { fakeban = 0, sky = 0, meteor = 0 }
-    if type(isfile) == "function" and type(readfile) == "function" and isfile(HAMA_ACCESS.quotaFile) then
-        local ok, raw = pcall(readfile, HAMA_ACCESS.quotaFile)
-        if ok and type(raw) == "string" and raw ~= "" then
+HAMA_ACCESS.cdFile = "hama_premium_cd.json"
+HAMA_ACCESS.cooldowns = { fakeban = 60, sky = 60, meteor = 60 } -- seconds (pull unlimited)
+HAMA_ACCESS.lastUsed = {}
+do
+    pcall(function()
+        if type(isfile) == "function" and type(readfile) == "function" and isfile(HAMA_ACCESS.cdFile) then
+            local raw = readfile(HAMA_ACCESS.cdFile)
             local okJ, parsed = pcall(function() return HttpService:JSONDecode(raw) end)
-            if okJ and type(parsed) == "table" and parsed.day == today and type(parsed.used) == "table" then
-                for k in pairs(used) do
-                    used[k] = math.max(used[k], tonumber(parsed.used[k]) or 0)
-                end
+            if okJ and type(parsed) == "table" then
+                HAMA_ACCESS.lastUsed = parsed
             end
         end
-    end
-    local fbOk, res = HAMA_ACCESS._http({ Url = HAMA_ACCESS._quotaUrl(today), Method = "GET" })
-    if fbOk and type(res.Body) == "string" and res.Body ~= "" and res.Body ~= "null" then
-        local okJ, parsed = pcall(function() return HttpService:JSONDecode(res.Body) end)
-        if okJ and type(parsed) == "table" then
-            for k in pairs(used) do
-                used[k] = math.max(used[k], tonumber(parsed[k]) or 0)
-            end
-        end
-    end
-    local data = { day = today, used = used, fbOk = fbOk }
-    if fbOk then
-        HAMA_ACCESS.saveQuotaData(data)
-    end
-    return data
+    end)
 end
-function HAMA_ACCESS.saveQuotaData(data)
+function HAMA_ACCESS._saveCd()
     if type(writefile) == "function" then
-        pcall(function() writefile(HAMA_ACCESS.quotaFile, HttpService:JSONEncode({ day = data.day, used = data.used })) end)
+        pcall(function()
+            writefile(HAMA_ACCESS.cdFile, HttpService:JSONEncode(HAMA_ACCESS.lastUsed))
+        end)
     end
 end
 function HAMA_ACCESS.tryConsumeQuota(key)
@@ -211,35 +194,19 @@ function HAMA_ACCESS.tryConsumeQuota(key)
     if not HAMA_ACCESS.isPremium(LocalPlayer) then
         return false, 0, "not_premium"
     end
-    local limit = HAMA_ACCESS.limits[key]
-    if not limit then
+    local cd = HAMA_ACCESS.cooldowns[key]
+    if not cd or cd <= 0 then
         return true, -1, "unlimited"
     end
-    local data = HAMA_ACCESS.getQuotaData()
-    if not data.fbOk then
-        return false, 0, "fb_offline"
+    local now = os.time()
+    local prev = tonumber(HAMA_ACCESS.lastUsed[key]) or 0
+    local remain = cd - (now - prev)
+    if remain > 0 then
+        return false, math.ceil(remain), "cooldown"
     end
-    local cur = tonumber(data.used[key]) or 0
-    if cur >= limit then
-        return false, 0, "limit_reached"
-    end
-    local nextVal = cur + 1
-    data.used[key] = nextVal
-    local putOk = HAMA_ACCESS._http({
-        Url = HAMA_ACCESS._quotaUrl(data.day),
-        Method = "PUT",
-        Headers = { ["Content-Type"] = "application/json" },
-        Body = HttpService:JSONEncode({
-            fakeban = math.floor(tonumber(data.used.fakeban) or 0),
-            sky = math.floor(tonumber(data.used.sky) or 0),
-            meteor = math.floor(tonumber(data.used.meteor) or 0),
-        }),
-    })
-    if not putOk then
-        return false, 0, "fb_denied"
-    end
-    HAMA_ACCESS.saveQuotaData(data)
-    return true, math.max(0, limit - nextVal), "ok"
+    HAMA_ACCESS.lastUsed[key] = now
+    HAMA_ACCESS._saveCd()
+    return true, cd, "ok"
 end
 
 local DISCORD_NAME = "1bian_"
@@ -17416,19 +17383,17 @@ do
                 setText(sitStatus, "Duduk di kursi lain", C.Muted)
                 return
             end
-            if wc.autoGetUp and WB.hSeat then
-                setText(sitStatus, "Berdiri sebentar lagi", C.Orange)
-                if not getUpPending then
-                    getUpPending = true
-                    task.delay(1, function()
-                        getUpPending = false
-                        h.Sit = false
-                        h.Jump = true
-                        stopSeatAnim()
-                        WB.hSeat = nil
-                        WB.cooldownUntil = os.clock() + 2
-                    end)
-                end
+            if wc.autoGetUp and (WB.hSeat or (s and isVehModel(s:FindFirstAncestorOfClass("Model")))) then
+                setText(sitStatus, "Langsung berdiri...", C.Orange)
+                getUpPending = false
+                pcall(function()
+                    h.Sit = false
+                    h.Jump = true
+                    h:ChangeState(Enum.HumanoidStateType.Jumping)
+                end)
+                pcall(stopSeatAnim)
+                WB.hSeat = nil
+                WB.cooldownUntil = os.clock() + 0.35
                 return
             end
             setText(sitStatus, "Duduk di WB", C.Green)
@@ -17486,7 +17451,7 @@ do
         WB.autoSitConn = RunService.Heartbeat:Connect(function()
             if not WB.autoSit or sitBusy then return end
             local now = os.clock()
-            if now - lastScan < 0.25 then return end
+            if now - lastScan < 0.05 then return end
             lastScan = now
             local ok, err = pcall(sitStep)
             if not ok then
@@ -24874,7 +24839,7 @@ local OwnerUI = { onUsersUpdate = nil }
         local perksGrp = newGroup(page, o())
         local perks = {
             { "WB & Nexus VR Tabs", "Full access to both locked tabs" },
-            { "Server Troll Tools", "Fake Ban, Sky & Meteor (3x/day) + Unlimited Pull" },
+            { "Server Troll Tools", "Fake Ban, Sky & Meteor (60s CD) + Unlimited Pull" },
             { "3D Pet System", "Spawn and ride custom 3D pets" },
             { "Partner & Carry", "Spawn avatar partner and carry styles" },
             { "NameTag Perks", "Hide NameTag + HAMA PREMIUM badge" },
@@ -24957,7 +24922,7 @@ local OwnerUI = { onUsersUpdate = nil }
 
         return
     end
-    pageHeader(page, o(), "Premium Panel", HAMA_ACCESS.isOwner(LocalPlayer) and "Owner access (unlimited)" or "Daily limits: 3x Fake Ban / Sky / Meteor (Pull unlimited)")
+    pageHeader(page, o(), "Premium Panel", HAMA_ACCESS.isOwner(LocalPlayer) and "Owner access (unlimited)" or "Cooldown: 60s Fake Ban / Sky / Meteor (Pull unlimited)")
 
     --// Create separate Owner-only tab for Announcement
     if HAMA_ACCESS.isOwner(LocalPlayer) then
@@ -26825,12 +26790,55 @@ end)()
         end
     end
 
+    local itemListOpen = false
     local function renderItems()
         if itemsGroup then
             itemsGroup:Destroy()
         end
         itemsGroup = newGroup(page, ITEMS_ORDER)
         itemToggles = {}
+
+        local itDdHdr = create("TextButton", {
+            Size = UDim2.new(1, 0, 0, 42),
+            BackgroundTransparency = 1,
+            AutoButtonColor = false,
+            Text = "",
+            LayoutOrder = 1,
+            Parent = itemsGroup,
+        })
+        label({
+            Position = UDim2.new(0, 14, 0, 0),
+            Size = UDim2.new(0.7, 0, 1, 0),
+            Text = string.format("Daftar Item (%d)", #Items),
+            TextSize = 13,
+            Font = F.Medium,
+            Parent = itDdHdr,
+        })
+        local itDdArrow = label({
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -14, 0.5, 0),
+            Size = UDim2.fromOffset(56, 20),
+            Text = itemListOpen and "Close ^" or "Open v",
+            TextSize = 11,
+            Font = F.Semi,
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            TextXAlignment = Enum.TextXAlignment.Right,
+            Parent = itDdHdr,
+        })
+        local itDdBox = create("Frame", {
+            LayoutOrder = 2,
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Visible = itemListOpen,
+            Parent = itemsGroup,
+        })
+        create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = itDdBox })
+        itDdHdr.MouseButton1Click:Connect(function()
+            itemListOpen = not itemListOpen
+            itDdBox.Visible = itemListOpen
+            itDdArrow.Text = itemListOpen and "Close ^" or "Open v"
+        end)
 
         for _, c in ipairs(ddDrawer:GetChildren()) do
             if c:IsA("GuiObject") then c:Destroy() end
@@ -26840,7 +26848,7 @@ end)()
         for i, item in ipairs(Items) do
             ensureConfig(item.Name)
             local tog
-            tog = rowToggle(itemsGroup, item.Name, nil, ActiveItems[item.Name] ~= nil, function(on)
+            tog = rowToggle(itDdBox, item.Name, nil, ActiveItems[item.Name] ~= nil, function(on)
                 if on then
                     if attachItemLocal(item) then
                         Selected = item.Name
@@ -27320,7 +27328,10 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
-                "Added Premium prank tools",
+                "Added Fly V2 floating UI & keybind",
+                "Switched Premium limits to cooldown",
+        "Added Larping item dropdown & WB fixes",
+        "Added Premium prank tools",
         "Upgraded meteor visuals & impact",
         "Added Premium access & badge",
                 "Fixed script loading on executors",
@@ -29307,10 +29318,11 @@ do
 
     local function roleOf(plr)
         if not plr then return nil end
-        if isOwner(plr) then return "owner" end
-        if HAMA_ACCESS.isPremium(plr) then return "premium" end
-        if plr == LocalPlayer then return "user" end
-        if activeUsers[plr.UserId] then return "user" end
+        if plr == LocalPlayer or activeUsers[plr.UserId] then
+            if isOwner(plr) then return "owner" end
+            if HAMA_ACCESS.isPremium(plr) then return "premium" end
+            return "user"
+        end
         return nil
     end
 
@@ -30988,7 +31000,7 @@ do
                     if qErr == "fb_offline" or qErr == "fb_denied" then
                         notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
                     else
-                        notify("Premium Limit", "Daily limit reached (3/3 Fake Ban today).", C.Orange)
+                        notify("Cooldown", string.format("Wait %ds before using Fake Ban again.", rem), C.Orange)
                     end
                     return
                 end
@@ -31003,7 +31015,7 @@ do
                 local ok, info = NameTag._fbSend(NameTag._fbUrl, "PUT", payload)
                 if ok then
                     lastFakeBanId = payload.id
-                    notify("Fake Ban", rem == -1 and "Fake Ban sent!" or string.format("Fake Ban sent! (%d/3 left today)", rem), C.Green)
+                    notify("Fake Ban", rem == -1 and "Fake Ban sent!" or string.format("Fake Ban sent! (%ds cooldown)", rem), C.Green)
                 else
                     notify("Fake Ban", "Gagal mengirim (" .. tostring(info) .. ")", C.Red)
                 end
@@ -31046,7 +31058,7 @@ do
                     if qErr == "fb_offline" or qErr == "fb_denied" then
                         notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
                     else
-                        notify("Premium Limit", "Daily limit reached (3/3 Sky today).", C.Orange)
+                        notify("Cooldown", string.format("Wait %ds before using Sky again.", rem), C.Orange)
                     end
                     return
                 end
@@ -31063,7 +31075,7 @@ do
                     lastSkyId = payload.id
                     NameTag._restoreId()
                     task.spawn(applyCustomSky, payload.url, payload.music, payload.sfx)
-                    notify("Sky", rem == -1 and "Sky synced to all users!" or string.format("Sky synced! (%d/3 left today)", rem), C.Green)
+                    notify("Sky", rem == -1 and "Sky synced to all users!" or string.format("Sky synced! (%ds cooldown)", rem), C.Green)
                 else
                     notify("Sky", "Gagal mengirim Sky (" .. tostring(info) .. ")", C.Red)
                 end
@@ -31083,7 +31095,7 @@ do
                     if qErr == "fb_offline" or qErr == "fb_denied" then
                         notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
                     else
-                        notify("Premium Limit", "Daily limit reached (3/3 Meteor today).", C.Orange)
+                        notify("Cooldown", string.format("Wait %ds before using Meteor again.", rem), C.Orange)
                     end
                     return
                 end
@@ -31102,7 +31114,7 @@ do
                     lastMeteorId = payload.id
                     NameTag._restoreId()
                     task.spawn(spawnMeteorVFX, pos)
-                    notify("Meteor", rem == -1 and ("Meteor launched to " .. tostring(targetName) .. "!") or string.format("Meteor launched! (%d/3 left today)", rem), C.Green)
+                    notify("Meteor", rem == -1 and ("Meteor launched to " .. tostring(targetName) .. "!") or string.format("Meteor launched! (%ds cooldown)", rem), C.Green)
                 else
                     notify("Meteor", "Gagal mengirim Meteor (" .. tostring(info) .. ")", C.Red)
                 end
@@ -32440,6 +32452,12 @@ local FlyV2 = { shutdown = function() end }
     local impactShakeAmt = 0
     local lastShakeOffset = CFrame.identity
     local flyToggleApi = nil
+    local flyFloatRefresh = nil
+    local function syncFlyFloat()
+        if flyFloatRefresh then
+            pcall(flyFloatRefresh)
+        end
+    end
 
     local ControlModule
     pcall(function()
@@ -32966,6 +32984,7 @@ local FlyV2 = { shutdown = function() end }
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         if not hrp or not hum then
             if flyToggleApi then flyToggleApi.set(false, true) end
+            syncFlyFloat()
             return
         end
 
@@ -33099,7 +33118,12 @@ local FlyV2 = { shutdown = function() end }
     sectionTitle(page, 2, "Kontrol")
     local ctrlGroup = newGroup(page, 3)
 
-    flyToggleApi = rowToggle(ctrlGroup, "Fly V2 (Hero)", "Takeoff, landing kawah 3D (daratan only), auto-resume & kamera smooth", false, function(on)
+    local flyFloatGui = nil
+    local flyFloatToggle = nil
+    local flyFloatDragConns = {}
+
+
+    local function setFlyV2State(on, syncMain)
         flyEnabled = on and true or false
         if flyEnabled then
             startHeroFly()
@@ -33107,6 +33131,319 @@ local FlyV2 = { shutdown = function() end }
             isLanded = false
             disconnectLandedWatcher()
             stopHeroFly(false)
+        end
+        if syncMain and flyToggleApi then
+            flyToggleApi.set(flyEnabled, true)
+        end
+        syncFlyFloat()
+    end
+
+    local function destroyFlyFloatGui()
+        for _, c in ipairs(flyFloatDragConns) do
+            pcall(function() c:Disconnect() end)
+        end
+        table.clear(flyFloatDragConns)
+        flyFloatRefresh = nil
+        if flyFloatGui then
+            pcall(function() flyFloatGui:Destroy() end)
+            flyFloatGui = nil
+        end
+    end
+
+    local function createFlyFloatGui()
+        if flyFloatGui and flyFloatGui.Parent then
+            flyFloatGui.Enabled = true
+            syncFlyFloat()
+            return
+        end
+        destroyFlyFloatGui()
+
+        local parentGui = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui")
+        flyFloatGui = Instance.new("ScreenGui")
+        flyFloatGui.Name = "HAMA_FlyV2MiniUI"
+        flyFloatGui.ResetOnSpawn = false
+        flyFloatGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        pcall(function() flyFloatGui.Parent = parentGui end)
+        if not flyFloatGui.Parent then
+            flyFloatGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+        end
+
+        local CARD_W, CARD_H = 180, 66
+        local PAD = 6
+
+        local function getViewport()
+            local cam = workspace.CurrentCamera
+            return (cam and cam.ViewportSize) or Vector2.new(1280, 720)
+        end
+
+        local function clampPos(x, y)
+            local vp = getViewport()
+            local maxX = math.max(PAD, vp.X - CARD_W - PAD)
+            local maxY = math.max(PAD, vp.Y - CARD_H - PAD)
+            return math.clamp(x, PAD, maxX), math.clamp(y, PAD, maxY)
+        end
+
+        local initX, initY = clampPos(18, math.floor((getViewport().Y - CARD_H) * 0.5) + 78)
+
+        local card = create("Frame", {
+            Name = "FlyV2Card",
+            AnchorPoint = Vector2.new(0, 0),
+            Position = UDim2.fromOffset(initX, initY),
+            Size = UDim2.fromOffset(CARD_W, CARD_H),
+            BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+            BackgroundTransparency = 0.08,
+            BorderSizePixel = 0,
+            Active = true,
+            Parent = flyFloatGui,
+        })
+        corner(card, 12)
+        create("UIStroke", {
+            Color = Color3.fromRGB(255, 255, 255),
+            Transparency = 0.78,
+            Thickness = 1,
+            Parent = card,
+        })
+
+        local topBar = create("Frame", {
+            Size = UDim2.new(1, 0, 0, 24),
+            BackgroundTransparency = 1,
+            Parent = card,
+        })
+        label({
+            Position = UDim2.fromOffset(10, 0),
+            Size = UDim2.new(1, -34, 1, 0),
+            Text = "Fly V2",
+            TextSize = 11,
+            Font = F.Semi,
+            TextColor3 = Color3.fromRGB(205, 205, 215),
+            Parent = topBar,
+        })
+
+        local closeBtn = create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -6, 0.5, 0),
+            Size = UDim2.fromOffset(18, 18),
+            BackgroundColor3 = C.Cell2,
+            BorderSizePixel = 0,
+            Text = "X",
+            TextSize = 10,
+            Font = F.Bold,
+            TextColor3 = C.White,
+            AutoButtonColor = false,
+            Parent = topBar,
+        })
+        corner(closeBtn, 6)
+        closeBtn.MouseButton1Click:Connect(function()
+            if playUiSfx then pcall(playUiSfx, "click") end
+            destroyFlyFloatGui()
+            if flyFloatToggle and flyFloatToggle.set then
+                flyFloatToggle.set(false, true)
+            end
+        end)
+
+        local toggleRow = create("Frame", {
+            Position = UDim2.fromOffset(10, 28),
+            Size = UDim2.new(1, -20, 0, 28),
+            BackgroundTransparency = 1,
+            Parent = card,
+        })
+        label({
+            Position = UDim2.fromOffset(0, 0),
+            Size = UDim2.new(1, -54, 1, 0),
+            Text = "Toggle Fly",
+            TextSize = 12,
+            Font = F.Semi,
+            TextColor3 = C.White,
+            Parent = toggleRow,
+        })
+
+        local pillBtn = create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, 0, 0.5, 0),
+            Size = UDim2.fromOffset(44, 24),
+            BackgroundColor3 = flyEnabled and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(58, 58, 66),
+            BorderSizePixel = 0,
+            Text = "",
+            AutoButtonColor = false,
+            Parent = toggleRow,
+        })
+        corner(pillBtn, 12)
+
+        local knob = create("Frame", {
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = flyEnabled and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+            Size = UDim2.fromOffset(18, 18),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BorderSizePixel = 0,
+            Parent = pillBtn,
+        })
+        corner(knob, 9)
+
+        flyFloatRefresh = function()
+            if not pillBtn or not pillBtn.Parent then return end
+            tween(pillBtn, {
+                BackgroundColor3 = flyEnabled and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(58, 58, 66),
+            }, 0.14)
+            tween(knob, {
+                Position = flyEnabled and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+            }, 0.14)
+        end
+
+        pillBtn.MouseButton1Click:Connect(function()
+            if playUiSfx then pcall(playUiSfx, "click") end
+            setFlyV2State(not flyEnabled, true)
+        end)
+
+        local dragging = false
+        local dragInput, dragStart, startPos
+        table.insert(flyFloatDragConns, card.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = inp.Position
+                startPos = card.Position
+                local endConn
+                endConn = inp.Changed:Connect(function()
+                    if inp.UserInputState == Enum.UserInputState.End then
+                        dragging = false
+                        if endConn then endConn:Disconnect() end
+                    end
+                end)
+            end
+        end))
+        table.insert(flyFloatDragConns, card.InputChanged:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+                dragInput = inp
+            end
+        end))
+        table.insert(flyFloatDragConns, UserInputService.InputChanged:Connect(function(inp)
+            if inp == dragInput and dragging then
+                local delta = inp.Position - dragStart
+                local cx, cy = clampPos(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
+                card.Position = UDim2.fromOffset(cx, cy)
+            end
+        end))
+        local cam = workspace.CurrentCamera
+        if cam then
+            table.insert(flyFloatDragConns, cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                if card and card.Parent then
+                    local cx, cy = clampPos(card.Position.X.Offset, card.Position.Y.Offset)
+                    card.Position = UDim2.fromOffset(cx, cy)
+                end
+            end))
+        end
+    end
+
+    flyToggleApi = rowToggle(ctrlGroup, "Fly V2 (Hero)", "Takeoff, landing kawah 3D (daratan only), auto-resume & kamera smooth", false, function(on)
+        setFlyV2State(on, false)
+    end)
+
+    flyFloatToggle = rowToggle(ctrlGroup, "Floating Fly V2 UI", "Show a compact floating toggle switch", false, function(on)
+        if on then
+            createFlyFloatGui()
+        else
+            destroyFlyFloatGui()
+        end
+    end)
+
+    -- Fly V2 Keybind (default: empty / None)
+    local savedFlyKey = (Settings and Settings.data and type(Settings.data.flyV2Keybind) == "string") and Settings.data.flyV2Keybind or ""
+    local flyV2KeyCode = (savedFlyKey ~= "" and Enum.KeyCode[savedFlyKey]) or nil
+    local listeningFlyKey = false
+
+    local flyKbRow = newRow(ctrlGroup, 44)
+    label({
+        Position = UDim2.new(0, 14, 0, 0),
+        Size = UDim2.new(0.55, 0, 1, 0),
+        Text = "Fly V2 Keybind",
+        TextSize = 13,
+        Font = F.Medium,
+        Parent = flyKbRow,
+    })
+    local flyKbClearBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -14, 0.5, 0),
+        Size = UDim2.fromOffset(26, 26),
+        BackgroundColor3 = C.Press,
+        AutoButtonColor = false,
+        Text = "X",
+        TextColor3 = C.Sub,
+        TextSize = 11,
+        Font = F.Bold,
+        Parent = flyKbRow,
+    })
+    corner(flyKbClearBtn, 7)
+
+    local flyKbBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -46, 0.5, 0),
+        Size = UDim2.fromOffset(96, 26),
+        BackgroundColor3 = C.Cell2,
+        AutoButtonColor = false,
+        Text = flyV2KeyCode and flyV2KeyCode.Name or "None",
+        TextColor3 = flyV2KeyCode and C.Blue or C.Sub,
+        TextSize = 12,
+        Font = F.Bold,
+        Parent = flyKbRow,
+    })
+    corner(flyKbBtn, 7)
+    create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.82, Thickness = 1, Parent = flyKbBtn })
+
+    local function updateFlyKbVisual()
+        flyKbBtn.Text = flyV2KeyCode and flyV2KeyCode.Name or "None"
+        flyKbBtn.TextColor3 = flyV2KeyCode and C.Blue or C.Sub
+    end
+
+    flyKbBtn.MouseButton1Click:Connect(function()
+        if playUiSfx then pcall(playUiSfx, "click") end
+        listeningFlyKey = true
+        flyKbBtn.Text = "Press..."
+        flyKbBtn.TextColor3 = C.Orange
+    end)
+
+    flyKbClearBtn.MouseButton1Click:Connect(function()
+        if playUiSfx then pcall(playUiSfx, "click") end
+        listeningFlyKey = false
+        flyV2KeyCode = nil
+        if Settings and Settings.set then
+            Settings.set("flyV2Keybind", "")
+        end
+        updateFlyKbVisual()
+        notify("Fly V2 Keybind", "Keybind cleared", C.Blue)
+    end)
+
+    local flyKbConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if listeningFlyKey then
+            if input.UserInputType == Enum.UserInputType.Keyboard then
+                if input.KeyCode == Enum.KeyCode.Escape then
+                    listeningFlyKey = false
+                    updateFlyKbVisual()
+                    return
+                end
+                if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Delete then
+                    listeningFlyKey = false
+                    flyV2KeyCode = nil
+                    if Settings and Settings.set then
+                        Settings.set("flyV2Keybind", "")
+                    end
+                    updateFlyKbVisual()
+                    notify("Fly V2 Keybind", "Keybind cleared", C.Blue)
+                    return
+                end
+                if input.KeyCode ~= Enum.KeyCode.Unknown then
+                    flyV2KeyCode = input.KeyCode
+                    if Settings and Settings.set then
+                        Settings.set("flyV2Keybind", flyV2KeyCode.Name)
+                    end
+                    listeningFlyKey = false
+                    updateFlyKbVisual()
+                    notify("Fly V2 Keybind", "Set to " .. flyV2KeyCode.Name, C.Green)
+                end
+            end
+            return
+        end
+        if gameProcessed then return end
+        if flyV2KeyCode and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == flyV2KeyCode then
+            setFlyV2State(not flyEnabled, true)
         end
     end)
 
@@ -33361,6 +33698,7 @@ local FlyV2 = { shutdown = function() end }
         tracks = {}
         activeChar = nil
         if flyToggleApi then flyToggleApi.set(false, true) end
+            syncFlyFloat()
     end)
 
     FlyV2.shutdown = function()
@@ -33375,6 +33713,8 @@ local FlyV2 = { shutdown = function() end }
         updateScreenWind(0, 0)
         stopAllTracks(0.1)
         if charConn then pcall(function() charConn:Disconnect() end) charConn = nil end
+        if flyKbConn then pcall(function() flyKbConn:Disconnect() end) flyKbConn = nil end
+        pcall(destroyFlyFloatGui)
         pcall(function() windGui:Destroy() end)
     end
 end)()
