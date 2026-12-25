@@ -248,23 +248,124 @@ local DISCORD_INVITE = "https://discord.gg/HAhRAx7THS"
 --// =====================================================================
 --// SAVED SETTINGS (theme, snow, anti afk) - stored in a workspace file
 --// =====================================================================
-local SETTINGS_FILE = "HamaUniversal_settings.json"
+local SETTINGS_FILE = "hama_cfg.dat"
 local Settings = { data = {} }
 do
-    local ok, text = pcall(function()
-        if typeof(isfile) == "function" and typeof(readfile) == "function" and isfile(SETTINGS_FILE) then
-            return readfile(SETTINGS_FILE)
+    local OLD_FILE = "HamaUniversal_settings.json"
+    local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    local KEY = "HAMA_CFG_K92x!v4"
+    local MAGIC = "HC1:"
+
+    local function xorBytes(str)
+        local out = table.create(#str)
+        local kLen = #KEY
+        for i = 1, #str do
+            local kb = string.byte(KEY, ((i - 1) % kLen) + 1)
+            out[i] = string.char(bit32.bxor(string.byte(str, i), kb))
         end
-        return nil
-    end)
-    if ok and type(text) == "string" and text ~= "" then
-        local ok2, data = pcall(function()
-            return HttpService:JSONDecode(text)
-        end)
-        if ok2 and type(data) == "table" then
-            Settings.data = data
-        end
+        return table.concat(out)
     end
+
+    local function b64enc(data)
+        local out = {}
+        local len = #data
+        for i = 1, len, 3 do
+            local b1 = string.byte(data, i) or 0
+            local b2 = string.byte(data, i + 1) or 0
+            local b3 = string.byte(data, i + 2) or 0
+            local n = bit32.lshift(b1, 16) + bit32.lshift(b2, 8) + b3
+            local c1 = bit32.band(bit32.rshift(n, 18), 63) + 1
+            local c2 = bit32.band(bit32.rshift(n, 12), 63) + 1
+            local c3 = bit32.band(bit32.rshift(n, 6), 63) + 1
+            local c4 = bit32.band(n, 63) + 1
+            out[#out + 1] = string.sub(B64, c1, c1)
+                .. string.sub(B64, c2, c2)
+                .. ((i + 1 <= len) and string.sub(B64, c3, c3) or "=")
+                .. ((i + 2 <= len) and string.sub(B64, c4, c4) or "=")
+        end
+        return table.concat(out)
+    end
+
+    local function b64dec(data)
+        local map = {}
+        for i = 1, #B64 do
+            map[string.sub(B64, i, i)] = i - 1
+        end
+        local out = {}
+        data = string.gsub(data, "[^A-Za-z0-9+/=]", "")
+        for i = 1, #data, 4 do
+            local s1 = string.sub(data, i, i)
+            local s2 = string.sub(data, i + 1, i + 1)
+            local s3 = string.sub(data, i + 2, i + 2)
+            local s4 = string.sub(data, i + 3, i + 3)
+            local c1, c2 = map[s1], map[s2]
+            if not c1 or not c2 then break end
+            local c3 = map[s3] or 0
+            local c4 = map[s4] or 0
+            local n = bit32.lshift(c1, 18) + bit32.lshift(c2, 12) + bit32.lshift(c3, 6) + c4
+            out[#out + 1] = string.char(bit32.band(bit32.rshift(n, 16), 255))
+            if s3 ~= "=" and s3 ~= "" then
+                out[#out + 1] = string.char(bit32.band(bit32.rshift(n, 8), 255))
+            end
+            if s4 ~= "=" and s4 ~= "" then
+                out[#out + 1] = string.char(bit32.band(n, 255))
+            end
+        end
+        return table.concat(out)
+    end
+
+    function Settings._enc(tbl)
+        local raw = HttpService:JSONEncode(tbl)
+        return MAGIC .. b64enc(xorBytes(raw))
+    end
+
+    function Settings._dec(text)
+        if type(text) ~= "string" or text == "" then return nil end
+        local jsonStr = nil
+        if string.sub(text, 1, #MAGIC) == MAGIC then
+            local okX, resX = pcall(function()
+                return xorBytes(b64dec(string.sub(text, #MAGIC + 1)))
+            end)
+            if okX then jsonStr = resX end
+        else
+            jsonStr = text
+        end
+        if not jsonStr then return nil end
+        local okJ, data = pcall(function()
+            return HttpService:JSONDecode(jsonStr)
+        end)
+        if okJ and type(data) == "table" then return data end
+        return nil
+    end
+
+    local loadedNew = false
+    pcall(function()
+        if typeof(isfile) == "function" and typeof(readfile) == "function" and isfile(SETTINGS_FILE) then
+            local decoded = Settings._dec(readfile(SETTINGS_FILE))
+            if decoded then
+                Settings.data = decoded
+                loadedNew = true
+            end
+        end
+    end)
+
+    -- Auto-migrate & delete old plain-text HamaUniversal_settings.json
+    pcall(function()
+        if typeof(isfile) == "function" and isfile(OLD_FILE) then
+            if not loadedNew and typeof(readfile) == "function" then
+                local oldData = Settings._dec(readfile(OLD_FILE))
+                if oldData then
+                    Settings.data = oldData
+                    if typeof(writefile) == "function" then
+                        pcall(writefile, SETTINGS_FILE, Settings._enc(Settings.data))
+                    end
+                end
+            end
+            if typeof(delfile) == "function" then
+                pcall(delfile, OLD_FILE)
+            end
+        end
+    end)
 end
 local settingsStamp = 0
 function Settings.save()
@@ -274,7 +375,7 @@ function Settings.save()
     task.delay(0.6, function()
         if stamp ~= settingsStamp then return end
         pcall(function()
-            writefile(SETTINGS_FILE, HttpService:JSONEncode(Settings.data))
+            writefile(SETTINGS_FILE, Settings._enc(Settings.data))
         end)
     end)
 end
@@ -31493,6 +31594,14 @@ do
             end)()
         end
 
+        -- Cache current map name once for Live Monitor dashboard
+        if not NameTag._mapName then
+            local okM, infoM = pcall(function()
+                return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+            end)
+            NameTag._mapName = (okM and type(infoM) == "table" and type(infoM.Name) == "string" and infoM.Name ~= "") and infoM.Name or ("Place " .. tostring(game.PlaceId))
+        end
+
         -- Loop 1: Presence heartbeat + daftar user (setiap 15 detik)
         task.spawn(function()
             while syncRunning do
@@ -31501,7 +31610,14 @@ do
                         Url = myUrl,
                         Method = "PUT",
                         Headers = { ["Content-Type"] = "application/json" },
-                        Body = HttpService:JSONEncode({ r = myRole, t = os.time() }),
+                        Body = HttpService:JSONEncode({
+                            r = myRole,
+                            t = os.time(),
+                            u = LocalPlayer.Name,
+                            p = HAMA_ACCESS.isPremium(LocalPlayer) == true,
+                            m = NameTag._mapName or "Unknown Map",
+                            pid = game.PlaceId,
+                        }),
                     })
                 end)
 
