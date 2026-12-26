@@ -184,7 +184,31 @@ function HAMA_ACCESS.fetchRemoteWhitelist()
     end
     return false, 0
 end
-pcall(HAMA_ACCESS.fetchRemoteWhitelist)
+-- Non-blocking whitelist load for Delta/mobile executors (instant local cache + async refresh)
+do
+    local wlCacheFile = "hama_wl_cache.json"
+    pcall(function()
+        if type(isfile) == "function" and type(readfile) == "function" and isfile(wlCacheFile) then
+            local raw = readfile(wlCacheFile)
+            local okJ, parsed = pcall(function() return HttpService:JSONDecode(raw) end)
+            if okJ and type(parsed) == "table" then
+                for k, v in pairs(parsed) do
+                    if v == true and type(k) == "string" then
+                        HAMA_ACCESS.premiumSet[k] = true
+                    end
+                end
+            end
+        end
+    end)
+    task.spawn(function()
+        local okW = pcall(HAMA_ACCESS.fetchRemoteWhitelist)
+        if okW and type(writefile) == "function" then
+            pcall(function()
+                writefile(wlCacheFile, HttpService:JSONEncode(HAMA_ACCESS.premiumSet))
+            end)
+        end
+    end)
+end
 HAMA_ACCESS.cdFile = "hama_premium_cd.json"
 HAMA_ACCESS.cooldowns = { fakeban = 60, meteor = 60, pull = 120 } -- seconds
 HAMA_ACCESS.dailyLimits = { sky = 3 } -- server-enforced per UTC day
@@ -2973,6 +2997,187 @@ do
     stopSpectateBtn.MouseButton1Click:Connect(function()
         Spectate.stop()
     end)
+
+    -- Player Info Card (Inspect Cepat)
+    do
+        local infoGui = nil
+        local infoConn = nil
+        local infoTarget = nil
+
+        local function destroyInfoCard()
+            if infoConn then pcall(function() infoConn:Disconnect() end) infoConn = nil end
+            if infoGui then pcall(function() infoGui:Destroy() end) infoGui = nil end
+            infoTarget = nil
+        end
+
+        local function openInfoCard(plr)
+            if not plr then
+                notify("Inspect", "Select a player first.", C.Orange)
+                return
+            end
+            destroyInfoCard()
+            infoTarget = plr
+            infoGui = Instance.new("ScreenGui")
+            infoGui.Name = "HAMA_PlayerInfoGui"
+            infoGui.ResetOnSpawn = false
+            infoGui.DisplayOrder = 48
+            infoGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+            pcall(function() infoGui.Parent = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui") end)
+            if not infoGui.Parent then infoGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+            local card = create("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                Size = UDim2.fromOffset(248, 166),
+                BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+                BackgroundTransparency = 0.06,
+                BorderSizePixel = 0,
+                Active = true,
+                Parent = infoGui,
+            })
+            corner(card, 14)
+            create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.78, Thickness = 1, Parent = card })
+
+            label({
+                Position = UDim2.fromOffset(14, 10),
+                Size = UDim2.new(1, -44, 0, 20),
+                Text = plr.DisplayName,
+                TextSize = 14,
+                Font = F.Bold,
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                Parent = card,
+            })
+            label({
+                Position = UDim2.fromOffset(14, 29),
+                Size = UDim2.new(1, -44, 0, 16),
+                Text = "@" .. plr.Name,
+                TextSize = 11,
+                Font = F.Medium,
+                TextColor3 = Color3.fromRGB(165, 165, 178),
+                Parent = card,
+            })
+            local closeB = create("TextButton", {
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -10, 0, 10),
+                Size = UDim2.fromOffset(22, 22),
+                BackgroundColor3 = C.Cell2,
+                AutoButtonColor = false,
+                Text = "X",
+                TextSize = 11,
+                Font = F.Bold,
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                Parent = card,
+            })
+            corner(closeB, 6)
+            closeB.MouseButton1Click:Connect(destroyInfoCard)
+
+            label({
+                Position = UDim2.fromOffset(14, 56),
+                Size = UDim2.new(1, -28, 0, 18),
+                Text = string.format("Account Age: %d days", tonumber(plr.AccountAge) or 0),
+                TextSize = 12,
+                Font = F.Medium,
+                TextColor3 = Color3.fromRGB(215, 215, 225),
+                Parent = card,
+            })
+            label({
+                Position = UDim2.fromOffset(14, 76),
+                Size = UDim2.new(1, -28, 0, 18),
+                Text = "User ID: " .. tostring(plr.UserId),
+                TextSize = 12,
+                Font = F.Medium,
+                TextColor3 = Color3.fromRGB(215, 215, 225),
+                Parent = card,
+            })
+            local distLbl = label({
+                Position = UDim2.fromOffset(14, 96),
+                Size = UDim2.new(1, -28, 0, 18),
+                Text = "Distance: -- studs",
+                TextSize = 12,
+                Font = F.Semi,
+                TextColor3 = Color3.fromRGB(145, 235, 175),
+                Parent = card,
+            })
+
+            local tpQuick = create("TextButton", {
+                Position = UDim2.fromOffset(14, 126),
+                Size = UDim2.fromOffset(104, 28),
+                BackgroundColor3 = Color3.fromRGB(238, 238, 242),
+                AutoButtonColor = false,
+                Text = "Teleport",
+                TextSize = 12,
+                Font = F.Bold,
+                TextColor3 = Color3.fromRGB(16, 16, 20),
+                Parent = card,
+            })
+            corner(tpQuick, 8)
+            tpQuick.MouseButton1Click:Connect(function()
+                local mc = LocalPlayer.Character
+                local tc = plr.Character
+                local mh = mc and mc:FindFirstChild("HumanoidRootPart")
+                local th = tc and tc:FindFirstChild("HumanoidRootPart")
+                if mh and th then
+                    mh.CFrame = th.CFrame * CFrame.new(0, 0, -3)
+                end
+            end)
+
+            local spQuick = create("TextButton", {
+                Position = UDim2.fromOffset(128, 126),
+                Size = UDim2.fromOffset(106, 28),
+                BackgroundColor3 = C.Cell2,
+                AutoButtonColor = false,
+                Text = "Spectate",
+                TextSize = 12,
+                Font = F.Semi,
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                Parent = card,
+            })
+            corner(spQuick, 8)
+            create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.8, Thickness = 1, Parent = spQuick })
+            spQuick.MouseButton1Click:Connect(function()
+                local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+                local cam = Workspace.CurrentCamera
+                if hum and cam then
+                    if not isSpectating then
+                        savedCameraType = cam.CameraType
+                        savedCameraSubject = cam.CameraSubject
+                    end
+                    cam.CameraSubject = hum
+                    cam.CameraType = Enum.CameraType.Custom
+                    isSpectating = true
+                    selected = plr
+                end
+            end)
+
+            makeDraggable(card, card)
+
+            local tickAcc = 0
+            infoConn = RunService.Heartbeat:Connect(function(dt)
+                tickAcc = tickAcc + dt
+                if tickAcc < 0.2 then return end
+                tickAcc = 0
+                if not infoTarget or not infoTarget.Parent then
+                    destroyInfoCard()
+                    return
+                end
+                local mc = LocalPlayer.Character
+                local tc = infoTarget.Character
+                local mh = mc and mc:FindFirstChild("HumanoidRootPart")
+                local th = tc and tc:FindFirstChild("HumanoidRootPart")
+                if mh and th then
+                    distLbl.Text = string.format("Distance: %d studs", math.floor((mh.Position - th.Position).Magnitude + 0.5))
+                else
+                    distLbl.Text = "Distance: -- studs"
+                end
+            end)
+        end
+
+        sectionTitle(page, o(), "Inspect")
+        local insG = newGroup(page, o())
+        rowButton(insG, "Player Info Card", function()
+            openInfoCard(selected)
+        end)
+    end
 
     -- Stop spectating automatically if the target leaves the server or our character respawns
     track(Players.PlayerRemoving:Connect(function(plr)
@@ -8153,6 +8358,136 @@ end
     end, "red")
 
     --// ---------- presets ----------
+    -- Ambient Weather Lokal (Rain / Snow / Fireflies)
+    do
+        local wPart = nil
+        local wEmitter = nil
+        local wConn = nil
+
+        local function clearWeather()
+            if wConn then pcall(function() wConn:Disconnect() end) wConn = nil end
+            if wPart then pcall(function() wPart:Destroy() end) wPart = nil end
+            wEmitter = nil
+        end
+
+        local function setWeather(mode)
+            clearWeather()
+            if mode == "Off" then return end
+
+            wPart = Instance.new("Part")
+            wPart.Name = "HAMA_AmbientWeather"
+            wPart.Anchored = true
+            wPart.CanCollide = false
+            wPart.CanTouch = false
+            wPart.CanQuery = false
+            wPart.Transparency = 1
+            wPart.Size = Vector3.new(76, 1, 76)
+            wPart.Parent = Workspace
+
+            wEmitter = Instance.new("ParticleEmitter")
+            wEmitter.EmissionDirection = Enum.NormalId.Bottom
+            wEmitter.LightInfluence = 0.25
+
+            if mode == "Rain" then
+                wEmitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
+                wEmitter.Color = ColorSequence.new(Color3.fromRGB(185, 215, 255))
+                wEmitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0.85) })
+                wEmitter.Size = NumberSequence.new(0.18)
+                wEmitter.Lifetime = NumberRange.new(0.9, 1.3)
+                wEmitter.Rate = 110
+                wEmitter.Speed = NumberRange.new(48, 62)
+                wEmitter.SpreadAngle = Vector2.new(4, 4)
+            elseif mode == "Snow" then
+                wEmitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+                wEmitter.Color = ColorSequence.new(Color3.fromRGB(245, 250, 255))
+                wEmitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+                wEmitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0.2) })
+                wEmitter.Lifetime = NumberRange.new(3.5, 5.0)
+                wEmitter.Rate = 55
+                wEmitter.Speed = NumberRange.new(6, 10)
+                wEmitter.SpreadAngle = Vector2.new(18, 18)
+                wEmitter.RotSpeed = NumberRange.new(-40, 40)
+            elseif mode == "Fireflies" then
+                wPart.Size = Vector3.new(56, 16, 56)
+                wEmitter.EmissionDirection = Enum.NormalId.Top
+                wEmitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+                wEmitter.Color = ColorSequence.new(Color3.fromRGB(255, 238, 130), Color3.fromRGB(150, 255, 160))
+                wEmitter.LightEmission = 1
+                wEmitter.Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 1),
+                    NumberSequenceKeypoint.new(0.25, 0.1),
+                    NumberSequenceKeypoint.new(0.75, 0.2),
+                    NumberSequenceKeypoint.new(1, 1),
+                })
+                wEmitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.32), NumberSequenceKeypoint.new(1, 0.08) })
+                wEmitter.Lifetime = NumberRange.new(2.5, 4.2)
+                wEmitter.Rate = 24
+                wEmitter.Speed = NumberRange.new(0.8, 2.2)
+                wEmitter.SpreadAngle = Vector2.new(180, 180)
+            end
+            wEmitter.Parent = wPart
+
+            wConn = RunService.RenderStepped:Connect(function()
+                if not wPart or not wPart.Parent then return end
+                local cam = Workspace.CurrentCamera
+                if cam then
+                    local yOff = (mode == "Fireflies") and 0 or 26
+                    wPart.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, yOff, 0))
+                end
+            end)
+        end
+
+        sectionTitle(page, o(), "Ambient Weather (Local)")
+        local wg = newGroup(page, o())
+        local wOpts = { "Off", "Rain", "Snow", "Fireflies" }
+        local wCur = "Off"
+        local wOpen = false
+        local wHdr = create("TextButton", {
+            Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1, AutoButtonColor = false, Text = "", Parent = newRow(wg, 44),
+        })
+        label({ Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(0.5, 0, 1, 0), Text = "Weather Mode", TextSize = 13, Font = F.Medium, Parent = wHdr })
+        local wValLbl = label({
+            AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0),
+            Size = UDim2.fromOffset(120, 20), Text = wCur .. "  v", TextSize = 12, Font = F.Semi,
+            TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(220, 220, 230), Parent = wHdr,
+        })
+        local wListRow = newRow(wg, 0)
+        wListRow.Visible = false
+        wListRow.ClipsDescendants = true
+        local wBtns = {}
+        local function paintW()
+            wValLbl.Text = wCur .. (wOpen and "  ^" or "  v")
+            for k, b in pairs(wBtns) do
+                b.BackgroundColor3 = (k == wCur) and Color3.fromRGB(68, 72, 82) or Color3.fromRGB(26, 28, 33)
+            end
+        end
+        for i, opt in ipairs(wOpts) do
+            local b = create("TextButton", {
+                Position = UDim2.fromOffset(12, 4 + (i - 1) * 32), Size = UDim2.new(1, -24, 0, 28),
+                BackgroundColor3 = (opt == wCur) and Color3.fromRGB(68, 72, 82) or Color3.fromRGB(26, 28, 33),
+                AutoButtonColor = false, Text = opt, TextColor3 = Color3.fromRGB(255, 255, 255),
+                Font = F.Semi, TextSize = 12, Parent = wListRow,
+            })
+            corner(b, 7)
+            wBtns[opt] = b
+            b.MouseButton1Click:Connect(function()
+                wCur = opt
+                wOpen = false
+                wListRow.Visible = false
+                wListRow.Size = UDim2.new(1, 0, 0, 0)
+                paintW()
+                setWeather(opt)
+                notify("Weather", opt == "Off" and "Ambient weather off" or ("Weather: " .. opt), C.Blue)
+            end)
+        end
+        wHdr.MouseButton1Click:Connect(function()
+            wOpen = not wOpen
+            wListRow.Visible = wOpen
+            wListRow.Size = UDim2.new(1, 0, 0, wOpen and (#wOpts * 32 + 8) or 0)
+            paintW()
+        end)
+    end
+
     sectionTitle(page, o(), "Presets")
     local grid = create("Frame", {
         LayoutOrder = o(),
@@ -19058,6 +19393,84 @@ local CameraTab = { shutdown = function() end }
         local cam = Workspace.CurrentCamera
         if cam then cam.FieldOfView = val end
     end, function(v) return tostring(math.floor(v + 0.5)) .. "°" end)
+    -- AFK Cinematic Orbit Cam
+    do
+        local orbitOn = false
+        local autoAfkOn = false
+        local afkDelay = 45
+        local orbitSpeed = 3
+        local orbitAngle = 0
+        local lastInputClock = os.clock()
+        local isOrbiting = false
+        local savedType = nil
+        local orbitConn = nil
+
+        local function stopOrbit()
+            if not isOrbiting then return end
+            isOrbiting = false
+            local cam = Workspace.CurrentCamera
+            if cam and savedType then
+                cam.CameraType = savedType
+            end
+            savedType = nil
+        end
+
+        local function startOrbit()
+            if isOrbiting then return end
+            local cam = Workspace.CurrentCamera
+            if not cam then return end
+            savedType = cam.CameraType
+            cam.CameraType = Enum.CameraType.Scriptable
+            isOrbiting = true
+        end
+
+        track(UserInputService.InputBegan:Connect(function()
+            lastInputClock = os.clock()
+            if autoAfkOn and not orbitOn and isOrbiting then
+                stopOrbit()
+            end
+        end))
+
+        orbitConn = RunService.RenderStepped:Connect(function(dt)
+            local shouldOrbit = orbitOn or (autoAfkOn and (os.clock() - lastInputClock) >= afkDelay)
+            if shouldOrbit then
+                if not isOrbiting then startOrbit() end
+                local cam = Workspace.CurrentCamera
+                local char = LocalPlayer.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                if cam and hrp then
+                    orbitAngle = orbitAngle + dt * (orbitSpeed * 0.22)
+                    local center = hrp.Position + Vector3.new(0, 1.8, 0)
+                    local dist = 12
+                    local height = 4.2
+                    local pos = center + Vector3.new(math.cos(orbitAngle) * dist, height, math.sin(orbitAngle) * dist)
+                    cam.CFrame = CFrame.new(pos, center)
+                end
+            elseif isOrbiting then
+                stopOrbit()
+            end
+        end)
+        track(orbitConn)
+
+        sectionTitle(page, o(), "AFK Cinematic Cam")
+        local afkG = newGroup(page, o())
+        rowToggle(afkG, "Orbit Camera Mode", "Smooth cinematic orbit around your character", false, function(on)
+            orbitOn = on and true or false
+            if not orbitOn and not autoAfkOn then stopOrbit() end
+        end)
+        rowToggle(afkG, "Auto AFK Orbit", "Start orbiting automatically when idle", false, function(on)
+            autoAfkOn = on and true or false
+            lastInputClock = os.clock()
+            if not autoAfkOn and not orbitOn then stopOrbit() end
+        end)
+        rowSlider(afkG, "AFK Delay (s)", 15, 180, 45, function(val)
+            afkDelay = math.floor(val + 0.5)
+        end, function(v) return tostring(math.floor(v + 0.5)) .. "s" end)
+        rowSlider(afkG, "Orbit Speed", 1, 10, 3, function(val)
+            orbitSpeed = val
+        end)
+    end
+
     rowButton(fovg, "Reset FOV (70°)", function()
         fovCustom = false
         targetFov = 70
@@ -24842,11 +25255,493 @@ local MusicTab = {}
     end))
     end -- end Visualizer Heartbeat scope
 
+    -- Mini Floating Music Visualizer & Controls Bar (Dark Obsidian + 60 FPS Smooth Drag)
+    local miniMusicGui = nil
+    local miniMusicConn = nil
+    local miniMusicToggle = nil
+    local function destroyMiniMusic()
+        if miniMusicConn then pcall(function() miniMusicConn:Disconnect() end) miniMusicConn = nil end
+        if miniMusicGui then pcall(function() miniMusicGui:Destroy() end) miniMusicGui = nil end
+    end
+    local function createMiniMusic()
+        if miniMusicGui and miniMusicGui.Parent then miniMusicGui.Enabled = true return end
+        destroyMiniMusic()
+
+        miniMusicGui = Instance.new("ScreenGui")
+        miniMusicGui.Name = "HAMA_MusicMiniUI"
+        miniMusicGui.ResetOnSpawn = false
+        miniMusicGui.IgnoreGuiInset = true
+        miniMusicGui.DisplayOrder = 49
+        miniMusicGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        pcall(function() miniMusicGui.Parent = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui") end)
+        if not miniMusicGui.Parent then miniMusicGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+        local MM_W, MM_H, MM_PAD = 292, 122, 6
+        local function getMmVp()
+            local cam = workspace.CurrentCamera
+            return (cam and cam.ViewportSize) or Vector2.new(1280, 720)
+        end
+        local function clampMmPos(x, y)
+            local vp = getMmVp()
+            local maxX = math.max(MM_PAD, vp.X - MM_W - MM_PAD)
+            local maxY = math.max(MM_PAD, vp.Y - MM_H - MM_PAD)
+            return math.clamp(x, MM_PAD, maxX), math.clamp(y, MM_PAD, maxY)
+        end
+        local initVp = getMmVp()
+        local targetX, targetY = clampMmPos((initVp.X - MM_W) * 0.5, 16)
+        local curX, curY = targetX, targetY
+
+        local card = create("Frame", {
+            Position = UDim2.fromOffset(math.floor(curX + 0.5), math.floor(curY + 0.5)),
+            Size = UDim2.fromOffset(MM_W, MM_H),
+            BackgroundColor3 = Color3.fromRGB(16, 16, 20),
+            BackgroundTransparency = 0.05,
+            BorderSizePixel = 0,
+            Active = true,
+            Parent = miniMusicGui,
+        })
+        corner(card, 16)
+        create("UIStroke", {
+            Color = Color3.fromRGB(255, 255, 255),
+            Transparency = 0.80,
+            Thickness = 1,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+            Parent = card,
+        })
+        create("UIGradient", {
+            Color = ColorSequence.new(Color3.fromRGB(24, 24, 30), Color3.fromRGB(13, 13, 16)),
+            Rotation = 90,
+            Parent = card,
+        })
+
+        -- Subtle top hairline accent
+        create("Frame", {
+            Position = UDim2.fromOffset(18, 0),
+            Size = UDim2.new(1, -36, 0, 1),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0.86,
+            BorderSizePixel = 0,
+            Parent = card,
+        })
+
+        -- Header: Status dot + Title + Time + Close
+        local statusDot = create("Frame", {
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.fromOffset(12, 16),
+            Size = UDim2.fromOffset(6, 6),
+            BackgroundColor3 = Color3.fromRGB(120, 120, 132),
+            BorderSizePixel = 0,
+            Parent = card,
+        })
+        corner(statusDot, 99)
+
+        local mTitle = label({
+            Position = UDim2.fromOffset(24, 6),
+            Size = UDim2.new(1, -118, 0, 20),
+            Text = "No Track",
+            TextSize = 12,
+            Font = F.Bold,
+            TextColor3 = Color3.fromRGB(242, 242, 248),
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = card,
+        })
+
+        local mTime = label({
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -32, 0, 16),
+            Size = UDim2.fromOffset(62, 16),
+            Text = "0:00 / 0:00",
+            TextSize = 10,
+            Font = F.Medium,
+            TextColor3 = Color3.fromRGB(145, 145, 160),
+            TextXAlignment = Enum.TextXAlignment.Right,
+            Parent = card,
+        })
+
+        local mClose = create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -8, 0, 16),
+            Size = UDim2.fromOffset(18, 18),
+            BackgroundColor3 = Color3.fromRGB(34, 34, 42),
+            AutoButtonColor = false,
+            Text = "X",
+            TextSize = 10,
+            Font = F.Bold,
+            TextColor3 = Color3.fromRGB(205, 205, 218),
+            Parent = card,
+        })
+        corner(mClose, 6)
+        mClose.MouseButton1Click:Connect(function()
+            destroyMiniMusic()
+            if miniMusicToggle and miniMusicToggle.set then miniMusicToggle.set(false, true) end
+        end)
+
+        -- Thin live playback progress bar
+        local progBg = create("Frame", {
+            Position = UDim2.fromOffset(12, 30),
+            Size = UDim2.new(1, -24, 0, 3),
+            BackgroundColor3 = Color3.fromRGB(40, 40, 48),
+            BorderSizePixel = 0,
+            Parent = card,
+        })
+        corner(progBg, 99)
+        local progFill = create("Frame", {
+            Size = UDim2.new(0, 0, 1, 0),
+            BackgroundColor3 = Color3.fromRGB(52, 199, 89),
+            BorderSizePixel = 0,
+            Parent = progBg,
+        })
+        corner(progFill, 99)
+
+        -- 9 smoothed equalizer bars
+        local bars = {}
+        local barHeights = {}
+        local eqHolder = create("Frame", {
+            Position = UDim2.fromOffset(12, 41),
+            Size = UDim2.fromOffset(92, 28),
+            BackgroundTransparency = 1,
+            Parent = card,
+        })
+        for i = 1, 9 do
+            local b = create("Frame", {
+                AnchorPoint = Vector2.new(0, 1),
+                Position = UDim2.new(0, (i - 1) * 10, 1, 0),
+                Size = UDim2.fromOffset(6, 4),
+                BackgroundColor3 = Color3.fromRGB(52, 199, 89),
+                BackgroundTransparency = 0.08,
+                BorderSizePixel = 0,
+                Parent = eqHolder,
+            })
+            corner(b, 99)
+            bars[i] = b
+            barHeights[i] = 4
+        end
+
+        local function mkMiniBtn(x, w, txt, bg, txtCol, onClick)
+            local btn = create("TextButton", {
+                Position = UDim2.fromOffset(x, 41),
+                Size = UDim2.fromOffset(w, 28),
+                BackgroundColor3 = bg,
+                AutoButtonColor = false,
+                Text = txt,
+                TextSize = 11,
+                Font = F.Bold,
+                TextColor3 = txtCol,
+                Parent = card,
+            })
+            corner(btn, 8)
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255),
+                Transparency = 0.88,
+                Thickness = 1,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                Parent = btn,
+            })
+            local bs = create("UIScale", { Scale = 1, Parent = btn })
+            btn.MouseButton1Down:Connect(function()
+                tween(bs, { Scale = 0.92 }, 0.07)
+            end)
+            btn.MouseButton1Up:Connect(function()
+                tween(bs, { Scale = 1 }, 0.14, Enum.EasingStyle.Back)
+            end)
+            btn.MouseLeave:Connect(function()
+                tween(bs, { Scale = 1 }, 0.12)
+            end)
+            btn.MouseButton1Click:Connect(onClick)
+            return btn
+        end
+
+        mkMiniBtn(122, 42, "<<", Color3.fromRGB(28, 28, 35), Color3.fromRGB(228, 228, 238), function()
+            if prevBtn and type(firesignal) == "function" then pcall(firesignal, prevBtn.MouseButton1Click) elseif prevBtn then pcall(function() prevBtn.MouseButton1Click:Fire() end) end
+        end)
+        local mPlay = mkMiniBtn(170, 62, "Play", Color3.fromRGB(52, 199, 89), Color3.fromRGB(10, 22, 14), function()
+            if currentSound and currentSound.Parent then
+                if currentSound.IsPlaying then
+                    pcall(function() currentSound:Pause() end)
+                    isPaused = true
+                    syncPlayIcon("paused")
+                else
+                    pcall(function() currentSound:Resume() end)
+                    isPaused = false
+                    syncPlayIcon("playing")
+                end
+            end
+        end)
+        mkMiniBtn(238, 42, ">>", Color3.fromRGB(28, 28, 35), Color3.fromRGB(228, 228, 238), function()
+            if nextBtn and type(firesignal) == "function" then pcall(firesignal, nextBtn.MouseButton1Click) elseif nextBtn then pcall(function() nextBtn.MouseButton1Click:Fire() end) end
+        end)
+
+        -- Recessed dark trough for wrapped synced lyrics
+        local lyricBox = create("Frame", {
+            Position = UDim2.fromOffset(10, 76),
+            Size = UDim2.new(1, -20, 0, 38),
+            BackgroundColor3 = Color3.fromRGB(11, 11, 14),
+            BackgroundTransparency = 0.25,
+            BorderSizePixel = 0,
+            Parent = card,
+        })
+        corner(lyricBox, 9)
+        create("UIStroke", {
+            Color = Color3.fromRGB(255, 255, 255),
+            Transparency = 0.92,
+            Thickness = 1,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+            Parent = lyricBox,
+        })
+        local lyricLbl = label({
+            Position = UDim2.fromOffset(8, 2),
+            Size = UDim2.new(1, -16, 1, -4),
+            Text = "Lyrics: --",
+            TextSize = 11,
+            Font = F.Medium,
+            TextColor3 = Color3.fromRGB(205, 235, 214),
+            TextXAlignment = Enum.TextXAlignment.Center,
+            TextYAlignment = Enum.TextYAlignment.Center,
+            TextWrapped = true,
+            TextTruncate = Enum.TextTruncate.None,
+            Parent = lyricBox,
+        })
+
+        -- LRCLIB Synced Lyrics state & duration-matched fetcher
+        local lyricsCache = {}
+        local lastLyricKey = nil
+        local activeLyrics = nil
+
+        local function cleanTrackQuery(rawName)
+            local q = tostring(rawName or "")
+            q = string.gsub(q, "%.mp3$", "")
+            q = string.gsub(q, "%.ogg$", "")
+            q = string.gsub(q, "%.wav$", "")
+            q = string.gsub(q, "%b()", " ")
+            q = string.gsub(q, "%b[]", " ")
+            q = string.gsub(q, "_", " ")
+            q = string.gsub(q, "%s+", " ")
+            return (string.gsub(q, "^%s*(.-)%s*$", "%1"))
+        end
+
+        local function parseLrc(lrcText)
+            local out = {}
+            for line in string.gmatch(tostring(lrcText or ""), "[^\r\n]+") do
+                local mm, ss, body = string.match(line, "^%[(%d+):(%d+%.?%d*)%]%s*(.*)$")
+                if mm and ss and body and body ~= "" then
+                    local tSec = (tonumber(mm) or 0) * 60 + (tonumber(ss) or 0)
+                    out[#out + 1] = { t = tSec, txt = body }
+                end
+            end
+            table.sort(out, function(a, b) return a.t < b.t end)
+            return out
+        end
+
+        local function fetchLrclib(trackKey)
+            local cached = lyricsCache[trackKey]
+            if cached then
+                activeLyrics = (cached ~= "none") and cached or nil
+                if not activeLyrics then lyricLbl.Text = "No lyrics found" end
+                return
+            end
+            activeLyrics = nil
+            lyricLbl.Text = "Loading lyrics..."
+            task.spawn(function()
+                local q = cleanTrackQuery(trackKey)
+                if q == "" then
+                    lyricsCache[trackKey] = "none"
+                    if lastLyricKey == trackKey and lyricLbl.Parent then lyricLbl.Text = "No lyrics found" end
+                    return
+                end
+                local url = "https://lrclib.net/api/search?q=" .. HttpService:UrlEncode(q)
+                local body = nil
+                local okH, resH = HAMA_ACCESS._http({ Url = url, Method = "GET" })
+                if okH and resH and type(resH.Body) == "string" and resH.Body ~= "" then
+                    body = resH.Body
+                else
+                    local okG, gBody = pcall(function() return game:HttpGet(url) end)
+                    if okG and type(gBody) == "string" and gBody ~= "" then body = gBody end
+                end
+                if not body then
+                    lyricsCache[trackKey] = "none"
+                    if lastLyricKey == trackKey and lyricLbl.Parent then lyricLbl.Text = "Lyrics unavailable" end
+                    return
+                end
+                local okJ, arr = pcall(function() return HttpService:JSONDecode(body) end)
+                if not okJ or type(arr) ~= "table" or #arr == 0 then
+                    lyricsCache[trackKey] = "none"
+                    if lastLyricKey == trackKey and lyricLbl.Parent then lyricLbl.Text = "No lyrics found" end
+                    return
+                end
+                local targetDur = (currentSound and currentSound.Parent and tonumber(currentSound.TimeLength)) or 0
+                if targetDur <= 0 then
+                    for _ = 1, 10 do
+                        task.wait(0.2)
+                        targetDur = (currentSound and currentSound.Parent and tonumber(currentSound.TimeLength)) or 0
+                        if targetDur > 0 then break end
+                    end
+                end
+                local qLower = string.lower(q)
+                local bestItem, bestScore = nil, math.huge
+                for _, item in ipairs(arr) do
+                    if type(item) == "table" then
+                        local hasSync = (type(item.syncedLyrics) == "string" and item.syncedLyrics ~= "")
+                        local hasPlain = (type(item.plainLyrics) == "string" and item.plainLyrics ~= "")
+                        if hasSync or hasPlain then
+                            local dur = tonumber(item.duration) or 0
+                            local score = (targetDur > 0 and dur > 0) and math.abs(dur - targetDur) or 25
+                            local tn = string.lower(tostring(item.trackName or ""))
+                            local an = string.lower(tostring(item.artistName or ""))
+                            if tn == qLower or (an ~= "" and string.find(qLower, an, 1, true)) then
+                                score = score - 4
+                            end
+                            if hasSync then score = score - 3 else score = score + 10 end
+                            if score < bestScore then
+                                bestScore = score
+                                bestItem = item
+                            end
+                        end
+                    end
+                end
+                local picked = nil
+                if bestItem then
+                    local dur = tonumber(bestItem.duration) or 0
+                    if targetDur > 0 and dur > 0 and math.abs(dur - targetDur) > 18 then
+                        picked = nil
+                    elseif type(bestItem.syncedLyrics) == "string" and bestItem.syncedLyrics ~= "" then
+                        picked = { synced = parseLrc(bestItem.syncedLyrics), plain = nil }
+                    elseif type(bestItem.plainLyrics) == "string" and bestItem.plainLyrics ~= "" then
+                        local firstLine = string.match(bestItem.plainLyrics, "[^\r\n]+") or ""
+                        picked = { synced = nil, plain = firstLine }
+                    end
+                end
+                if picked and ((picked.synced and #picked.synced > 0) or picked.plain) then
+                    lyricsCache[trackKey] = picked
+                    if lastLyricKey == trackKey and lyricLbl.Parent then
+                        activeLyrics = picked
+                        if not picked.synced and picked.plain then lyricLbl.Text = picked.plain end
+                    end
+                else
+                    lyricsCache[trackKey] = "none"
+                    if lastLyricKey == trackKey and lyricLbl.Parent then lyricLbl.Text = "No lyrics found" end
+                end
+            end)
+        end
+
+        -- 60 FPS Smooth Spring-Lerp Dragging (strictly clamped + IgnoreGuiInset)
+        do
+            local dragging, isTouch = false, false
+            local dragInput, startPointer, dragStartX, dragStartY
+            card.InputBegan:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                    dragging = true
+                    isTouch = (inp.UserInputType == Enum.UserInputType.Touch)
+                    startPointer = Vector2.new(inp.Position.X, inp.Position.Y)
+                    dragStartX, dragStartY = targetX, targetY
+                    local endConn
+                    endConn = inp.Changed:Connect(function()
+                        if inp.UserInputState == Enum.UserInputState.End then
+                            dragging = false
+                            if endConn then endConn:Disconnect() end
+                        end
+                    end)
+                end
+            end)
+            card.InputChanged:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+                    dragInput = inp
+                end
+            end)
+            local moveConn = UserInputService.InputChanged:Connect(function(inp)
+                if not dragging or not card or not card.Parent then return end
+                if isTouch then
+                    if inp.UserInputType ~= Enum.UserInputType.Touch then return end
+                elseif inp ~= dragInput and inp.UserInputType ~= Enum.UserInputType.MouseMovement then
+                    return
+                end
+                local delta = Vector2.new(inp.Position.X, inp.Position.Y) - startPointer
+                targetX, targetY = clampMmPos(dragStartX + delta.X, dragStartY + delta.Y)
+            end)
+            local cam = workspace.CurrentCamera
+            local vpConn = cam and cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                targetX, targetY = clampMmPos(targetX, targetY)
+            end)
+            miniMusicGui.Destroying:Connect(function()
+                if moveConn then pcall(function() moveConn:Disconnect() end) end
+                if vpConn then pcall(function() vpConn:Disconnect() end) end
+            end)
+        end
+
+        local function fmtMiniTime(sec)
+            sec = math.max(0, math.floor((tonumber(sec) or 0) + 0.5))
+            return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+        end
+
+        local tPhase = 0
+        miniMusicConn = RunService.RenderStepped:Connect(function(dt)
+            if not card or not card.Parent then return end
+            dt = math.min(dt, 0.05)
+
+            -- 60 FPS exponential smooth drag interpolation
+            local dragAlpha = 1 - math.exp(-dt * 24)
+            curX = curX + (targetX - curX) * dragAlpha
+            curY = curY + (targetY - curY) * dragAlpha
+            card.Position = UDim2.fromOffset(curX, curY)
+
+            tPhase = tPhase + dt * 8.5
+            local playing = currentSound and currentSound.Parent and currentSound.IsPlaying
+            mPlay.Text = playing and "Pause" or "Play"
+            statusDot.BackgroundColor3 = playing and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(115, 115, 128)
+
+            local pos = (currentSound and currentSound.Parent and tonumber(currentSound.TimePosition)) or 0
+            local len = (currentSound and currentSound.Parent and tonumber(currentSound.TimeLength)) or 0
+            mTime.Text = fmtMiniTime(pos) .. " / " .. fmtMiniTime(len)
+            local frac = (len > 0) and math.clamp(pos / len, 0, 1) or 0
+            progFill.Size = UDim2.new(frac, 0, 1, 0)
+
+            local list = activeTracks()
+            local curName = nil
+            if currentIndex and list[currentIndex] then
+                curName = tostring(list[currentIndex].name or list[currentIndex].title or "Playing...")
+                mTitle.Text = curName
+            else
+                mTitle.Text = playing and "Playing..." or "No Track"
+            end
+            if curName and curName ~= lastLyricKey then
+                lastLyricKey = curName
+                fetchLrclib(curName)
+            elseif not curName then
+                lastLyricKey = nil
+                activeLyrics = nil
+                lyricLbl.Text = "Lyrics: --"
+            end
+            if activeLyrics and activeLyrics.synced and currentSound and currentSound.Parent then
+                local curLine = ""
+                for i = #activeLyrics.synced, 1, -1 do
+                    if pos >= activeLyrics.synced[i].t then
+                        curLine = activeLyrics.synced[i].txt
+                        break
+                    end
+                end
+                if curLine ~= "" then lyricLbl.Text = curLine end
+            end
+
+            -- Smooth equalizer bar interpolation
+            local loud = playing and math.clamp((currentSound.PlaybackLoudness or 0) / 420, 0.14, 1) or 0.08
+            local eqAlpha = 1 - math.exp(-dt * 18)
+            for i, b in ipairs(bars) do
+                local wave = playing and (0.38 + 0.62 * math.abs(math.sin(tPhase + i * 0.65))) or 0.15
+                local targetH = math.clamp(26 * loud * wave, 4, 26)
+                barHeights[i] = barHeights[i] + (targetH - barHeights[i]) * eqAlpha
+                b.Size = UDim2.fromOffset(6, barHeights[i])
+            end
+        end)
+    end
+    miniMusicToggle = rowToggle(npGroup, "Floating Mini Music Bar", "Compact draggable bar with equalizer & controls", false, function(on)
+        if on then createMiniMusic() else destroyMiniMusic() end
+    end)
+
     syncSubTabs()
     renderPlaylist()
     sectionFooter(page, o(), "Musik hanya terdengar di layar sendiri (client-side).")
 
     function MusicTab.shutdown()
+        destroyMiniMusic()
         stopCurrent()
     end
 end)()
@@ -24989,7 +25884,66 @@ local OwnerUI = { onUsersUpdate = nil }
 
         return
     end
-    pageHeader(page, o(), "Premium Panel", HAMA_ACCESS.isOwner(LocalPlayer) and "Owner access (unlimited)" or "Cooldown: 60s Fake Ban / Sky / Meteor (Pull unlimited)")
+    pageHeader(page, o(), "Premium Panel", HAMA_ACCESS.isOwner(LocalPlayer) and "Owner access (unlimited)" or "Sky 3/day • Pull 120s CD • Fake Ban & Meteor 60s CD")
+
+    -- Custom NameTag Color / Style (Premium & Owner)
+    do
+        local savedTagCol = (Settings and Settings.data and type(Settings.data.customTagColor) == "string") and Settings.data.customTagColor or "Default"
+        sectionTitle(page, o(), "Custom NameTag Style")
+        local tagStyleGrp = newGroup(page, o())
+        local tOpts = { "Default", "Emerald", "Gold", "Violet", "Ice Blue", "Crimson", "Rose", "Monochrome" }
+        local tCur = savedTagCol
+        local tOpen = false
+        local tHdr = create("TextButton", {
+            Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1, AutoButtonColor = false, Text = "", Parent = newRow(tagStyleGrp, 44),
+        })
+        label({ Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(0.5, 0, 1, 0), Text = "Badge Accent Color", TextSize = 13, Font = F.Medium, Parent = tHdr })
+        local tValLbl = label({
+            AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0),
+            Size = UDim2.fromOffset(120, 20), Text = tCur .. "  v", TextSize = 12, Font = F.Semi,
+            TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(220, 220, 230), Parent = tHdr,
+        })
+        local tListRow = newRow(tagStyleGrp, 0)
+        tListRow.Visible = false
+        tListRow.ClipsDescendants = true
+        local tBtns = {}
+        local function paintT()
+            tValLbl.Text = tCur .. (tOpen and "  ^" or "  v")
+            for k, b in pairs(tBtns) do
+                b.BackgroundColor3 = (k == tCur) and Color3.fromRGB(68, 72, 82) or Color3.fromRGB(26, 28, 33)
+            end
+        end
+        for i, opt in ipairs(tOpts) do
+            local b = create("TextButton", {
+                Position = UDim2.fromOffset(12, 4 + (i - 1) * 32), Size = UDim2.new(1, -24, 0, 28),
+                BackgroundColor3 = (opt == tCur) and Color3.fromRGB(68, 72, 82) or Color3.fromRGB(26, 28, 33),
+                AutoButtonColor = false, Text = opt, TextColor3 = Color3.fromRGB(255, 255, 255),
+                Font = F.Semi, TextSize = 12, Parent = tListRow,
+            })
+            corner(b, 7)
+            tBtns[opt] = b
+            b.MouseButton1Click:Connect(function()
+                tCur = opt
+                tOpen = false
+                tListRow.Visible = false
+                tListRow.Size = UDim2.new(1, 0, 0, 0)
+                paintT()
+                if Settings and Settings.set then
+                    Settings.set("customTagColor", opt)
+                end
+                if NameTag and NameTag.refreshStyle then
+                    pcall(NameTag.refreshStyle)
+                end
+                notify("NameTag", "Style: " .. opt, C.Green)
+            end)
+        end
+        tHdr.MouseButton1Click:Connect(function()
+            tOpen = not tOpen
+            tListRow.Visible = tOpen
+            tListRow.Size = UDim2.new(1, 0, 0, tOpen and (#tOpts * 32 + 8) or 0)
+            paintT()
+        end)
+    end
 
     --// Create separate Owner-only tab for Announcement
     if HAMA_ACCESS.isOwner(LocalPlayer) then
@@ -27555,28 +28509,14 @@ end)()
     local CHANGELOG = {
         {
             title = "v" .. VERSION,
-            date = "Dec 23, 2026",
+            date = "Dec 26, 2026",
             lines = {
-                "Fixed access lock & stale NameTags",
-                "Updated Sky daily limit & Pull cooldown",
-                "Fixed & redesigned Fly F button",
-                "Fixed NameTag detection & live rank sync",
-                "Added Fly V2 floating UI & keybind",
-                "Switched Premium limits to cooldown",
-        "Added Larping item dropdown & WB fixes",
-        "Added Premium prank tools",
-        "Upgraded meteor visuals & impact",
-        "Added Premium access & badge",
-                "Fixed script loading on executors",
-                "Improved Spring visuals & animals",
-                "Added Lighting & Atmosphere presets",
-                "Added Discord server link in Home",
-                "Fixed Nexus VR toggle crash",
-                "Added Anti Voice Ban",
-                "Improved Anti Attach evasive blink",
-                "Updated Carry & Troll features",
-                "Updated Fly V2 presets",
-                "Cleaned up UI theme & layout",
+                "Added custom NameTag styles & fixes",
+                "Added mini music bar & equalizer",
+                "Added AFK cinematic cam & weather",
+                "Added quick Player Info Card",
+                "Improved Fly V1 button & Fly V2 UI",
+                "Updated Premium limits & cooldowns",
             },
         },
     }
@@ -29596,6 +30536,34 @@ do
             end
             if stroke then
                 stroke.Color = C.Blue
+            end
+        end
+        -- Apply Custom NameTag Accent Color for local Premium/Owner
+        if (role == "premium" or role == "owner") and bb.Name == ("HamaTag_" .. tostring(LocalPlayer.UserId)) then
+            local styleName = (Settings and Settings.data and type(Settings.data.customTagColor) == "string") and Settings.data.customTagColor or "Default"
+            local palettes = {
+                Emerald = Color3.fromRGB(52, 199, 89),
+                Gold = Color3.fromRGB(255, 196, 61),
+                Violet = Color3.fromRGB(175, 122, 255),
+                ["Ice Blue"] = Color3.fromRGB(125, 211, 252),
+                Crimson = Color3.fromRGB(248, 81, 73),
+                Rose = Color3.fromRGB(255, 130, 180),
+                Monochrome = Color3.fromRGB(232, 232, 240),
+            }
+            local acc = palettes[styleName]
+            if acc then
+                if dot then dot.BackgroundColor3 = acc end
+                if stroke then stroke.Color = acc end
+                if txt then txt.TextColor3 = acc end
+            end
+        end
+    end
+
+    function NameTag.refreshStyle()
+        for uid, bb in pairs(tags) do
+            local plr = Players:GetPlayerByUserId(uid)
+            if plr and bb and bb.Parent then
+                styleBadge(bb, roleOf(plr) or "user")
             end
         end
     end
