@@ -200,14 +200,23 @@ do
             end
         end
     end)
+    local wlFetchDone = false
     task.spawn(function()
-        local okW = pcall(HAMA_ACCESS.fetchRemoteWhitelist)
-        if okW and type(writefile) == "function" then
+        local okW, didLoad = pcall(HAMA_ACCESS.fetchRemoteWhitelist)
+        if okW and didLoad and type(writefile) == "function" then
             pcall(function()
                 writefile(wlCacheFile, HttpService:JSONEncode(HAMA_ACCESS.premiumSet))
             end)
         end
+        wlFetchDone = true
     end)
+    -- For first-time Premium buyers (no local cache yet), wait up to 2.5s so Premium/WB unlock on 1st execute
+    if not HAMA_ACCESS.isOwner(LocalPlayer) and not HAMA_ACCESS.isPremium(LocalPlayer) then
+        local t0 = os.clock()
+        while not wlFetchDone and (os.clock() - t0) < 2.5 do
+            task.wait(0.05)
+        end
+    end
 end
 HAMA_ACCESS.cdFile = "hama_premium_cd.json"
 HAMA_ACCESS.cooldowns = { fakeban = 60, meteor = 60, pull = 120 } -- seconds
@@ -32739,7 +32748,12 @@ do
                 local nowLoop = os.time()
                 if (nowLoop - lastWlSync) >= 60 then
                     lastWlSync = nowLoop
-                    pcall(HAMA_ACCESS.fetchRemoteWhitelist)
+                    local okSw, didSw = pcall(HAMA_ACCESS.fetchRemoteWhitelist)
+                    if okSw and didSw and type(writefile) == "function" then
+                        pcall(function()
+                            writefile("hama_wl_cache.json", HttpService:JSONEncode(HAMA_ACCESS.premiumSet))
+                        end)
+                    end
                 end
 
                 pcall(function()
