@@ -8561,6 +8561,225 @@ end
         end)
     end
 
+    --// Complete Lighting Properties & Post-FX Studio (Bloom, Blur, ColorCorrection, DepthOfField, SunRays)
+    do
+        local origLight = {
+            Brightness = Lighting.Brightness,
+            ExposureCompensation = Lighting.ExposureCompensation,
+            EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
+            EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+            ShadowSoftness = Lighting.ShadowSoftness,
+            ClockTime = Lighting.ClockTime,
+            GlobalShadows = Lighting.GlobalShadows,
+            Ambient = Lighting.Ambient,
+            OutdoorAmbient = Lighting.OutdoorAmbient,
+            ColorShift_Top = Lighting.ColorShift_Top,
+            ColorShift_Bottom = Lighting.ColorShift_Bottom,
+        }
+
+        local function getFx(className, name)
+            local ex = Lighting:FindFirstChild(name)
+            if ex and ex:IsA(className) then return ex end
+            ex = Instance.new(className)
+            ex.Name = name
+            ex.Enabled = false
+            ex.Parent = Lighting
+            return ex
+        end
+
+        local function makeLightSlider(group, title, minV, maxV, initV, fmt, onChange)
+            local row = newRow(group, 54)
+            label({
+                Position = UDim2.new(0, 14, 0, 6), Size = UDim2.new(0.62, -14, 0, 18),
+                Text = title, TextSize = 12, Font = F.Semi, Parent = row,
+            })
+            local vLbl = label({
+                AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 6),
+                Size = UDim2.new(0.38, -14, 0, 18), Text = fmt(initV), TextSize = 11,
+                Font = F.Bold, TextColor3 = C.Blue, TextXAlignment = Enum.TextXAlignment.Right, Parent = row,
+            })
+            local hit = create("TextButton", {
+                Position = UDim2.new(0, 14, 0, 27), Size = UDim2.new(1, -28, 0, 20),
+                BackgroundTransparency = 1, AutoButtonColor = false, Text = "", Parent = row,
+            })
+            local trk = create("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
+                Size = UDim2.new(1, 0, 0, 5), BackgroundColor3 = C.Track, BorderSizePixel = 0, Parent = hit,
+            })
+            corner(trk, 3)
+            local fill = create("Frame", {
+                Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = C.Blue, BorderSizePixel = 0, Parent = trk,
+            })
+            corner(fill, 3)
+            local knob = create("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
+                Size = UDim2.fromOffset(12, 12), BackgroundColor3 = C.White, BorderSizePixel = 0, Parent = trk,
+            })
+            corner(knob, 6)
+            local dragging = false
+            local function setVal(v, silent)
+                v = math.clamp(v, minV, maxV)
+                local frac = (v - minV) / math.max(0.0001, maxV - minV)
+                fill.Size = UDim2.new(frac, 0, 1, 0)
+                knob.Position = UDim2.new(frac, 0, 0.5, 0)
+                vLbl.Text = fmt(v)
+                if not silent then pcall(onChange, v) end
+            end
+            local function fromX(x)
+                local frac = math.clamp((x - trk.AbsolutePosition.X) / math.max(1, trk.AbsoluteSize.X), 0, 1)
+                setVal(minV + frac * (maxV - minV), false)
+            end
+            hit.InputBegan:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                    dragging = true
+                    fromX(inp.Position.X)
+                end
+            end)
+            track(UserInputService.InputChanged:Connect(function(inp)
+                if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                    fromX(inp.Position.X)
+                end
+            end))
+            track(UserInputService.InputEnded:Connect(function(inp)
+                if dragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+                    dragging = false
+                end
+            end))
+            setVal(initV, true)
+            return { set = function(v) setVal(v, true) end }
+        end
+
+        local function makeColorRow(group, title, presets, onPick)
+            local row = newRow(group, 42)
+            label({
+                Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(0.28, -8, 1, 0),
+                Text = title, TextSize = 11, Font = F.Semi, Parent = row,
+            })
+            local area = create("Frame", {
+                Position = UDim2.new(0.28, 0, 0, 0), Size = UDim2.new(0.72, -10, 1, 0),
+                BackgroundTransparency = 1, Parent = row,
+            })
+            local n = #presets
+            for i, p in ipairs(presets) do
+                local btn = create("TextButton", {
+                    Position = UDim2.new((i - 1) / n, 2, 0.5, -11),
+                    Size = UDim2.new(1 / n, -4, 0, 22),
+                    BackgroundColor3 = p.col, AutoButtonColor = false,
+                    Text = p.name, TextColor3 = p.txt or Color3.fromRGB(255, 255, 255),
+                    Font = F.Bold, TextSize = 9, Parent = area,
+                })
+                corner(btn, 6)
+                btn.MouseButton1Click:Connect(function() pcall(onPick, p.col, p.name) end)
+            end
+        end
+
+        local fmt2 = function(v) return string.format("%.2f", v) end
+        local fmt1 = function(v) return string.format("%.1f", v) end
+        local fmt0 = function(v) return string.format("%d", math.floor(v + 0.5)) end
+
+        -- 1. Core Lighting Properties (mirrors Roblox Lighting Properties)
+        sectionTitle(page, o(), "Lighting Properties")
+        local lGrp = newGroup(page, o())
+        rowToggle(lGrp, "Global Shadows", "Toggle real-time world shadows", Lighting.GlobalShadows, function(on)
+            pcall(function() Lighting.GlobalShadows = on end)
+        end)
+        local sBright = makeLightSlider(lGrp, "Brightness", 0, 10, Lighting.Brightness, fmt2, function(v) Lighting.Brightness = v end)
+        local sExp    = makeLightSlider(lGrp, "Exposure Compensation", -3, 3, Lighting.ExposureCompensation, fmt2, function(v) Lighting.ExposureCompensation = v end)
+        local sDiff   = makeLightSlider(lGrp, "Environment Diffuse Scale", 0, 1, Lighting.EnvironmentDiffuseScale, fmt2, function(v) Lighting.EnvironmentDiffuseScale = v end)
+        local sSpec   = makeLightSlider(lGrp, "Environment Specular Scale", 0, 1, Lighting.EnvironmentSpecularScale, fmt2, function(v) Lighting.EnvironmentSpecularScale = v end)
+        local sSoft   = makeLightSlider(lGrp, "Shadow Softness", 0, 1, Lighting.ShadowSoftness, fmt2, function(v) Lighting.ShadowSoftness = v end)
+        local sTime   = makeLightSlider(lGrp, "Clock Time (Hour)", 0, 24, Lighting.ClockTime, fmt1, function(v) Lighting.ClockTime = v end)
+
+        makeColorRow(lGrp, "Ambient", {
+            { name = "Dark",  col = Color3.fromRGB(30, 34, 44) },
+            { name = "Soft",  col = Color3.fromRGB(75, 82, 96) },
+            { name = "Day",   col = Color3.fromRGB(150, 158, 175), txt = Color3.fromRGB(20, 20, 24) },
+            { name = "Warm",  col = Color3.fromRGB(130, 96, 72) },
+            { name = "Cool",  col = Color3.fromRGB(68, 92, 128) },
+        }, function(c) Lighting.Ambient = c; Lighting.OutdoorAmbient = c end)
+
+        makeColorRow(lGrp, "ColorShift", {
+            { name = "Off",    col = Color3.fromRGB(24, 26, 32) },
+            { name = "Sun",    col = Color3.fromRGB(253, 120, 36) },
+            { name = "Gold",   col = Color3.fromRGB(255, 205, 92), txt = Color3.fromRGB(20, 20, 24) },
+            { name = "Blue",   col = Color3.fromRGB(96, 162, 255) },
+            { name = "Violet", col = Color3.fromRGB(168, 112, 255) },
+        }, function(c) Lighting.ColorShift_Top = c end)
+
+        -- 2. BloomEffect
+        sectionTitle(page, o(), "Bloom Effect")
+        local bGrp = newGroup(page, o())
+        local bloomFx = getFx("BloomEffect", "HamaCustomBloom")
+        rowToggle(bGrp, "Enable Bloom", "Soft glow around bright highlights", bloomFx.Enabled, function(on) bloomFx.Enabled = on end)
+        local sBlInt = makeLightSlider(bGrp, "Bloom Intensity", 0, 3, bloomFx.Intensity, fmt2, function(v) bloomFx.Enabled = true; bloomFx.Intensity = v end)
+        local sBlSz  = makeLightSlider(bGrp, "Bloom Size", 0, 56, bloomFx.Size, fmt0, function(v) bloomFx.Enabled = true; bloomFx.Size = v end)
+        local sBlTh  = makeLightSlider(bGrp, "Bloom Threshold", 0, 4, bloomFx.Threshold, fmt2, function(v) bloomFx.Enabled = true; bloomFx.Threshold = v end)
+
+        -- 3. BlurEffect
+        sectionTitle(page, o(), "Blur Effect")
+        local blrGrp = newGroup(page, o())
+        local blurFx = getFx("BlurEffect", "HamaCustomBlur")
+        rowToggle(blrGrp, "Enable Blur", "Full-screen cinematic blur", blurFx.Enabled, function(on) blurFx.Enabled = on end)
+        local sBlurSz = makeLightSlider(blrGrp, "Blur Size", 0, 24, blurFx.Size, fmt1, function(v) blurFx.Enabled = true; blurFx.Size = v end)
+
+        -- 4. ColorCorrectionEffect
+        sectionTitle(page, o(), "Color Correction")
+        local ccGrp = newGroup(page, o())
+        local ccFx = getFx("ColorCorrectionEffect", "HamaCustomCC")
+        rowToggle(ccGrp, "Enable ColorCorrection", "Adjust brightness, contrast & saturation", ccFx.Enabled, function(on) ccFx.Enabled = on end)
+        local sCcBr = makeLightSlider(ccGrp, "CC Brightness", -1, 1, ccFx.Brightness, fmt2, function(v) ccFx.Enabled = true; ccFx.Brightness = v end)
+        local sCcCt = makeLightSlider(ccGrp, "CC Contrast", -1, 1, ccFx.Contrast, fmt2, function(v) ccFx.Enabled = true; ccFx.Contrast = v end)
+        local sCcSt = makeLightSlider(ccGrp, "CC Saturation", -1, 1, ccFx.Saturation, fmt2, function(v) ccFx.Enabled = true; ccFx.Saturation = v end)
+
+        -- 5. DepthOfFieldEffect
+        sectionTitle(page, o(), "Depth Of Field")
+        local dofGrp = newGroup(page, o())
+        local dofFx = getFx("DepthOfFieldEffect", "HamaCustomDoF")
+        rowToggle(dofGrp, "Enable DepthOfField", "Realistic camera background focus blur", dofFx.Enabled, function(on) dofFx.Enabled = on end)
+        local sDofFar  = makeLightSlider(dofGrp, "Far Intensity", 0, 1, dofFx.FarIntensity, fmt2, function(v) dofFx.Enabled = true; dofFx.FarIntensity = v end)
+        local sDofNear = makeLightSlider(dofGrp, "Near Intensity", 0, 1, dofFx.NearIntensity, fmt2, function(v) dofFx.Enabled = true; dofFx.NearIntensity = v end)
+        local sDofDist = makeLightSlider(dofGrp, "Focus Distance", 0, 200, dofFx.FocusDistance, fmt0, function(v) dofFx.Enabled = true; dofFx.FocusDistance = v end)
+        local sDofRad  = makeLightSlider(dofGrp, "In-Focus Radius", 0, 100, dofFx.InFocusRadius, fmt0, function(v) dofFx.Enabled = true; dofFx.InFocusRadius = v end)
+
+        -- 6. SunRaysEffect
+        sectionTitle(page, o(), "SunRays Effect")
+        local srGrp = newGroup(page, o())
+        local srFx = getFx("SunRaysEffect", "HamaCustomSunRays")
+        rowToggle(srGrp, "Enable SunRays", "Volumetric sunlight shafts", srFx.Enabled, function(on) srFx.Enabled = on end)
+        local sSrInt = makeLightSlider(srGrp, "SunRays Intensity", 0, 1, srFx.Intensity, fmt2, function(v) srFx.Enabled = true; srFx.Intensity = v end)
+        local sSrSpr = makeLightSlider(srGrp, "SunRays Spread", 0, 1, srFx.Spread, fmt2, function(v) srFx.Enabled = true; srFx.Spread = v end)
+
+        rowButton(srGrp, "Reset All Lighting & Post-FX", function()
+            pcall(function()
+                Lighting.Brightness = origLight.Brightness
+                Lighting.ExposureCompensation = origLight.ExposureCompensation
+                Lighting.EnvironmentDiffuseScale = origLight.EnvironmentDiffuseScale
+                Lighting.EnvironmentSpecularScale = origLight.EnvironmentSpecularScale
+                Lighting.ShadowSoftness = origLight.ShadowSoftness
+                Lighting.ClockTime = origLight.ClockTime
+                Lighting.GlobalShadows = origLight.GlobalShadows
+                Lighting.Ambient = origLight.Ambient
+                Lighting.OutdoorAmbient = origLight.OutdoorAmbient
+                Lighting.ColorShift_Top = origLight.ColorShift_Top
+                Lighting.ColorShift_Bottom = origLight.ColorShift_Bottom
+            end)
+            bloomFx.Enabled = false; bloomFx.Intensity = 0.4; bloomFx.Size = 24; bloomFx.Threshold = 2
+            blurFx.Enabled = false; blurFx.Size = 6
+            ccFx.Enabled = false; ccFx.Brightness = 0; ccFx.Contrast = 0; ccFx.Saturation = 0
+            dofFx.Enabled = false; dofFx.FarIntensity = 0.1; dofFx.NearIntensity = 0.75; dofFx.FocusDistance = 20; dofFx.InFocusRadius = 30
+            srFx.Enabled = false; srFx.Intensity = 0.08; srFx.Spread = 0.8
+            sBright.set(origLight.Brightness); sExp.set(origLight.ExposureCompensation)
+            sDiff.set(origLight.EnvironmentDiffuseScale); sSpec.set(origLight.EnvironmentSpecularScale)
+            sSoft.set(origLight.ShadowSoftness); sTime.set(origLight.ClockTime)
+            sBlInt.set(0.4); sBlSz.set(24); sBlTh.set(2)
+            sBlurSz.set(6)
+            sCcBr.set(0); sCcCt.set(0); sCcSt.set(0)
+            sDofFar.set(0.1); sDofNear.set(0.75); sDofDist.set(20); sDofRad.set(30)
+            sSrInt.set(0.08); sSrSpr.set(0.8)
+            notify("Lighting", "All Lighting & Post-FX reset", C.Green)
+        end)
+    end
+
     sectionTitle(page, o(), "Presets")
     local grid = create("Frame", {
         LayoutOrder = o(),
@@ -8972,32 +9191,109 @@ Visual.init()
         end)
     end
 
-    --// ---------- hujan ----------
+    --// ---------- hujan 3D realistis (streak vertikal, cipratan air & langkah kaki) ----------
     local function makeRain()
-        for i, o in ipairs({ V3(0, 0, 0), V3(45, 0, 0), V3(-45, 0, 0), V3(0, 0, 45), V3(0, 0, -45) }) do
-            local p = P(folder, V3(45, 1, 45), rgb(255, 255, 255), V3(), nil, nil, 1)
-            local e = Instance.new("ParticleEmitter")
-            e.Name = "HamaVisualRain"
-            e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-            e.Color = ColorSequence.new(rgb(190, 210, 240))
-            e.Size, e.Squash = NumberSequence.new(0.45), NumberSequence.new(2.6)
-            e.Transparency = NumberSequence.new(0.3)
-            e.Orientation = Enum.ParticleOrientation.VelocityParallel
-            e.EmissionDirection = Enum.NormalId.Bottom
-            e.Speed, e.Lifetime, e.Rate = NumberRange.new(85, 105), NumberRange.new(0.5, 0.65), 260
-            e.LightInfluence = 0.6
-            e.Parent = p
-            rain[i] = { p = p, e = e, off = o + V3(0, 42, 0) }
+        local rainDrops = {}
+        local ripples = {}
+        local rippleIdx = 0
+        local windTilt = CF(0, 0, 0) * ANG(math.rad(-2.5), 0, math.rad(2.0))
+        local dropCount = 135
+
+        -- 1. Pool streak hujan 3D tipis vertikal (selalu jatuh ke bawah, tidak pernah menyamping!)
+        local eye = Workspace.CurrentCamera and Workspace.CurrentCamera.CFrame.Position or playerCF().Position
+        for i = 1, dropCount do
+            local len = 2.0 + rnd() * 2.1
+            local thin = 0.028 + rnd() * 0.022
+            local d = Instance.new("Part")
+            d.Name = "HamaRainDrop3D"
+            d.Anchored = true
+            d.CanCollide = false
+            d.CanTouch = false
+            d.CanQuery = false
+            d.CastShadow = false
+            d.Material = Enum.Material.SmoothPlastic
+            d.Color = rgb(208, 224, 245)
+            d.Transparency = 0.56 + rnd() * 0.24
+            d.Size = V3(thin, len, thin)
+            local rx = (rnd() - 0.5) * 92
+            local rz = (rnd() - 0.5) * 92
+            local ry = rnd(-8, 44)
+            d.CFrame = CF(eye.X + rx, eye.Y + ry, eye.Z + rz) * windTilt
+            d.Parent = folder
+            rainDrops[i] = {
+                part = d,
+                ox = rx,
+                oy = ry,
+                oz = rz,
+                spd = 92 + rnd() * 34,
+                len = len,
+            }
         end
-        local p = P(folder, V3(80, 0.2, 80), rgb(255, 255, 255), V3(), nil, nil, 1)
-        local e = Instance.new("ParticleEmitter")
-        e.Name = "HamaVisualSplash"
-        e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-        e.Size = NumberSequence.new(0.3, 0.7)
-        e.Transparency = NumberSequence.new(0.35, 1)
-        e.Speed, e.Lifetime, e.Rate = NumberRange.new(3, 7), NumberRange.new(0.12, 0.25), 320
-        e.Acceleration, e.Parent = V3(0, -40, 0), p
-        rain[#rain + 1] = { p = p, e = e, splash = true }
+
+        -- 2. Subtle ground splash emitter (tetesan air halus, bukan sparkle kartun)
+        local gp = P(folder, V3(58, 0.2, 58), rgb(255, 255, 255), V3(), nil, nil, 1)
+        local ge = Instance.new("ParticleEmitter")
+        ge.Name = "HamaVisualSplash"
+        ge.Texture = "rbxasset://textures/particles/smoke_main.dds"
+        ge.Color = ColorSequence.new(rgb(212, 226, 245))
+        ge.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.09), NumberSequenceKeypoint.new(0.5, 0.16), NumberSequenceKeypoint.new(1, 0.02) })
+        ge.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) })
+        ge.Speed = NumberRange.new(2.5, 6.5)
+        ge.SpreadAngle = Vector2.new(38, 38)
+        ge.Lifetime = NumberRange.new(0.12, 0.26)
+        ge.Rate = 180
+        ge.LightInfluence = 0.7
+        ge.Acceleration = V3(0, -34, 0)
+        ge.Parent = gp
+
+        -- 3. Dedicated splash emitter for water terrain & footsteps (Burst via :Emit)
+        local wp = P(folder, V3(0.4, 0.1, 0.4), rgb(255, 255, 255), V3(), nil, nil, 1)
+        local we = Instance.new("ParticleEmitter")
+        we.Name = "HamaWaterSplash"
+        we.Texture = "rbxasset://textures/particles/smoke_main.dds"
+        we.Color = ColorSequence.new(rgb(220, 236, 255))
+        we.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.4, 0.24), NumberSequenceKeypoint.new(1, 0.05) })
+        we.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.32), NumberSequenceKeypoint.new(1, 1) })
+        we.Speed = NumberRange.new(4.5, 9.5)
+        we.SpreadAngle = Vector2.new(32, 32)
+        we.Lifetime = NumberRange.new(0.18, 0.34)
+        we.Rate = 0
+        we.LightInfluence = 0.65
+        we.Acceleration = V3(0, -38, 0)
+        we.Parent = wp
+
+        -- 4. Pool ring ripple tipis transparan di permukaan Water Terrain
+        for i = 1, 16 do
+            local rp = Instance.new("Part")
+            rp.Name = "HamaRainRipple"
+            rp.Shape = Enum.PartType.Cylinder
+            rp.Anchored = true
+            rp.CanCollide = false
+            rp.CanTouch = false
+            rp.CanQuery = false
+            rp.CastShadow = false
+            rp.Material = Enum.Material.Glass
+            rp.Color = rgb(218, 234, 252)
+            rp.Transparency = 1
+            rp.Size = V3(0.025, 0.2, 0.2)
+            rp.Parent = folder
+            ripples[i] = { part = rp, age = 10, maxAge = 0.55, pos = V3(), endDiam = 1.8 }
+        end
+
+        rain[1] = {
+            realistic3d = true,
+            drops = rainDrops,
+            gp = gp,
+            e = ge,
+            wp = wp,
+            we = we,
+            ripples = ripples,
+            rippleIdx = rippleIdx,
+            windTilt = windTilt,
+            underRoof = false,
+            waterTick = 0,
+            stepTick = 0,
+        }
     end
 
     local function bolt()
@@ -9237,14 +9533,110 @@ Visual.init()
                 if rain[1] then
                     local rp = RaycastParams.new()
                     rp.FilterType = Enum.RaycastFilterType.Exclude
-                    rp.FilterDescendantsInstances = { Workspace.CurrentCamera, LocalPlayer.Character }
+                    rp.FilterDescendantsInstances = { Workspace.CurrentCamera, LocalPlayer.Character, folder }
                     local roof = Workspace:Raycast(me.Position, V3(0, 60, 0), rp) ~= nil
-                    for _, r in ipairs(rain) do r.e.Enabled = not roof end
+                    for _, r in ipairs(rain) do
+                        r.underRoof = roof
+                        if r.e then r.e.Enabled = not roof end
+                    end
                 end
             end
             local eye = Workspace.CurrentCamera.CFrame.Position
-            for _, r in ipairs(rain) do
-                r.p.CFrame = r.splash and CF(me.Position - V3(0, 2.8, 0)) or CF(eye + r.off)
+            local r3d = rain[1]
+            if r3d and r3d.realistic3d then
+                local hide = r3d.underRoof
+                -- Update 3D vertical rain streaks falling smoothly around camera
+                for _, dr in ipairs(r3d.drops) do
+                    dr.oy = dr.oy - dr.spd * dt
+                    dr.ox = dr.ox + 3.2 * dt
+                    dr.oz = dr.oz + 1.8 * dt
+                    if dr.oy < -14 or math.abs(dr.ox) > 50 or math.abs(dr.oz) > 50 then
+                        dr.ox = (rnd() - 0.5) * 92
+                        dr.oz = (rnd() - 0.5) * 92
+                        dr.oy = 36 + rnd() * 14
+                    end
+                    dr.part.Transparency = hide and 1 or (0.58 + (math.abs(dr.ox) + math.abs(dr.oz)) / 260)
+                    dr.part.CFrame = CF(eye.X + dr.ox, eye.Y + dr.oy, eye.Z + dr.oz) * r3d.windTilt
+                end
+                r3d.gp.CFrame = CF(me.Position - V3(0, 2.6, 0))
+
+                -- Raycast helper for water terrain & footsteps (IgnoreWater = false!)
+                local wpParams = RaycastParams.new()
+                wpParams.FilterType = Enum.RaycastFilterType.Exclude
+                wpParams.FilterDescendantsInstances = { LocalPlayer.Character, folder }
+                wpParams.IgnoreWater = false
+
+                local function spawnRipple(hitPos, endDiam, emitCount)
+                    r3d.rippleIdx = (r3d.rippleIdx % #r3d.ripples) + 1
+                    local rip = r3d.ripples[r3d.rippleIdx]
+                    rip.age = 0
+                    rip.maxAge = 0.48 + rnd() * 0.25
+                    rip.endDiam = endDiam
+                    rip.pos = hitPos + V3(0, 0.04, 0)
+                    if emitCount and emitCount > 0 then
+                        r3d.wp.CFrame = CF(hitPos + V3(0, 0.08, 0))
+                        r3d.we:Emit(emitCount)
+                    end
+                end
+
+                -- Animate expanding water ripples
+                for _, rip in ipairs(r3d.ripples) do
+                    if rip.age < rip.maxAge then
+                        rip.age = rip.age + dt
+                        local a = math.clamp(rip.age / rip.maxAge, 0, 1)
+                        local diam = 0.22 + (rip.endDiam - 0.22) * a
+                        rip.part.Size = V3(0.025, diam, diam)
+                        rip.part.Transparency = 0.42 + 0.58 * a
+                        rip.part.CFrame = CF(rip.pos) * ANG(0, 0, math.rad(90))
+                    else
+                        rip.part.Transparency = 1
+                    end
+                end
+
+                -- Water terrain raindrops (splashes + ripples where rain hits Water)
+                r3d.waterTick = r3d.waterTick + dt
+                if not hide and r3d.waterTick >= 0.065 then
+                    r3d.waterTick = 0
+                    for _ = 1, 2 do
+                        local rx = (rnd() - 0.5) * 44
+                        local rz = (rnd() - 0.5) * 44
+                        local origin = V3(me.Position.X + rx, me.Position.Y + 26, me.Position.Z + rz)
+                        local hit = Workspace:Raycast(origin, V3(0, -60, 0), wpParams)
+                        if hit and hit.Material == Enum.Material.Water then
+                            spawnRipple(hit.Position, 1.5 + rnd() * 1.1, 3)
+                        end
+                    end
+                end
+
+                -- Walking / running footstep splash (on water terrain & wet ground)
+                r3d.stepTick = r3d.stepTick + dt
+                if r3d.stepTick >= 0.11 then
+                    r3d.stepTick = 0
+                    local ch = LocalPlayer.Character
+                    local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+                    local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+                    if hrp and hum and hum.FloorMaterial ~= Enum.Material.Air then
+                        local vel = hrp.AssemblyLinearVelocity
+                        local spd = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+                        if spd > 2.5 then
+                            local fHit = Workspace:Raycast(hrp.Position, V3(0, -6.5, 0), wpParams)
+                            if fHit then
+                                if fHit.Material == Enum.Material.Water then
+                                    spawnRipple(fHit.Position, 2.2 + rnd() * 0.9, 7)
+                                elseif not hide then
+                                    r3d.wp.CFrame = CF(fHit.Position + V3(0, 0.08, 0))
+                                    r3d.we:Emit(4)
+                                end
+                            end
+                        end
+                    end
+                end
+            else
+                for _, r in ipairs(rain) do
+                    if r.p then
+                        r.p.CFrame = r.splash and CF(me.Position - V3(0, 2.8, 0)) or CF(eye + r.off)
+                    end
+                end
             end
             for _, f in ipairs(fallers) do
                 f.pos = f.pos + V3(math.sin(clock + f.ph) * 1.4, -f.speed, math.cos(clock * 0.8 + f.ph) * 1.4) * dt
@@ -26060,7 +26452,6 @@ local MusicTab = {}
         local avCurRot = -1.5
         local avTargetRot = -1.5
         local avDriftPhase = 0
-        local avSyncOffset = 0.00
         local avPopScale = 1
         local avCamFollow = false
         local avCamBound = false
@@ -26584,7 +26975,7 @@ local MusicTab = {}
                 local lineIdx = 0
                 local curPos = 0
                 if playing and avActive and currentSound and currentSound.Parent then
-                    curPos = (tonumber(currentSound.TimePosition) or 0) + avSyncOffset
+                    curPos = tonumber(currentSound.TimePosition) or 0
                     for i = #avActive, 1, -1 do
                         if curPos >= avActive[i].t then
                             nextLine = avActive[i].txt
@@ -26676,18 +27067,6 @@ local MusicTab = {}
             end
         end)
 
-        rowButton(npGroup, "Sync Lyrics Earlier (-0.2s)", function()
-            avSyncOffset = math.clamp(avSyncOffset + 0.2, -3.0, 3.0)
-            notify("Lyrics Sync", string.format("Offset: %+.2fs (lebih cepat)", avSyncOffset), C.Blue)
-        end)
-        rowButton(npGroup, "Sync Lyrics Later (+0.2s)", function()
-            avSyncOffset = math.clamp(avSyncOffset - 0.2, -3.0, 3.0)
-            notify("Lyrics Sync", string.format("Offset: %+.2fs (lebih lambat)", avSyncOffset), C.Blue)
-        end)
-        rowButton(npGroup, "Reset Lyrics Sync Offset", function()
-            avSyncOffset = 0.00
-            notify("Lyrics Sync", "Offset direset ke 0.00s (tepat waktu)", C.Green)
-        end)
     end
 
     syncSubTabs()
@@ -27222,10 +27601,10 @@ local OwnerUI = { onUsersUpdate = nil }
         end
         local allBtn = create("TextButton", {
             LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 26),
-            BackgroundColor3 = (fbTargetMode == "ALL") and Color3.fromRGB(240, 240, 245) or C.Cell2,
+            BackgroundColor3 = (fbTargetMode == "ALL") and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
             AutoButtonColor = false,
             Text = "All HAMA Users",
-            TextColor3 = (fbTargetMode == "ALL") and Color3.fromRGB(16, 16, 18) or C.White,
+            TextColor3 = (fbTargetMode == "ALL") and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
             Font = F.Semi, TextSize = 11, Parent = fbListFrame,
         })
         corner(allBtn, 6)
@@ -27239,10 +27618,10 @@ local OwnerUI = { onUsersUpdate = nil }
             if plr ~= LocalPlayer then
                 local b = create("TextButton", {
                     LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26),
-                    BackgroundColor3 = (fbTargetMode == plr.UserId) and Color3.fromRGB(240, 240, 245) or C.Cell2,
+                    BackgroundColor3 = (fbTargetMode == plr.UserId) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
                     AutoButtonColor = false,
                     Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
-                    TextColor3 = (fbTargetMode == plr.UserId) and Color3.fromRGB(16, 16, 18) or C.White,
+                    TextColor3 = (fbTargetMode == plr.UserId) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
                     Font = F.Semi, TextSize = 11,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     TextTruncate = Enum.TextTruncate.AtEnd,
@@ -27404,10 +27783,10 @@ local OwnerUI = { onUsersUpdate = nil }
             local b = create("TextButton", {
                 LayoutOrder = i,
                 Size = UDim2.new(1, 0, 0, 26),
-                BackgroundColor3 = active and Color3.fromRGB(238, 238, 242) or C.Cell2,
+                BackgroundColor3 = active and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
                 AutoButtonColor = false,
                 Text = p.name,
-                TextColor3 = active and Color3.fromRGB(16, 16, 18) or C.White,
+                TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
                 Font = F.Semi, TextSize = 11,
                 Parent = skyPresetList,
             })
@@ -27487,10 +27866,10 @@ local OwnerUI = { onUsersUpdate = nil }
         end
         local selfBtn = create("TextButton", {
             LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 26),
-            BackgroundColor3 = (metTarget == nil) and Color3.fromRGB(240, 240, 245) or C.Cell2,
+            BackgroundColor3 = (metTarget == nil) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
             AutoButtonColor = false,
             Text = "My Position (" .. LocalPlayer.DisplayName .. ")",
-            TextColor3 = (metTarget == nil) and Color3.fromRGB(16, 16, 18) or C.White,
+            TextColor3 = (metTarget == nil) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
             Font = F.Semi, TextSize = 11, Parent = metListFrame,
         })
         corner(selfBtn, 6)
@@ -27504,10 +27883,10 @@ local OwnerUI = { onUsersUpdate = nil }
             if plr ~= LocalPlayer then
                 local b = create("TextButton", {
                     LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26),
-                    BackgroundColor3 = (metTarget == plr) and Color3.fromRGB(240, 240, 245) or C.Cell2,
+                    BackgroundColor3 = (metTarget == plr) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
                     AutoButtonColor = false,
                     Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
-                    TextColor3 = (metTarget == plr) and Color3.fromRGB(16, 16, 18) or C.White,
+                    TextColor3 = (metTarget == plr) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
                     Font = F.Semi, TextSize = 11,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     TextTruncate = Enum.TextTruncate.AtEnd,
@@ -27614,10 +27993,10 @@ local OwnerUI = { onUsersUpdate = nil }
             end
             local allBtn = create("TextButton", {
                 LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 26),
-                BackgroundColor3 = (prTargetMode == "ALL") and Color3.fromRGB(240, 240, 245) or C.Cell2,
+                BackgroundColor3 = (prTargetMode == "ALL") and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
                 AutoButtonColor = false,
                 Text = "All HAMA Users",
-                TextColor3 = (prTargetMode == "ALL") and Color3.fromRGB(16, 16, 18) or C.White,
+                TextColor3 = (prTargetMode == "ALL") and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
                 Font = F.Semi, TextSize = 11, Parent = prListFrame,
             })
             corner(allBtn, 6)
@@ -27631,10 +28010,10 @@ local OwnerUI = { onUsersUpdate = nil }
                 if plr ~= LocalPlayer then
                     local b = create("TextButton", {
                         LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26),
-                        BackgroundColor3 = (prTargetMode == plr.UserId) and Color3.fromRGB(240, 240, 245) or C.Cell2,
+                        BackgroundColor3 = (prTargetMode == plr.UserId) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
                         AutoButtonColor = false,
                         Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
-                        TextColor3 = (prTargetMode == plr.UserId) and Color3.fromRGB(16, 16, 18) or C.White,
+                        TextColor3 = (prTargetMode == plr.UserId) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
                         Font = F.Semi, TextSize = 11,
                         TextXAlignment = Enum.TextXAlignment.Left,
                         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -28247,49 +28626,104 @@ end)()
         end
     end
 
-    --// Cross-user Larping sync registry (visible to fellow HAMA users in the same server)
-    local remoteLarpState = {} -- [userId] = { b = ..., it = ... }
-    local remoteLarpReg = {}   -- [userId] = { [itemName] = entry }
-    local remoteLarpLoading = {} -- [userId] = { [itemName] = true }
+    --// Shared Larping Sync Protocol v1.0 (KurooHUB <---> HAMA Universal)
+    local SHARED_FIREBASE_URL = "https://kurooxhama-default-rtdb.asia-southeast1.firebasedatabase.app"
+    local MY_SCRIPT_ID        = "HAMA"
+    local LARP_POLL_INTERVAL  = 4
+    local LARP_HEARTBEAT_SEC  = 15
+    local LARP_PEER_TTL_SEC   = 45
+
+    local remoteLarpState   = {} -- [userId] = entry
+    local remoteLarpSig     = {} -- [userId] = { sig = string, char = Model }
+    local remoteLarpReg     = {} -- [userId] = { [itemKey] = entry }
+    local remoteLarpLoading = {} -- [userId] = { [itemKey] = true }
     local larpDirty = false
     local larpPushPending = false
 
-    local function safeFbKey(name)
-        return (tostring(name):gsub("[%.%$#%[%]/]", "_"))
+    local larpHttp = (typeof(syn) == "table" and syn.request)
+        or (typeof(http) == "table" and http.request)
+        or (typeof(http_request) == "function" and http_request)
+        or (typeof(fluxus) == "table" and fluxus.request)
+        or (typeof(Delta) == "table" and Delta.request)
+        or (typeof(request) == "function" and request)
+
+    local function getSharedLarpRoomUrl()
+        local base = SHARED_FIREBASE_URL:gsub("/+$", "")
+        local job = tostring(game.JobId or "")
+        if job == "" then job = "studio_local" end
+        job = job:gsub("[^%w%-_]", "_")
+        return string.format("%s/shared_larp_rooms/%s/%s", base, tostring(game.PlaceId), job)
+    end
+
+    local function makeSharedLarpSig(entry)
+        local bp = (type(entry.bp) == "table" and entry.bp) or {}
+        local parts = {
+            bp.h and "1" or "0",
+            bp.kr and "1" or "0",
+            bp.kl and "1" or "0",
+        }
+        if type(entry.items) == "table" then
+            local rows = {}
+            for _, it in ipairs(entry.items) do
+                if type(it) == "table" and tonumber(it.id) then
+                    rows[#rows + 1] = table.concat({
+                        tostring(tonumber(it.id)),
+                        tostring(tonumber(it.s) or 100),
+                        tostring(tonumber(it.px) or 0),
+                        tostring(tonumber(it.py) or 0),
+                        tostring(tonumber(it.pz) or 0),
+                        tostring(tonumber(it.rx) or 0),
+                        tostring(tonumber(it.ry) or 0),
+                        tostring(tonumber(it.rz) or 0),
+                        (it.ef ~= false) and "1" or "0",
+                    }, ",")
+                end
+            end
+            table.sort(rows)
+            for _, r in ipairs(rows) do
+                parts[#parts + 1] = r
+            end
+        end
+        return table.concat(parts, "|")
     end
 
     local function buildMyLarpPayload()
-        local it = {}
+        local items = {}
         for name, entry in pairs(ActiveItems) do
             local d = entry.ItemData
             local c = entry.Config or defaultTransform()
-            if d then
-                it[safeFbKey(name)] = {
-                    n = name,
-                    id = d.AssetId,
-                    m = d.MeshId,
-                    tex = d.TextureId,
-                    e = d.EffectType or "Native",
-                    g = d.IsGear and true or false,
-                    c = {
-                        s = c.Scale, px = c.PosX, py = c.PosY, pz = c.PosZ,
-                        rx = c.RotX, ry = c.RotY, rz = c.RotZ, fx = c.ShowEffects and true or false,
-                    },
+            local aid = d and tonumber(d.AssetId) or nil
+            if d and aid then
+                items[#items + 1] = {
+                    id = aid,
+                    n  = tostring(name),
+                    s  = tonumber(c.Scale) or 100,
+                    px = tonumber(c.PosX) or 0,
+                    py = tonumber(c.PosY) or 0,
+                    pz = tonumber(c.PosZ) or 0,
+                    rx = tonumber(c.RotX) or 0,
+                    ry = tonumber(c.RotY) or 0,
+                    rz = tonumber(c.RotZ) or 0,
+                    ef = (c.ShowEffects ~= false),
+                    g  = (d.IsGear == true),
+                    m  = (type(d.MeshId) == "string" and d.MeshId ~= "") and d.MeshId or nil,
+                    tx = (type(d.TextureId) == "string" and d.TextureId ~= "") and d.TextureId or nil,
                 }
             end
         end
         return {
-            b = { h = Body.Headless and true or false, r = Body.Right and true or false, l = Body.Left and true or false },
-            it = it,
-            t = os.time(),
+            u     = LocalPlayer.UserId,
+            un    = LocalPlayer.Name,
+            src   = MY_SCRIPT_ID,
+            t     = os.time(),
+            bp    = {
+                h  = Body.Headless and true or false,
+                kr = Body.Right and true or false,
+                kl = Body.Left and true or false,
+            },
+            items = items,
         }
     end
-
-    local LARP_SYNC_URL = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app"
-    local larpHttp = (typeof(request) == "function" and request)
-        or (typeof(http_request) == "function" and http_request)
-        or (typeof(syn) == "table" and syn.request)
-        or (typeof(fluxus) == "table" and fluxus.request)
 
     local function hasActiveLarp()
         if Body.Headless or Body.Right or Body.Left then return true end
@@ -28298,28 +28732,30 @@ end)()
     end
 
     local function pushLarpNow()
-        if not (LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "") then
-            return false, "no_http_or_jobid"
+        if not (SHARED_FIREBASE_URL ~= "" and larpHttp) then
+            return false, "no_http"
         end
-        local url = string.format("%s/hama_larp/%s/%d.json", LARP_SYNC_URL, game.JobId, LocalPlayer.UserId)
+        local url = getSharedLarpRoomUrl() .. "/" .. tostring(LocalPlayer.UserId) .. ".json"
         local payload = buildMyLarpPayload()
+        local okEnc, body = pcall(HttpService.JSONEncode, HttpService, payload)
+        if not okEnc then return false, "enc_err" end
         local ok, res = pcall(function()
             return larpHttp({
                 Url = url,
                 Method = "PUT",
                 Headers = { ["Content-Type"] = "application/json" },
-                Body = HttpService:JSONEncode(payload),
+                Body = body,
             })
         end)
         if not ok or type(res) ~= "table" then
-            warn("[HAMA LarpSync] PUT error:", tostring(res))
+            warn("[HAMA SharedLarp] PUT error:", tostring(res))
             return false, "req_err"
         end
-        local code = tonumber(res.StatusCode or res.Status) or 0
+        local code = tonumber(res.StatusCode or res.status_code or res.Status) or 0
         if code >= 200 and code < 300 then
             return true, tostring(code)
         end
-        warn(string.format("[HAMA LarpSync] PUT gagal HTTP %d | %s", code, tostring(res.Body or "")))
+        warn(string.format("[HAMA SharedLarp] PUT gagal HTTP %d | %s", code, tostring(res.Body or "")))
         return false, "HTTP " .. tostring(code)
     end
 
@@ -28327,13 +28763,36 @@ end)()
         larpDirty = true
         if larpPushPending then return end
         larpPushPending = true
-        task.delay(0.45, function()
+        task.delay(0.35, function()
             larpPushPending = false
             if larpDirty then
                 larpDirty = false
                 task.spawn(pushLarpNow)
             end
         end)
+    end
+
+    local function clearRemoteLarpPlayer(plr)
+        if not plr or plr == LocalPlayer then return end
+        local uid = plr.UserId
+        local char = plr.Character
+        if char then
+            pcall(function()
+                applyHeadless(char, false)
+                applyKorblox(char, "Right", false)
+                applyKorblox(char, "Left", false)
+            end)
+        end
+        local reg = remoteLarpReg[uid]
+        if reg then
+            for key, entry in pairs(reg) do
+                if entry and entry.Model then
+                    pcall(function() entry.Model:Destroy() end)
+                end
+                reg[key] = nil
+            end
+        end
+        remoteLarpSig[uid] = nil
     end
 
     local function applyRemoteLarpForPlayer(plr, data)
@@ -28345,149 +28804,178 @@ end)()
         local reg = remoteLarpReg[uid]
 
         if type(data) ~= "table" then
-            applyHeadless(char, false)
-            applyKorblox(char, "Right", false)
-            applyKorblox(char, "Left", false)
-            for name, entry in pairs(reg) do
-                if entry.Model then pcall(function() entry.Model:Destroy() end) end
-                reg[name] = nil
-            end
+            clearRemoteLarpPlayer(plr)
             return
         end
 
-        local b = data.b or {}
-        applyHeadless(char, b.h == true)
-        applyKorblox(char, "Right", b.r == true)
-        applyKorblox(char, "Left", b.l == true)
+        local bp = (type(data.bp) == "table" and data.bp) or {}
+        pcall(function()
+            applyHeadless(char, bp.h == true)
+            applyKorblox(char, "Right", bp.kr == true)
+            applyKorblox(char, "Left", bp.kl == true)
+        end)
 
         remoteLarpLoading[uid] = remoteLarpLoading[uid] or {}
         local loading = remoteLarpLoading[uid]
-        local rawIncoming = type(data.it) == "table" and data.it or {}
         local incoming = {}
-        for key, info in pairs(rawIncoming) do
-            if type(info) == "table" and tonumber(info.id) then
-                local realName = (type(info.n) == "string" and info.n ~= "") and info.n or tostring(key)
-                incoming[realName] = info
+        if type(data.items) == "table" then
+            for idx, info in ipairs(data.items) do
+                if type(info) == "table" and tonumber(info.id) then
+                    local aid = tonumber(info.id)
+                    local key = tostring(aid) .. "_" .. tostring(idx)
+                    incoming[key] = info
+                end
             end
         end
-        for name, entry in pairs(reg) do
-            if not incoming[name] then
-                if entry.Model then pcall(function() entry.Model:Destroy() end) end
-                reg[name] = nil
+
+        -- Remove old items no longer worn
+        for key, entry in pairs(reg) do
+            if not incoming[key] then
+                if entry and entry.Model then
+                    pcall(function() entry.Model:Destroy() end)
+                end
+                reg[key] = nil
             end
         end
-        for name, info in pairs(incoming) do
-            local c = info.c or {}
+
+        -- Spawn/update items purely by AssetId (works across KurooHUB & HAMA!)
+        for key, info in pairs(incoming) do
+            local aid = tonumber(info.id)
             local cfg = {
-                Scale = tonumber(c.s) or 100,
-                PosX = tonumber(c.px) or 0,
-                PosY = tonumber(c.py) or 0,
-                PosZ = tonumber(c.pz) or 0,
-                RotX = tonumber(c.rx) or 0,
-                RotY = tonumber(c.ry) or 0,
-                RotZ = tonumber(c.rz) or 0,
-                ShowEffects = (c.fx ~= false),
+                Scale       = math.max(tonumber(info.s) or 100, 5),
+                PosX        = tonumber(info.px) or 0,
+                PosY        = tonumber(info.py) or 0,
+                PosZ        = tonumber(info.pz) or 0,
+                RotX        = tonumber(info.rx) or 0,
+                RotY        = tonumber(info.ry) or 0,
+                RotZ        = tonumber(info.rz) or 0,
+                ShowEffects = (info.ef ~= false),
             }
-            if reg[name] and reg[name].Model and reg[name].Model.Parent == char then
-                reg[name].Config = cfg
-                applyEntryTransform(reg[name])
-            elseif not loading[name] then
-                loading[name] = true
+            if reg[key] and reg[key].Model and reg[key].Model.Parent == char then
+                reg[key].Config = cfg
+                pcall(applyEntryTransform, reg[key])
+            elseif not loading[key] then
+                loading[key] = true
                 local itemData = {
-                    Name = name,
-                    AssetId = tonumber(info.id),
-                    MeshId = info.m,
-                    TextureId = info.tex,
-                    EffectType = info.e or "Native",
-                    IsGear = info.g == true,
+                    Name       = key,
+                    AssetId    = aid,
+                    MeshId     = (type(info.m) == "string" and info.m ~= "") and info.m or nil,
+                    TextureId  = (type(info.tx) == "string" and info.tx ~= "") and info.tx or nil,
+                    EffectType = "Native",
+                    IsGear     = (info.g == true),
                 }
                 task.spawn(function()
                     pcall(function() attachItem(char, itemData, cfg, reg) end)
-                    loading[name] = nil
+                    loading[key] = nil
                 end)
             end
         end
     end
 
-    -- Re-apply fellow HAMA users' synced Larping on respawn
-    track(Players.PlayerAdded:Connect(function(plr)
+    -- Re-apply remote peers' shared Larping on respawn
+    local function hookRemoteRespawn(plr)
         if plr == LocalPlayer then return end
         track(plr.CharacterAdded:Connect(function()
-            task.wait(0.8)
+            task.wait(0.55)
             local st = remoteLarpState[plr.UserId]
-            if st then applyRemoteLarpForPlayer(plr, st) end
+            if st then
+                remoteLarpSig[plr.UserId] = nil
+                applyRemoteLarpForPlayer(plr, st)
+            end
         end))
-    end))
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer then
-            track(plr.CharacterAdded:Connect(function()
-                task.wait(0.8)
-                local st = remoteLarpState[plr.UserId]
-                if st then applyRemoteLarpForPlayer(plr, st) end
-            end))
-        end
     end
+    track(Players.PlayerAdded:Connect(hookRemoteRespawn))
+    for _, plr in ipairs(Players:GetPlayers()) do
+        hookRemoteRespawn(plr)
+    end
+    track(Players.PlayerRemoving:Connect(function(plr)
+        if remoteLarpState[plr.UserId] then
+            remoteLarpState[plr.UserId] = nil
+            clearRemoteLarpPlayer(plr)
+        end
+        remoteLarpReg[plr.UserId] = nil
+        remoteLarpLoading[plr.UserId] = nil
+    end))
 
     local function pullLarpNow()
-        if not (LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "") then
-            return 0, "no_http_or_jobid"
+        if not (SHARED_FIREBASE_URL ~= "" and larpHttp) then
+            return 0, "no_http"
         end
-        local roomLarpUrl = string.format("%s/hama_larp/%s.json", LARP_SYNC_URL, game.JobId)
-        local ok, res = pcall(function() return larpHttp({ Url = roomLarpUrl, Method = "GET" }) end)
+        local roomUrl = getSharedLarpRoomUrl() .. ".json"
+        local ok, res = pcall(function() return larpHttp({ Url = roomUrl, Method = "GET" }) end)
         if not ok or type(res) ~= "table" then
-            warn("[HAMA LarpSync] GET error:", tostring(res))
+            warn("[HAMA SharedLarp] GET error:", tostring(res))
             return 0, "req_err"
         end
-        local code = tonumber(res.StatusCode or res.Status) or 0
+        local code = tonumber(res.StatusCode or res.status_code or res.Status) or 0
         if code < 200 or code >= 300 then
-            warn(string.format("[HAMA LarpSync] GET gagal HTTP %d | %s", code, tostring(res.Body or "")))
+            warn(string.format("[HAMA SharedLarp] GET gagal HTTP %d | %s", code, tostring(res.Body or "")))
             return 0, "HTTP " .. tostring(code)
         end
         local syncedCount = 0
+        local seen = {}
         if type(res.Body) == "string" and res.Body ~= "" and res.Body ~= "null" then
             local okJ, map = pcall(function() return HttpService:JSONDecode(res.Body) end)
             if okJ and type(map) == "table" then
                 local now = os.time()
-                for _, plr in ipairs(Players:GetPlayers()) do
-                    if plr ~= LocalPlayer then
-                        local d = map[tostring(plr.UserId)]
-                        if type(d) == "table" and type(d.t) == "number" and math.abs(now - d.t) <= 180 then
-                            remoteLarpState[plr.UserId] = d
-                            applyRemoteLarpForPlayer(plr, d)
-                            syncedCount = syncedCount + 1
-                        elseif remoteLarpState[plr.UserId] then
-                            remoteLarpState[plr.UserId] = nil
-                            applyRemoteLarpForPlayer(plr, nil)
+                for uidStr, entry in pairs(map) do
+                    if type(entry) == "table" then
+                        local uid = tonumber(entry.u) or tonumber(uidStr)
+                        local ts  = tonumber(entry.t) or 0
+                        if uid and uid ~= LocalPlayer.UserId and math.abs(now - ts) <= LARP_PEER_TTL_SEC then
+                            local plr = Players:GetPlayerByUserId(uid)
+                            if plr and plr.Parent then
+                                seen[uid] = true
+                                syncedCount = syncedCount + 1
+                                remoteLarpState[uid] = entry
+                                -- Anti-flicker signature diffing
+                                local sig = makeSharedLarpSig(entry)
+                                local prev = remoteLarpSig[uid]
+                                if not prev or prev.sig ~= sig or prev.char ~= plr.Character then
+                                    remoteLarpSig[uid] = { sig = sig, char = plr.Character }
+                                    applyRemoteLarpForPlayer(plr, entry)
+                                end
+                            end
                         end
                     end
                 end
             end
         end
+        for uid, _ in pairs(remoteLarpState) do
+            if not seen[uid] then
+                remoteLarpState[uid] = nil
+                local plr = Players:GetPlayerByUserId(uid)
+                if plr then clearRemoteLarpPlayer(plr) end
+            end
+        end
         return syncedCount, tostring(code)
     end
 
-    -- Background Firebase polling + 20s heartbeat so items never expire!
+    -- Background polling (4s) + heartbeat (15s) + clean DELETE on exit
     local larpSyncRunning = true
     local lastHeartbeat = 0
     ScreenGui.Destroying:Connect(function()
         larpSyncRunning = false
-        if LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "" then
-            local url = string.format("%s/hama_larp/%s/%d.json", LARP_SYNC_URL, game.JobId, LocalPlayer.UserId)
+        if SHARED_FIREBASE_URL ~= "" and larpHttp then
+            local url = getSharedLarpRoomUrl() .. "/" .. tostring(LocalPlayer.UserId) .. ".json"
             pcall(function() larpHttp({ Url = url, Method = "DELETE" }) end)
         end
     end)
     task.spawn(function()
-        task.wait(1.5)
+        task.wait(1.0)
+        pcall(pushLarpNow)
+        lastHeartbeat = os.time()
         while larpSyncRunning do
-            if LARP_SYNC_URL ~= "" and larpHttp and game.JobId ~= "" then
+            task.wait(LARP_POLL_INTERVAL)
+            if not larpSyncRunning then break end
+            if SHARED_FIREBASE_URL ~= "" and larpHttp then
+                pullLarpNow()
                 local now = os.time()
-                if hasActiveLarp() and (now - lastHeartbeat) >= 20 then
+                if (now - lastHeartbeat) >= LARP_HEARTBEAT_SEC then
                     lastHeartbeat = now
                     task.spawn(pushLarpNow)
                 end
-                pullLarpNow()
             end
-            task.wait(4)
         end
     end)
 
@@ -33216,7 +33704,7 @@ do
         local cmdUrl = string.format("%s/hama_commands/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
         local myRole = isOwner(LocalPlayer) and "owner" or "user"
         local annUrl = string.format("%s/hama_announce.json", baseUrl)
-        local skyUrl = string.format("%s/hama_sky.json", baseUrl)
+        local skyUrl = string.format("%s/hama_sky/%s.json", baseUrl, tostring(game.JobId))
         local lastAnnId, lastSkyId, lastMeteorId, lastFakeBanId = nil, nil, nil, nil
         NameTag._fbUrl = string.format("%s/hama_events/%s.json", baseUrl, game.JobId)
         NameTag._mtUrl = NameTag._fbUrl
