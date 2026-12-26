@@ -131,15 +131,18 @@ function HAMA_ACCESS.fetchRemoteWhitelist()
     if not body then return false end
     -- Strip trailing commas before ] or } so malformed JSON still decodes cleanly
     local sanitized = string.gsub(body, ",%s*([%]%}])", "%1")
+    local newSet = {}
     local added = 0
+    local parsedOk = false
     local okJ, parsed = pcall(function() return HttpService:JSONDecode(sanitized) end)
     if okJ and type(parsed) == "table" then
         local list = type(parsed.users) == "table" and parsed.users or parsed
+        parsedOk = (type(list) == "table")
         for _, u in ipairs(list) do
             if type(u) == "string" then
                 local clean = string.lower((string.gsub(u, "^%s*(.-)%s*$", "%1")))
                 if clean ~= "" then
-                    HAMA_ACCESS.premiumSet[clean] = true
+                    newSet[clean] = true
                     added = added + 1
                 end
             end
@@ -149,25 +152,33 @@ function HAMA_ACCESS.fetchRemoteWhitelist()
         for tok in string.gmatch(body, '"([^"]+)"') do
             local clean = string.lower((string.gsub(tok, "^%s*(.-)%s*$", "%1")))
             if clean ~= "" and clean ~= "users" then
-                HAMA_ACCESS.premiumSet[clean] = true
+                newSet[clean] = true
                 added = added + 1
             end
         end
+        parsedOk = (added > 0)
     else
         for line in string.gmatch(body, "[^\r\n]+") do
             local clean = (string.gsub(line, "^%s*(.-)%s*$", "%1"))
             if clean ~= "" and string.sub(clean, 1, 1) ~= "#" and string.sub(clean, 1, 2) ~= "//" and string.sub(clean, 1, 2) ~= "--" then
-                HAMA_ACCESS.premiumSet[string.lower(clean)] = true
+                newSet[string.lower(clean)] = true
                 added = added + 1
             end
         end
+        parsedOk = (added > 0)
     end
-    HAMA_ACCESS.whitelistLoaded = true
-    return true, added
+    if parsedOk then
+        HAMA_ACCESS.premiumSet = newSet
+        HAMA_ACCESS.whitelistLoaded = true
+        return true, added
+    end
+    return false, 0
 end
 pcall(HAMA_ACCESS.fetchRemoteWhitelist)
 HAMA_ACCESS.cdFile = "hama_premium_cd.json"
-HAMA_ACCESS.cooldowns = { fakeban = 60, sky = 60, meteor = 60 } -- seconds (pull unlimited)
+HAMA_ACCESS.cooldowns = { fakeban = 60, meteor = 60, pull = 120 } -- seconds
+HAMA_ACCESS.dailyLimits = { sky = 3 } -- server-enforced per UTC day
+HAMA_ACCESS.quotaBaseUrl = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app"
 HAMA_ACCESS.lastUsed = {}
 do
     pcall(function()
@@ -187,6 +198,11 @@ function HAMA_ACCESS._saveCd()
         end)
     end
 end
+function HAMA_ACCESS._quotaUrl(key)
+    local day = os.date("!%Y-%m-%d")
+    local uid = LocalPlayer and LocalPlayer.UserId or 0
+    return string.format("%s/hama_quota/%s/%d/%s.json", HAMA_ACCESS.quotaBaseUrl, day, uid, tostring(key))
+end
 function HAMA_ACCESS.tryConsumeQuota(key)
     if HAMA_ACCESS.isOwner(LocalPlayer) then
         return true, -1, "owner"
@@ -194,6 +210,47 @@ function HAMA_ACCESS.tryConsumeQuota(key)
     if not HAMA_ACCESS.isPremium(LocalPlayer) then
         return false, 0, "not_premium"
     end
+    -- Server-enforced daily limit (e.g. sky = 3/day)
+    local dailyMax = HAMA_ACCESS.dailyLimits[key]
+    if dailyMax and dailyMax > 0 then
+        local url = HAMA_ACCESS._quotaUrl(key)
+        local okG, resG = HAMA_ACCESS._http({ Url = url, Method = "GET" })
+        local used = 0
+        if okG and resG and type(resG.Body) == "string" then
+            local trimmed = (string.gsub(resG.Body, "^%s*(.-)%s*$", "%1"))
+            if trimmed ~= "" and trimmed ~= "null" then
+                used = tonumber(trimmed) or 0
+            end
+        else
+            local okHttp, gBody = pcall(function() return game:HttpGet(url) end)
+            if not okHttp then
+                return false, 0, "fb_offline"
+            end
+            local trimmed = (string.gsub(tostring(gBody or ""), "^%s*(.-)%s*$", "%1"))
+            if trimmed ~= "" and trimmed ~= "null" then
+                used = tonumber(trimmed) or 0
+            end
+        end
+        if used >= dailyMax then
+            return false, 0, "daily_limit"
+        end
+        local nextVal = used + 1
+        local okP, resP = HAMA_ACCESS._http({
+            Url = url,
+            Method = "PUT",
+            Headers = { ["Content-Type"] = "application/json" },
+            Body = tostring(nextVal),
+        })
+        if not okP then
+            local code = resP and tonumber(resP.StatusCode or resP.Status or resP.status) or 0
+            if code == 401 or code == 403 then
+                return false, 0, "fb_denied"
+            end
+            return false, 0, "fb_offline"
+        end
+        return true, (dailyMax - nextVal), "daily_ok"
+    end
+    -- Local cooldown (fakeban = 60s, meteor = 60s, pull = 120s)
     local cd = HAMA_ACCESS.cooldowns[key]
     if not cd or cd <= 0 then
         return true, -1, "unlimited"
@@ -27216,68 +27273,151 @@ end)()
     end)
     paintDropdown()
 
-    -- Tombol shortcut F untuk Mobile
+    -- Tombol shortcut F untuk Fly V1 (dedicated ScreenGui agar tidak hilang-hilangan)
     sectionTitle(page, 10, "Shortcut Mobile (Tombol F)")
     local mobGroup = newGroup(page, 11)
-    local mobOptEnabled = (Settings.data.flyBtnMobile ~= nil) and Settings.data.flyBtnMobile or UserInputService.TouchEnabled
-    local mobBtnSize = tonumber(Settings.data.flyBtnSize) or 52
+    local mobOptEnabled
+    if Settings.data.flyBtnMobile ~= nil then
+        mobOptEnabled = (Settings.data.flyBtnMobile == true)
+    else
+        mobOptEnabled = UserInputService.TouchEnabled
+    end
+    local mobBtnSize = math.clamp(tonumber(Settings.data.flyBtnSize) or 54, 36, 96)
+
+    local flyBtnGui = Instance.new("ScreenGui")
+    flyBtnGui.Name = "HAMA_FlyV1BtnGui"
+    flyBtnGui.ResetOnSpawn = false
+    flyBtnGui.IgnoreGuiInset = true
+    flyBtnGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    flyBtnGui.DisplayOrder = 55
+    pcall(function()
+        flyBtnGui.Parent = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui")
+    end)
+    if not flyBtnGui.Parent then
+        flyBtnGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    end
+    flyBtnGui.Enabled = mobOptEnabled
+
+    local function getFlyBtnViewport()
+        local cam = workspace.CurrentCamera
+        return (cam and cam.ViewportSize) or Vector2.new(1280, 720)
+    end
+
+    local function clampFlyBtnPos(x, y)
+        local vp = getFlyBtnViewport()
+        local half = math.floor(mobBtnSize * 0.5)
+        local pad = 10
+        local minX = half + pad
+        local maxX = math.max(minX, vp.X - half - pad)
+        local minY = half + pad + 36
+        local maxY = math.max(minY, vp.Y - half - pad)
+        return math.clamp(math.floor(x + 0.5), minX, maxX), math.clamp(math.floor(y + 0.5), minY, maxY)
+    end
+
+    local initVp = getFlyBtnViewport()
+    local savedPos = Settings.data.flyBtnPos
+    local initX, initY
+    if type(savedPos) == "table" and tonumber(savedPos.x) and tonumber(savedPos.y) then
+        initX, initY = clampFlyBtnPos(tonumber(savedPos.x), tonumber(savedPos.y))
+    else
+        initX, initY = clampFlyBtnPos(initVp.X * 0.86, initVp.Y * 0.58)
+    end
 
     local FlyShortBtn = create("TextButton", {
         Name = "FlyMobileBtn",
         AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.86, 0, 0.58, 0),
+        Position = UDim2.fromOffset(initX, initY),
         Size = UDim2.fromOffset(mobBtnSize, mobBtnSize),
-        BackgroundColor3 = C.Cell,
-        BackgroundTransparency = 0.12,
+        BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+        BackgroundTransparency = 0.08,
         AutoButtonColor = false,
         Active = true,
-        Text = "F",
-        TextColor3 = C.Text,
-        TextSize = math.max(14, math.floor(mobBtnSize * 0.42)),
-        Font = F.Bold,
+        Text = "",
         Visible = mobOptEnabled,
         ZIndex = 40,
-        Parent = ScreenGui,
+        Parent = flyBtnGui,
     })
-    corner(FlyShortBtn, mobBtnSize / 2)
+    corner(FlyShortBtn, math.floor(mobBtnSize * 0.32))
     local flyShortStroke = create("UIStroke", {
-        Color = C.Blue,
-        Thickness = 2,
-        Transparency = 0.35,
+        Color = Color3.fromRGB(255, 255, 255),
+        Thickness = 1.4,
+        Transparency = 0.72,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
         Parent = FlyShortBtn,
     })
     local flyShortScale = create("UIScale", { Scale = 1, Parent = FlyShortBtn })
 
-    local FLY_ON_BG  = Color3.fromRGB(255, 255, 255)
-    local FLY_ON_TXT = Color3.fromRGB(0, 0, 0)
-    local FLY_OFF_BG  = Color3.fromRGB(0, 0, 0)
-    local FLY_OFF_TXT = Color3.fromRGB(255, 255, 255)
+    local flyShortLbl = create("TextLabel", {
+        Name = "KeyLetter",
+        BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.44, 0),
+        Size = UDim2.new(1, 0, 0.62, 0),
+        Text = "F",
+        TextColor3 = Color3.fromRGB(240, 240, 246),
+        TextSize = math.max(16, math.floor(mobBtnSize * 0.42)),
+        Font = F.Bold,
+        ZIndex = 41,
+        Parent = FlyShortBtn,
+    })
 
-    local function paintFlyShortBtn()
+    local flyShortDot = create("Frame", {
+        Name = "StatusDot",
+        AnchorPoint = Vector2.new(0.5, 1),
+        Position = UDim2.new(0.5, 0, 1, -math.max(6, math.floor(mobBtnSize * 0.14))),
+        Size = UDim2.fromOffset(math.max(6, math.floor(mobBtnSize * 0.13)), math.max(6, math.floor(mobBtnSize * 0.13))),
+        BackgroundColor3 = Color3.fromRGB(115, 115, 128),
+        BorderSizePixel = 0,
+        ZIndex = 42,
+        Parent = FlyShortBtn,
+    })
+    corner(flyShortDot, 99)
+
+    local FLY_ON_BG  = Color3.fromRGB(22, 42, 31)
+    local FLY_ON_TXT = Color3.fromRGB(255, 255, 255)
+    local FLY_ON_STR = Color3.fromRGB(52, 199, 89)
+    local FLY_OFF_BG  = Color3.fromRGB(20, 20, 24)
+    local FLY_OFF_TXT = Color3.fromRGB(230, 230, 238)
+    local FLY_OFF_STR = Color3.fromRGB(255, 255, 255)
+    local lastFlyBtnState = nil
+
+    local function paintFlyShortBtn(force)
         local flying = (Fly.isFlying and Fly.isFlying()) or false
+        if not force and flying == lastFlyBtnState then return end
+        lastFlyBtnState = flying
         if flying then
-            FlyShortBtn.BackgroundColor3 = FLY_ON_BG
-            FlyShortBtn.TextColor3 = FLY_ON_TXT
-            flyShortStroke.Color = FLY_OFF_BG
-            flyShortStroke.Transparency = 0.35
+            tween(FlyShortBtn, { BackgroundColor3 = FLY_ON_BG }, 0.16)
+            flyShortLbl.TextColor3 = FLY_ON_TXT
+            tween(flyShortStroke, { Color = FLY_ON_STR, Transparency = 0.2 }, 0.16)
+            tween(flyShortDot, { BackgroundColor3 = FLY_ON_STR }, 0.16)
         else
-            FlyShortBtn.BackgroundColor3 = FLY_OFF_BG
-            FlyShortBtn.TextColor3 = FLY_OFF_TXT
-            flyShortStroke.Color = FLY_ON_BG
-            flyShortStroke.Transparency = 0.45
+            tween(FlyShortBtn, { BackgroundColor3 = FLY_OFF_BG }, 0.16)
+            flyShortLbl.TextColor3 = FLY_OFF_TXT
+            tween(flyShortStroke, { Color = FLY_OFF_STR, Transparency = 0.72 }, 0.16)
+            tween(flyShortDot, { BackgroundColor3 = Color3.fromRGB(115, 115, 128) }, 0.16)
         end
+    end
+
+    local function applyFlyBtnLayout()
+        local cx, cy = clampFlyBtnPos(FlyShortBtn.Position.X.Offset, FlyShortBtn.Position.Y.Offset)
+        FlyShortBtn.Position = UDim2.fromOffset(cx, cy)
     end
 
     local function resizeFlyShortBtn(sz)
         mobBtnSize = math.clamp(math.floor(sz + 0.5), 36, 96)
         FlyShortBtn.Size = UDim2.fromOffset(mobBtnSize, mobBtnSize)
-        FlyShortBtn.TextSize = math.max(14, math.floor(mobBtnSize * 0.42))
+        flyShortLbl.TextSize = math.max(16, math.floor(mobBtnSize * 0.42))
+        local dotSz = math.max(6, math.floor(mobBtnSize * 0.13))
+        flyShortDot.Size = UDim2.fromOffset(dotSz, dotSz)
+        flyShortDot.Position = UDim2.new(0.5, 0, 1, -math.max(6, math.floor(mobBtnSize * 0.14)))
         local c = FlyShortBtn:FindFirstChildOfClass("UICorner")
-        if c then c.CornerRadius = UDim.new(0, mobBtnSize / 2) end
+        if c then c.CornerRadius = UDim.new(0, math.floor(mobBtnSize * 0.32)) end
+        applyFlyBtnLayout()
         Settings.set("flyBtnSize", mobBtnSize)
     end
 
-    makeDraggable(FlyShortBtn, FlyShortBtn, function()
+    local function toggleFlyV1FromBtn()
+        if playUiSfx then pcall(playUiSfx, "click") end
         tween(flyShortScale, { Scale = 0.88 }, 0.08)
         task.delay(0.08, function() tween(flyShortScale, { Scale = 1 }, 0.2, Enum.EasingStyle.Back) end)
         if Fly.isFlying and Fly.isFlying() then
@@ -27288,30 +27428,109 @@ end)()
         if UIRef.flyToggle then
             UIRef.flyToggle.set(Fly.isFlying(), true)
         end
-        paintFlyShortBtn()
-    end)
+        paintFlyShortBtn(true)
+    end
 
-    paintFlyShortBtn()
-    Theme.hook(function()
-        paintFlyShortBtn()
-    end)
-    track(RunService.Heartbeat:Connect(function()
-        if not FlyShortBtn.Visible then return end
-        local flying = (Fly.isFlying and Fly.isFlying()) or false
-        local isOnBg = (FlyShortBtn.BackgroundColor3 == FLY_ON_BG)
-        if flying ~= isOnBg then
-            paintFlyShortBtn()
+    -- Draggable + strictly clamped inside viewport + save position
+    do
+        local dragging, moved, isTouch = false, false, false
+        local dragInput, startPointer, startPos
+        track(FlyShortBtn.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                moved = false
+                isTouch = (inp.UserInputType == Enum.UserInputType.Touch)
+                startPointer = Vector2.new(inp.Position.X, inp.Position.Y)
+                startPos = FlyShortBtn.Position
+                local endConn
+                endConn = inp.Changed:Connect(function()
+                    if inp.UserInputState == Enum.UserInputState.End then
+                        if endConn then endConn:Disconnect() end
+                        if dragging then
+                            dragging = false
+                            if not moved then
+                                toggleFlyV1FromBtn()
+                            else
+                                local cx, cy = clampFlyBtnPos(FlyShortBtn.Position.X.Offset, FlyShortBtn.Position.Y.Offset)
+                                FlyShortBtn.Position = UDim2.fromOffset(cx, cy)
+                                Settings.set("flyBtnPos", { x = cx, y = cy })
+                            end
+                        end
+                    end
+                end)
+            end
+        end))
+        track(FlyShortBtn.InputChanged:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+                dragInput = inp
+            end
+        end))
+        track(UserInputService.InputChanged:Connect(function(inp)
+            if not dragging then return end
+            if isTouch then
+                if inp.UserInputType ~= Enum.UserInputType.Touch then return end
+            elseif inp ~= dragInput and inp.UserInputType ~= Enum.UserInputType.MouseMovement then
+                return
+            end
+            local cur = Vector2.new(inp.Position.X, inp.Position.Y)
+            local delta = cur - startPointer
+            if not moved and delta.Magnitude > 6 then
+                moved = true
+            end
+            if moved then
+                local cx, cy = clampFlyBtnPos(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
+                FlyShortBtn.Position = UDim2.fromOffset(cx, cy)
+            end
+        end))
+        local cam = workspace.CurrentCamera
+        if cam then
+            track(cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                if FlyShortBtn and FlyShortBtn.Parent then
+                    applyFlyBtnLayout()
+                end
+            end))
+        end
+    end
+
+    -- Keep ScreenGui alive & synced (never disappears on respawn / UI minimize)
+    track(LocalPlayer.CharacterAdded:Connect(function()
+        task.wait(0.2)
+        if flyBtnGui and flyBtnGui.Parent then
+            flyBtnGui.Enabled = mobOptEnabled
+            FlyShortBtn.Visible = mobOptEnabled
+            applyFlyBtnLayout()
+            paintFlyShortBtn(true)
         end
     end))
 
+    paintFlyShortBtn(true)
+    Theme.hook(function()
+        paintFlyShortBtn(true)
+    end)
+    track(RunService.Heartbeat:Connect(function()
+        if not mobOptEnabled or not FlyShortBtn.Visible then return end
+        paintFlyShortBtn(false)
+    end))
+
     rowToggle(mobGroup, "Tombol F di layar", "Tampilkan tombol shortcut F (bisa digeser)", mobOptEnabled, function(on)
-        mobOptEnabled = on
-        FlyShortBtn.Visible = on
-        Settings.set("flyBtnMobile", on)
-        paintFlyShortBtn()
+        mobOptEnabled = on and true or false
+        flyBtnGui.Enabled = mobOptEnabled
+        FlyShortBtn.Visible = mobOptEnabled
+        Settings.set("flyBtnMobile", mobOptEnabled)
+        if mobOptEnabled then
+            applyFlyBtnLayout()
+            paintFlyShortBtn(true)
+        end
     end)
     rowSlider(mobGroup, "Ukuran tombol F", 36, 96, mobBtnSize, function(val)
         resizeFlyShortBtn(val)
+    end)
+    rowButton(mobGroup, "Reset posisi tombol F", function()
+        local vp = getFlyBtnViewport()
+        local rx, ry = clampFlyBtnPos(vp.X * 0.86, vp.Y * 0.58)
+        FlyShortBtn.Position = UDim2.fromOffset(rx, ry)
+        Settings.set("flyBtnPos", { x = rx, y = ry })
+        notify("Fly V1", "Posisi tombol F di-reset", C.Green)
     end)
 
     sectionFooter(page, 12, "Tekan F (PC) atau tombol F di layar (Mobile) untuk fly.")
@@ -27328,6 +27547,9 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
+                "Updated Sky daily limit & Pull cooldown",
+                "Fixed & redesigned Fly F button",
+                "Fixed NameTag detection & live rank sync",
                 "Added Fly V2 floating UI & keybind",
                 "Switched Premium limits to cooldown",
         "Added Larping item dropdown & WB fixes",
@@ -29288,8 +29510,8 @@ do
 
         -- Opsional: URL Firebase RTDB untuk sinkronisasi antar pengguna di server yang sama.
         SYNC_URL = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app",
-        SYNC_INTERVAL = 15, -- detik
-        ACTIVE_TTL = 45,    -- dianggap offline jika heartbeat > 45 detik
+        SYNC_INTERVAL = 10, -- detik
+        ACTIVE_TTL = 120,   -- dianggap offline jika heartbeat > 120 detik (toleran clock skew)
     }
 
     local ntOpt = (type(Settings.data.nameTag) == "table") and Settings.data.nameTag or {}
@@ -29376,14 +29598,20 @@ do
     end
 
     local function buildTag(plr, role)
-        removeTag(plr.UserId)
-        if not ntOpt.enabled then return end
-        if plr == LocalPlayer and not ntOpt.showSelf then return end
+        if not ntOpt.enabled then removeTag(plr.UserId) return end
+        if plr == LocalPlayer and not ntOpt.showSelf then removeTag(plr.UserId) return end
 
         local char = plr.Character
         if not char then return end
         local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
         if not head then return end
+
+        local existing = tags[plr.UserId]
+        if existing and existing.Parent and existing.Adornee == head then
+            styleBadge(existing, role)
+            return
+        end
+        removeTag(plr.UserId)
 
         local bb = Instance.new("BillboardGui")
         bb.Name = "HamaTag_" .. tostring(plr.UserId)
@@ -31055,12 +31283,17 @@ do
             OwnerUI.sendSky = function(urlOrId, musicId, sfxId)
                 local okQ, rem, qErr = HAMA_ACCESS.tryConsumeQuota("sky")
                 if not okQ then
-                    if qErr == "fb_offline" or qErr == "fb_denied" then
+                    if qErr == "daily_limit" then
+                        notify("Daily Limit", "Sky limit reached (3/3 today).", C.Orange)
+                    elseif qErr == "fb_offline" or qErr == "fb_denied" then
                         notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
                     else
                         notify("Cooldown", string.format("Wait %ds before using Sky again.", rem), C.Orange)
                     end
                     return
+                end
+                if qErr == "daily_ok" then
+                    notify("Sky Quota", string.format("Remaining today: %d/3", rem), C.Blue)
                 end
                 local payload = {
                     id = NameTag._genId(),
@@ -31450,12 +31683,19 @@ do
                 sendDragCmd(dragTarget, targetPos, vel, false)
             end))
 
-            OwnerUI.pullUser = function(targetPlr)
+            OwnerUI.pullUser = function(targetPlr, skipCd)
                 local myChar = LocalPlayer.Character
                 local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
                 if not myHrp then
                     notify("Pull", "Karakter kamu belum siap", C.Orange)
                     return false
+                end
+                if not skipCd then
+                    local okQ, rem = HAMA_ACCESS.tryConsumeQuota("pull")
+                    if not okQ then
+                        notify("Cooldown", string.format("Wait %ds before using Pull again.", rem), C.Orange)
+                        return false
+                    end
                 end
                 local targetPos = myHrp.Position + myHrp.CFrame.LookVector * 3
                 local targetUrl = string.format("%s/hama_commands/%s/%d.json", baseUrl, game.JobId, targetPlr.UserId)
@@ -31490,25 +31730,40 @@ do
             end
 
             OwnerUI.pullAll = function()
-                local count = 0
+                local targets = {}
                 for _, plr in ipairs(Players:GetPlayers()) do
                     if plr ~= LocalPlayer and activeUsers[plr.UserId] then
-                        if OwnerUI.pullUser(plr) then
-                            count = count + 1
-                        end
+                        targets[#targets + 1] = plr
                     end
                 end
-                if count == 0 then
+                if #targets == 0 then
                     notify("Pull", "Tidak ada pengguna HAMA lain di server ini", C.Orange)
+                    return
+                end
+                local okQ, rem = HAMA_ACCESS.tryConsumeQuota("pull")
+                if not okQ then
+                    notify("Cooldown", string.format("Wait %ds before using Pull again.", rem), C.Orange)
+                    return
+                end
+                for _, plr in ipairs(targets) do
+                    OwnerUI.pullUser(plr, true)
                 end
             end
             end)()
         end
 
-        -- Loop 1: Presence heartbeat + daftar user (setiap 15 detik)
+        -- Loop 1: Presence heartbeat + daftar user (setiap 10 detik) + auto-refresh Premium whitelist (setiap 60 detik)
         task.spawn(function()
+            local lastWlSync = 0
             while syncRunning do
+                local nowLoop = os.time()
+                if (nowLoop - lastWlSync) >= 60 then
+                    lastWlSync = nowLoop
+                    pcall(HAMA_ACCESS.fetchRemoteWhitelist)
+                end
+
                 pcall(function()
+                    if NameTag._restoreId then NameTag._restoreId() end
                     httpRequest({
                         Url = myUrl,
                         Method = "PUT",
@@ -31517,18 +31772,30 @@ do
                     })
                 end)
 
+                local roomBody = nil
                 local ok, res = pcall(function()
+                    if NameTag._restoreId then NameTag._restoreId() end
                     return httpRequest({ Url = roomUrl, Method = "GET" })
                 end)
                 if ok and type(res) == "table" and type(res.Body) == "string" and res.Body ~= "" and res.Body ~= "null" then
-                    local ok2, data = pcall(function() return HttpService:JSONDecode(res.Body) end)
+                    roomBody = res.Body
+                else
+                    local okG, gBody = pcall(function() return game:HttpGet(roomUrl) end)
+                    if okG and type(gBody) == "string" and gBody ~= "" and gBody ~= "null" then
+                        roomBody = gBody
+                    end
+                end
+                if roomBody then
+                    local ok2, data = pcall(function() return HttpService:JSONDecode(roomBody) end)
                     if ok2 and type(data) == "table" then
                         local now = os.time()
                         local seen = {}
                         for uidStr, info in pairs(data) do
                             local uid = tonumber(uidStr)
                             if uid and type(info) == "table" and type(info.t) == "number" then
-                                if (now - info.t) <= NT_CONFIG.ACTIVE_TTL then
+                                local age = now - info.t
+                                -- Toleran terhadap selisih jam perangkat (clock skew) antar pemain
+                                if age <= NT_CONFIG.ACTIVE_TTL and age >= -300 then
                                     seen[uid] = (info.r == "owner") and "owner" or "user"
                                 end
                             end
