@@ -88,7 +88,10 @@ function HAMA_ACCESS.isOwnerName(name)
     return name ~= nil and HAMA_ACCESS.ownerSet[string.lower(tostring(name))] == true
 end
 function HAMA_ACCESS.isPremiumName(name)
-    return name ~= nil and HAMA_ACCESS.premiumSet[string.lower(tostring(name))] == true
+    if name == nil then return false end
+    local k = string.lower(tostring(name))
+    if HAMA_ACCESS.ownerSet[k] == true then return true end
+    return HAMA_ACCESS.premiumSet[k] == true
 end
 function HAMA_ACCESS.isOwner(plr)
     return plr and HAMA_ACCESS.isOwnerName(plr.Name)
@@ -168,6 +171,13 @@ function HAMA_ACCESS.fetchRemoteWhitelist()
         parsedOk = (added > 0)
     end
     if parsedOk then
+        -- Always keep owners & local fallback entries in premiumSet
+        for k in pairs(HAMA_ACCESS.ownerSet) do
+            newSet[k] = true
+        end
+        for _, _u in ipairs(PREMIUM_USERS) do
+            newSet[string.lower(tostring(_u))] = true
+        end
         HAMA_ACCESS.premiumSet = newSet
         HAMA_ACCESS.whitelistLoaded = true
         return true, added
@@ -27547,6 +27557,7 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 23, 2026",
             lines = {
+                "Fixed access lock & stale NameTags",
                 "Updated Sky daily limit & Pull cooldown",
                 "Fixed & redesigned Fly F button",
                 "Fixed NameTag detection & live rank sync",
@@ -29511,7 +29522,7 @@ do
         -- Opsional: URL Firebase RTDB untuk sinkronisasi antar pengguna di server yang sama.
         SYNC_URL = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app",
         SYNC_INTERVAL = 10, -- detik
-        ACTIVE_TTL = 120,   -- dianggap offline jika heartbeat > 120 detik (toleran clock skew)
+        ACTIVE_TTL = 35,    -- dianggap offline jika heartbeat > 35 detik
     }
 
     local ntOpt = (type(Settings.data.nameTag) == "table") and Settings.data.nameTag or {}
@@ -29792,6 +29803,7 @@ do
             charConns[plr.UserId]:Disconnect()
             charConns[plr.UserId] = nil
         end
+        activeUsers[plr.UserId] = nil
         removeTag(plr.UserId)
     end))
 
@@ -31795,7 +31807,7 @@ do
                             if uid and type(info) == "table" and type(info.t) == "number" then
                                 local age = now - info.t
                                 -- Toleran terhadap selisih jam perangkat (clock skew) antar pemain
-                                if age <= NT_CONFIG.ACTIVE_TTL and age >= -300 then
+                                if age <= NT_CONFIG.ACTIVE_TTL and age >= -60 then
                                     seen[uid] = (info.r == "owner") and "owner" or "user"
                                 end
                             end
