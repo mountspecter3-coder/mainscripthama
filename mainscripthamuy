@@ -100,21 +100,40 @@ function HAMA_ACCESS.isPremium(plr)
     return plr and HAMA_ACCESS.isPremiumName(plr.Name)
 end
 function HAMA_ACCESS._http(opts)
-    local fn = request or http_request or (syn and syn.request) or (fluxus and fluxus.request) or (http and http.request)
-    if type(fn) ~= "function" then
+    local fns = {}
+    local function addFn(f)
+        if type(f) == "function" then fns[#fns + 1] = f end
+    end
+    addFn(request)
+    addFn(http_request)
+    if type(syn) == "table" then addFn(syn.request) end
+    if type(http) == "table" then addFn(http.request) end
+    if type(fluxus) == "table" then addFn(fluxus.request) end
+    if type(Delta) == "table" then addFn(Delta.request) end
+    if type(Celery) == "table" then addFn(Celery.request) end
+    if #fns == 0 then
         return false, nil
     end
-    local ok, res = pcall(fn, opts)
-    if not ok or type(res) ~= "table" then
-        return false, nil
+    local lastRes = nil
+    for _, fn in ipairs(fns) do
+        local ok, res = pcall(fn, opts)
+        if ok and type(res) == "table" then
+            lastRes = res
+            local rawCode = res.StatusCode or res.status_code or res.Status or res.status
+            local code = tonumber(rawCode)
+            local body = res.Body
+            if body == nil then body = res.body end
+            if body ~= nil and res.Body == nil then res.Body = body end
+            if code == nil then
+                if type(body) == "string" and body ~= "" then
+                    return true, res
+                end
+            elseif code >= 200 and code < 300 then
+                return true, res
+            end
+        end
     end
-    local rawCode = res.StatusCode or res.status_code or res.status
-    local code = tonumber(rawCode)
-    if code == nil then
-        -- Some executors omit StatusCode when successful
-        return (type(res.Body) == "string" and res.Body ~= ""), res
-    end
-    return (code >= 200 and code < 300), res
+    return false, lastRes
 end
 function HAMA_ACCESS.fetchRemoteWhitelist()
     local url = HAMA_ACCESS.whitelistUrl
@@ -253,43 +272,88 @@ function HAMA_ACCESS.tryConsumeQuota(key)
     if not HAMA_ACCESS.isPremium(LocalPlayer) then
         return false, 0, "not_premium"
     end
-    -- Server-enforced daily limit (e.g. sky = 3/day)
+    -- Server-enforced daily limit (e.g. sky = 3/day) with local fallback if Firebase PUT/GET fails
     local dailyMax = HAMA_ACCESS.dailyLimits[key]
     if dailyMax and dailyMax > 0 then
-        local url = HAMA_ACCESS._quotaUrl(key)
-        local okG, resG = HAMA_ACCESS._http({ Url = url, Method = "GET" })
-        local used = 0
+        local day = os.date("!%Y-%m-%d")
+        local dailyFile = "hama_premium_daily.json"
+        local localUsed = 0
+        local dailyData = {}
+        pcall(function()
+            if type(isfile) == "function" and type(readfile) == "function" and isfile(dailyFile) then
+                local raw = readfile(dailyFile)
+                local okJ, parsed = pcall(function() return HttpService:JSONDecode(raw) end)
+                if okJ and type(parsed) == "table" then
+                    dailyData = parsed
+                    if type(dailyData[day]) == "table" then
+                        localUsed = tonumber(dailyData[day][key]) or 0
+                    end
+                end
+            end
+        end)
+        local function consumeLocal()
+            if localUsed >= dailyMax then
+                return false, 0, "daily_limit"
+            end
+            local nextLocal = localUsed + 1
+            dailyData[day] = type(dailyData[day]) == "table" and dailyData[day] or {}
+            dailyData[day][key] = nextLocal
+            if type(writefile) == "function" then
+                pcall(function()
+                    writefile(dailyFile, HttpService:JSONEncode(dailyData))
+                end)
+            end
+            return true, (dailyMax - nextLocal), "daily_ok"
+        end
+
+        local uid = LocalPlayer and LocalPlayer.UserId or 0
+        local parentUrl = string.format("%s/hama_quota/%s/%d.json", HAMA_ACCESS.quotaBaseUrl, day, uid)
+        local okG, resG = HAMA_ACCESS._http({ Url = parentUrl, Method = "GET" })
+        local rawBody = nil
         if okG and resG and type(resG.Body) == "string" then
-            local trimmed = (string.gsub(resG.Body, "^%s*(.-)%s*$", "%1"))
-            if trimmed ~= "" and trimmed ~= "null" then
-                used = tonumber(trimmed) or 0
-            end
+            rawBody = resG.Body
         else
-            local okHttp, gBody = pcall(function() return game:HttpGet(url) end)
-            if not okHttp then
-                return false, 0, "fb_offline"
-            end
-            local trimmed = (string.gsub(tostring(gBody or ""), "^%s*(.-)%s*$", "%1"))
-            if trimmed ~= "" and trimmed ~= "null" then
-                used = tonumber(trimmed) or 0
+            local okHttp, gBody = pcall(function() return game:HttpGet(parentUrl) end)
+            if okHttp then
+                rawBody = tostring(gBody or "")
             end
         end
-        if used >= dailyMax then
+        if rawBody == nil then
+            return consumeLocal()
+        end
+        local obj = { fakeban = 0, sky = 0, meteor = 0 }
+        local trimmed = (string.gsub(rawBody, "^%s*(.-)%s*$", "%1"))
+        if trimmed ~= "" and trimmed ~= "null" then
+            local okJ, parsed = pcall(function() return HttpService:JSONDecode(trimmed) end)
+            if okJ and type(parsed) == "table" then
+                obj.fakeban = math.clamp(tonumber(parsed.fakeban) or 0, 0, 3)
+                obj.sky = math.clamp(tonumber(parsed.sky) or 0, 0, 3)
+                obj.meteor = math.clamp(tonumber(parsed.meteor) or 0, 0, 3)
+            end
+        end
+        local used = tonumber(obj[key]) or 0
+        if math.max(used, localUsed) >= dailyMax then
             return false, 0, "daily_limit"
         end
-        local nextVal = used + 1
+        local nextVal = math.min(dailyMax, math.max(used, localUsed) + 1)
+        obj[key] = nextVal
         local okP, resP = HAMA_ACCESS._http({
-            Url = url,
+            Url = parentUrl,
             Method = "PUT",
             Headers = { ["Content-Type"] = "application/json" },
-            Body = tostring(nextVal),
+            Body = HttpService:JSONEncode(obj),
         })
         if not okP then
-            local code = resP and tonumber(resP.StatusCode or resP.Status or resP.status) or 0
-            if code == 401 or code == 403 then
-                return false, 0, "fb_denied"
-            end
-            return false, 0, "fb_offline"
+            local code = resP and tonumber(resP.StatusCode or resP.status_code or resP.Status or resP.status) or 0
+            pcall(warn, "[HAMA Quota] Firebase PUT failed (" .. tostring(code) .. "), using local daily fallback.")
+            return consumeLocal()
+        end
+        dailyData[day] = type(dailyData[day]) == "table" and dailyData[day] or {}
+        dailyData[day][key] = nextVal
+        if type(writefile) == "function" then
+            pcall(function()
+                writefile(dailyFile, HttpService:JSONEncode(dailyData))
+            end)
         end
         return true, (dailyMax - nextVal), "daily_ok"
     end
@@ -25745,12 +25809,290 @@ local MusicTab = {}
         if on then createMiniMusic() else destroyMiniMusic() end
     end)
 
+    -- 3D Floating Avatar Lyrics (cinematic tilted glowing text orbiting around your avatar)
+    local stopAvatarLyrics
+    do
+        local avOn = false
+        local avBb = nil
+        local avLbl = nil
+        local avScale = nil
+        local avConn = nil
+        local avCache = {}
+        local avLastKey = nil
+        local avActive = nil
+        local avLastLine = ""
+        local avIdx = 0
+        local avSparkPart = nil
+        local avSparkEmit = nil
+
+        -- Preset cinematic positions around avatar (studs offset + slight tilt)
+        local avSpots = {
+            { off = Vector3.new(-2.4, 3.3, 0.2), rot = -6 },
+            { off = Vector3.new(0.0,  3.9, 0.0), rot = -2 },
+            { off = Vector3.new(2.5,  3.2, 0.2), rot =  6 },
+            { off = Vector3.new(-1.8, 2.7, 0.9), rot = -4 },
+            { off = Vector3.new(1.9,  3.6, 0.6), rot =  4 },
+        }
+        local avCurOff = avSpots[2].off
+        local avTargetOff = avSpots[2].off
+        local avCurRot = -2
+        local avTargetRot = -2
+        local avDriftPhase = 0
+
+        local function cleanAvQuery(rawName)
+            local q = tostring(rawName or "")
+            q = string.gsub(q, "%.mp3$", "")
+            q = string.gsub(q, "%.ogg$", "")
+            q = string.gsub(q, "%.wav$", "")
+            q = string.gsub(q, "%b()", " ")
+            q = string.gsub(q, "%b[]", " ")
+            q = string.gsub(q, "_", " ")
+            q = string.gsub(q, "%s+", " ")
+            return (string.gsub(q, "^%s*(.-)%s*$", "%1"))
+        end
+
+        local function parseAvLrc(lrcText)
+            local out = {}
+            for line in string.gmatch(tostring(lrcText or ""), "[^\r\n]+") do
+                local mm, ss, body = string.match(line, "^%[(%d+):(%d+%.?%d*)%]%s*(.*)$")
+                if mm and ss and body and body ~= "" then
+                    out[#out + 1] = { t = (tonumber(mm) or 0) * 60 + (tonumber(ss) or 0), txt = body }
+                end
+            end
+            table.sort(out, function(a, b) return a.t < b.t end)
+            return out
+        end
+
+        local function fetchAvLyrics(trackKey)
+            local cached = avCache[trackKey]
+            if cached then
+                avActive = (cached ~= "none") and cached or nil
+                return
+            end
+            avActive = nil
+            task.spawn(function()
+                local q = cleanAvQuery(trackKey)
+                if q == "" then avCache[trackKey] = "none" return end
+                local url = "https://lrclib.net/api/search?q=" .. HttpService:UrlEncode(q)
+                local body = nil
+                local okH, resH = HAMA_ACCESS._http({ Url = url, Method = "GET" })
+                if okH and resH and type(resH.Body) == "string" and resH.Body ~= "" then
+                    body = resH.Body
+                else
+                    local okG, gBody = pcall(function() return game:HttpGet(url) end)
+                    if okG and type(gBody) == "string" and gBody ~= "" then body = gBody end
+                end
+                if not body then avCache[trackKey] = "none" return end
+                local okJ, arr = pcall(function() return HttpService:JSONDecode(body) end)
+                if not okJ or type(arr) ~= "table" or #arr == 0 then avCache[trackKey] = "none" return end
+                local targetDur = (currentSound and currentSound.Parent and tonumber(currentSound.TimeLength)) or 0
+                if targetDur <= 0 then
+                    for _ = 1, 10 do
+                        task.wait(0.2)
+                        targetDur = (currentSound and currentSound.Parent and tonumber(currentSound.TimeLength)) or 0
+                        if targetDur > 0 then break end
+                    end
+                end
+                local qLower = string.lower(q)
+                local bestItem, bestScore = nil, math.huge
+                for _, item in ipairs(arr) do
+                    if type(item) == "table" and type(item.syncedLyrics) == "string" and item.syncedLyrics ~= "" then
+                        local dur = tonumber(item.duration) or 0
+                        local score = (targetDur > 0 and dur > 0) and math.abs(dur - targetDur) or 25
+                        local tn = string.lower(tostring(item.trackName or ""))
+                        local an = string.lower(tostring(item.artistName or ""))
+                        if tn == qLower or (an ~= "" and string.find(qLower, an, 1, true)) then score = score - 4 end
+                        if score < bestScore then
+                            bestScore = score
+                            bestItem = item
+                        end
+                    end
+                end
+                if bestItem then
+                    local dur = tonumber(bestItem.duration) or 0
+                    if targetDur > 0 and dur > 0 and math.abs(dur - targetDur) > 18 then
+                        avCache[trackKey] = "none"
+                        return
+                    end
+                    local parsed = parseAvLrc(bestItem.syncedLyrics)
+                    if #parsed > 0 then
+                        avCache[trackKey] = parsed
+                        if avLastKey == trackKey then avActive = parsed end
+                        return
+                    end
+                end
+                avCache[trackKey] = "none"
+            end)
+        end
+
+        local function destroyAvUi()
+            if avConn then pcall(function() avConn:Disconnect() end) avConn = nil end
+            if avBb then pcall(function() avBb:Destroy() end) avBb = nil end
+            if avSparkPart then pcall(function() avSparkPart:Destroy() end) avSparkPart = nil end
+            avLbl, avScale, avSparkEmit = nil, nil, nil
+            avLastLine = ""
+        end
+
+        stopAvatarLyrics = function()
+            avOn = false
+            destroyAvUi()
+        end
+
+        local function createAvUi()
+            destroyAvUi()
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if not hrp then return end
+
+            avBb = Instance.new("BillboardGui")
+            avBb.Name = "HAMA_AvatarLyrics3D"
+            avBb.Adornee = hrp
+            avBb.Size = UDim2.new(9.5, 0, 2.2, 0)
+            avBb.StudsOffsetWorldSpace = avCurOff
+            avBb.AlwaysOnTop = false
+            avBb.MaxDistance = 85
+            avBb.LightInfluence = 0
+            avBb.ResetOnSpawn = false
+            avBb.Parent = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui")
+            if not avBb.Parent then avBb.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+            local holder = Instance.new("Frame")
+            holder.Size = UDim2.fromScale(1, 1)
+            holder.BackgroundTransparency = 1
+            holder.Parent = avBb
+            avScale = Instance.new("UIScale")
+            avScale.Scale = 1
+            avScale.Parent = holder
+
+            avLbl = Instance.new("TextLabel")
+            avLbl.Size = UDim2.fromScale(1, 1)
+            avLbl.BackgroundTransparency = 1
+            avLbl.Text = ""
+            avLbl.Font = Enum.Font.GothamBlack
+            avLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+            avLbl.TextStrokeColor3 = Color3.fromRGB(255, 245, 210)
+            avLbl.TextStrokeTransparency = 0.65
+            avLbl.TextTransparency = 1
+            avLbl.TextScaled = true
+            avLbl.TextWrapped = true
+            avLbl.Rotation = avCurRot
+            avLbl.Parent = holder
+
+            local tc = Instance.new("UITextSizeConstraint")
+            tc.MaxTextSize = 36
+            tc.MinTextSize = 10
+            tc.Parent = avLbl
+
+            -- Lightweight soft golden-white sparkle burst on each lyric change
+            avSparkPart = Instance.new("Part")
+            avSparkPart.Name = "HAMA_LyricSparkles"
+            avSparkPart.Size = Vector3.new(1, 1, 1)
+            avSparkPart.Transparency = 1
+            avSparkPart.Anchored = true
+            avSparkPart.CanCollide = false
+            avSparkPart.CanTouch = false
+            avSparkPart.CanQuery = false
+            avSparkPart.Parent = Workspace
+
+            avSparkEmit = Instance.new("ParticleEmitter")
+            avSparkEmit.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+            avSparkEmit.Color = ColorSequence.new(Color3.fromRGB(255, 252, 225), Color3.fromRGB(255, 230, 140))
+            avSparkEmit.LightEmission = 1
+            avSparkEmit.Rate = 0
+            avSparkEmit.Lifetime = NumberRange.new(0.55, 1.0)
+            avSparkEmit.Speed = NumberRange.new(1.2, 2.8)
+            avSparkEmit.SpreadAngle = Vector2.new(180, 180)
+            avSparkEmit.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) })
+            avSparkEmit.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+            avSparkEmit.Parent = avSparkPart
+
+            avConn = RunService.RenderStepped:Connect(function(dt)
+                if not avOn or not avBb or not avBb.Parent then return end
+                dt = math.min(dt, 0.05)
+                avDriftPhase = avDriftPhase + dt * 1.9
+
+                local ch = LocalPlayer.Character
+                local root = ch and ch:FindFirstChild("HumanoidRootPart")
+                if root and avBb.Adornee ~= root then
+                    avBb.Adornee = root
+                end
+
+                local alpha = 1 - math.exp(-dt * 4.5)
+                avCurOff = avCurOff:Lerp(avTargetOff, alpha)
+                avCurRot = avCurRot + (avTargetRot - avCurRot) * alpha
+                local driftY = math.sin(avDriftPhase) * 0.22
+                avBb.StudsOffsetWorldSpace = avCurOff + Vector3.new(0, driftY, 0)
+                avLbl.Rotation = avCurRot
+                if root and avSparkPart and avSparkPart.Parent then
+                    avSparkPart.CFrame = CFrame.new(root.Position + avCurOff)
+                end
+
+                local playing = currentSound and currentSound.Parent and currentSound.IsPlaying
+                local list = activeTracks()
+                local curName = (currentIndex and list[currentIndex]) and tostring(list[currentIndex].name or list[currentIndex].title or "") or nil
+                if curName and curName ~= "" and curName ~= avLastKey then
+                    avLastKey = curName
+                    fetchAvLyrics(curName)
+                elseif not curName then
+                    avLastKey = nil
+                    avActive = nil
+                end
+
+                local nextLine = ""
+                if playing and avActive and currentSound and currentSound.Parent then
+                    local pos = tonumber(currentSound.TimePosition) or 0
+                    for i = #avActive, 1, -1 do
+                        if pos >= avActive[i].t then
+                            nextLine = avActive[i].txt
+                            break
+                        end
+                    end
+                end
+
+                if nextLine ~= avLastLine then
+                    avLastLine = nextLine
+                    if nextLine ~= "" then
+                        avIdx = (avIdx % #avSpots) + 1
+                        avTargetOff = avSpots[avIdx].off
+                        avTargetRot = avSpots[avIdx].rot
+                        avLbl.Text = nextLine
+                        avLbl.TextTransparency = 0.85
+                        avScale.Scale = 0.82
+                        tween(avLbl, { TextTransparency = 0 }, 0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                        tween(avScale, { Scale = 1 }, 0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+                        if avSparkEmit then pcall(function() avSparkEmit:Emit(6) end) end
+                    else
+                        tween(avLbl, { TextTransparency = 1 }, 0.3)
+                    end
+                end
+            end)
+        end
+
+        track(LocalPlayer.CharacterAdded:Connect(function()
+            if avOn then
+                task.wait(0.4)
+                if avOn then createAvUi() end
+            end
+        end))
+
+        rowToggle(npGroup, "3D Avatar Lyrics", "Glowing synced lyrics floating around your avatar", false, function(on)
+            avOn = on and true or false
+            if avOn then
+                createAvUi()
+                notify("Lyrics 3D", "3D Avatar Lyrics aktif", C.Green)
+            else
+                destroyAvUi()
+            end
+        end)
+    end
+
     syncSubTabs()
     renderPlaylist()
     sectionFooter(page, o(), "Musik hanya terdengar di layar sendiri (client-side).")
 
     function MusicTab.shutdown()
         destroyMiniMusic()
+        if stopAvatarLyrics then pcall(stopAvatarLyrics) end
         stopCurrent()
     end
 end)()
@@ -32297,7 +32639,7 @@ do
                     lastSkyId = payload.id
                     NameTag._restoreId()
                     task.spawn(applyCustomSky, payload.url, payload.music, payload.sfx)
-                    notify("Sky", rem == -1 and "Sky synced to all users!" or string.format("Sky synced! (%ds cooldown)", rem), C.Green)
+                    notify("Sky", rem == -1 and "Sky synced to all users!" or string.format("Sky synced! (%d/3 left today)", rem), C.Green)
                 else
                     notify("Sky", "Gagal mengirim Sky (" .. tostring(info) .. ")", C.Red)
                 end
