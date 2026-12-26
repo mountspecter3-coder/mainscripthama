@@ -18739,6 +18739,7 @@ do
     end)
 
     local function getMoveVector()
+        if UserInputService:GetFocusedTextBox() ~= nil then return Vector3.zero end
         local W = UserInputService:IsKeyDown(Enum.KeyCode.W)
         local A = UserInputService:IsKeyDown(Enum.KeyCode.A)
         local S = UserInputService:IsKeyDown(Enum.KeyCode.S)
@@ -26167,6 +26168,7 @@ local MusicTab = {}
             Parent = lyricBox,
         })
         local lyricLbl = label({
+            AutoLocalize = false,
             Position = UDim2.fromOffset(8, 2),
             Size = UDim2.new(1, -16, 1, -4),
             Text = "Lyrics: --",
@@ -26199,11 +26201,17 @@ local MusicTab = {}
 
         local function parseLrc(lrcText)
             local out = {}
+            local fileOff = 0
             for line in string.gmatch(tostring(lrcText or ""), "[^\r\n]+") do
-                local mm, ss, body = string.match(line, "^%[(%d+):(%d+%.?%d*)%]%s*(.*)$")
-                if mm and ss and body and body ~= "" then
-                    local tSec = (tonumber(mm) or 0) * 60 + (tonumber(ss) or 0)
-                    out[#out + 1] = { t = tSec, txt = body }
+                local offMs = string.match(line, "^%[offset:([%+%-]?%d+)%]")
+                if offMs then
+                    fileOff = -((tonumber(offMs) or 0) / 1000)
+                else
+                    local mm, ss, body = string.match(line, "^%[(%d+):(%d+%.?%d*)%]%s*(.*)$")
+                    if mm and ss and body and body ~= "" then
+                        local tSec = math.max(0, (tonumber(mm) or 0) * 60 + (tonumber(ss) or 0) + fileOff)
+                        out[#out + 1] = { t = tSec, txt = body }
+                    end
                 end
             end
             table.sort(out, function(a, b) return a.t < b.t end)
@@ -26282,7 +26290,14 @@ local MusicTab = {}
                     if targetDur > 0 and dur > 0 and math.abs(dur - targetDur) > 18 then
                         picked = nil
                     elseif type(bestItem.syncedLyrics) == "string" and bestItem.syncedLyrics ~= "" then
-                        picked = { synced = parseLrc(bestItem.syncedLyrics), plain = nil }
+                        local synced = parseLrc(bestItem.syncedLyrics)
+                        local tkLower = string.lower(tostring(trackKey or ""))
+                        if string.find(tkLower, "disarankan di bandung", 1, true) then
+                            for _, entry in ipairs(synced) do
+                                entry.t = math.max(0, entry.t + 20.0)
+                            end
+                        end
+                        picked = { synced = synced, plain = nil }
                     elseif type(bestItem.plainLyrics) == "string" and bestItem.plainLyrics ~= "" then
                         local firstLine = string.match(bestItem.plainLyrics, "[^\r\n]+") or ""
                         picked = { synced = nil, plain = firstLine }
@@ -26487,7 +26502,7 @@ local MusicTab = {}
             for line in string.gmatch(tostring(lrcText or ""), "[^\r\n]+") do
                 local offMs = string.match(line, "^%[offset:([%+%-]?%d+)%]")
                 if offMs then
-                    fileOff = (tonumber(offMs) or 0) / 1000
+                    fileOff = -((tonumber(offMs) or 0) / 1000)
                 else
                     local times = {}
                     local rest = line
@@ -26565,13 +26580,42 @@ local MusicTab = {}
                 for _, item in ipairs(arr) do
                     if type(item) == "table" and type(item.syncedLyrics) == "string" and item.syncedLyrics ~= "" then
                         local dur = tonumber(item.duration) or 0
-                        local score = (targetDur > 0 and dur > 0) and math.abs(dur - targetDur) or 25
+                        local durDiff = (targetDur > 0 and dur > 0) and math.abs(dur - targetDur) or 12
+                        -- Weight exact duration match heavily so songs with different intros don't desync timestamps
+                        local score = durDiff * 2.2
                         local tn = string.lower(tostring(item.trackName or ""))
                         local an = string.lower(tostring(item.artistName or ""))
-                        if tn ~= "" and string.find(qLower, tn, 1, true) then score = score - 5 end
-                        if tn == qLower then score = score - 6 end
-                        if an ~= "" and string.find(qLower, an, 1, true) then score = score - 4 end
-                        if string.find(item.syncedLyrics, "<%d+:%d+%.?%d*>") then score = score - 3 end
+                        local lyrLower = string.lower(item.syncedLyrics)
+                        local alb = string.lower(tostring(item.albumName or ""))
+                        local metaText = tn .. " " .. an .. " " .. alb
+                        -- Skip/penalize translated, bilingual, or corrupted auto-translated uploads (e.g. English mixed with Indo words)
+                        if not string.find(qLower, "terjemahan", 1, true) and not string.find(qLower, "indo", 1, true) then
+                            for _, bad in ipairs({ "terjemahan", "sub indo", "indo sub", "translate", "lirik indo", "arti lagu", "bilingual" }) do
+                                if string.find(metaText, bad, 1, true) then score = score + 60 end
+                            end
+                            local engHits, indHits = 0, 0
+                            for _, ew in ipairs({ " the ", " you ", " and ", " i'm ", " that ", " your ", " with ", " for ", " there ", " love " }) do
+                                if string.find(lyrLower, ew, 1, true) then engHits = engHits + 1 end
+                            end
+                            for _, iw in ipairs({ " menjadi ", " cinta ", " tidak ", " adalah ", " dengan ", " untuk ", " seperti ", " karena ", " kamu ", " yang " }) do
+                                if string.find(lyrLower, iw, 1, true) then indHits = indHits + 1 end
+                            end
+                            -- Mixed English + Indonesian auto-translated garbage
+                            if engHits >= 3 and indHits >= 1 then score = score + 90 end
+                            if string.find(lyrLower, "%(yang ") or string.find(lyrLower, "%(aku ") or string.find(lyrLower, "%(kamu ") or string.find(lyrLower, "%(tidak ") then
+                                score = score + 45
+                            end
+                        end
+                        -- Only award title/artist bonuses cleanly without overriding a bad duration mismatch
+                        local durOk = (targetDur <= 0 or dur <= 0 or durDiff <= 5)
+                        if durOk then
+                            if tn ~= "" and string.find(qLower, tn, 1, true) then score = score - 5 end
+                            if tn == qLower then score = score - 6 end
+                            if an ~= "" and string.find(qLower, an, 1, true) then score = score - 4 end
+                        else
+                            if tn ~= "" and string.find(qLower, tn, 1, true) then score = score - 1.5 end
+                        end
+                        if string.find(item.syncedLyrics, "<%d+:%d+%.?%d*>") then score = score - 2.5 end
                         if score < bestScore then
                             bestScore = score
                             bestItem = item
@@ -26586,6 +26630,24 @@ local MusicTab = {}
                     end
                     local parsed = parseAvLrc(bestItem.syncedLyrics)
                     if #parsed > 0 then
+                        -- Per-track intro offset for Official Music Video MP3s whose intro differs from LRCLIB
+                        local tkLower = string.lower(tostring(trackKey or ""))
+                        local extraShift = 0
+                        if string.find(tkLower, "disarankan di bandung", 1, true) then
+                            extraShift = 20.0
+                        end
+                        if extraShift ~= 0 then
+                            for _, entry in ipairs(parsed) do
+                                entry.t = math.max(0, entry.t + extraShift)
+                                if type(entry.words) == "table" then
+                                    for _, wt in ipairs(entry.words) do
+                                        if wt and type(wt.t) == "number" then
+                                            wt.t = math.max(0, wt.t + extraShift)
+                                        end
+                                    end
+                                end
+                            end
+                        end
                         avCache[trackKey] = parsed
                         if avLastKey == trackKey then avActive = parsed end
                         return
@@ -26634,7 +26696,7 @@ local MusicTab = {}
             local totalWords = #words
             local useExact = (type(wordTimes) == "table" and #wordTimes == totalWords)
             -- Natural syllable/character-weighted vocal pacing across 84% of the line (words wait their turn, never rush early)
-            local vocalSpan = math.max(lineDur * 0.84, 0.35)
+            local vocalSpan = math.max(lineDur * 0.88, 0.40)
             local weights = {}
             local weightSum = 0
             for i, w in ipairs(words) do
@@ -26655,6 +26717,7 @@ local MusicTab = {}
                 local row = Instance.new("Frame")
                 row.Size = UDim2.new(1, 0, 0, 38)
                 row.BackgroundTransparency = 1
+                row.AutoLocalize = false
                 row.LayoutOrder = li
                 row.Parent = avWordContainer
 
@@ -26673,6 +26736,7 @@ local MusicTab = {}
                     wBox.AutomaticSize = Enum.AutomaticSize.X
                     wBox.Size = UDim2.new(0, 0, 1, 0)
                     wBox.BackgroundTransparency = 1
+                    wBox.AutoLocalize = false
                     wBox.LayoutOrder = wi
                     wBox.Parent = row
 
@@ -26680,31 +26744,37 @@ local MusicTab = {}
                     wScale.Scale = 0.78
                     wScale.Parent = wBox
 
-                    -- Subtle offset shadow behind text (keeps foreground bright white, never muddy)
+                    -- Soft bright white outer glow halo (NO dark shadow, NO dark stroke)
+                    local wordFont = isAccent and Enum.Font.GothamBlack or Enum.Font.GothamBold
+                    local wordSize = isAccent and 32 or 29
+
                     local shadow = Instance.new("TextLabel")
+                    shadow.AutoLocalize = false
                     shadow.AutomaticSize = Enum.AutomaticSize.X
                     shadow.Size = UDim2.new(0, 0, 1, 0)
-                    shadow.Position = UDim2.fromOffset(1, 12)
+                    shadow.Position = UDim2.fromOffset(0, 10)
                     shadow.BackgroundTransparency = 1
                     shadow.Text = w
-                    shadow.Font = isAccent and Enum.Font.GothamBlack or Enum.Font.GothamBold
-                    shadow.TextSize = isAccent and 32 or 29
-                    shadow.TextColor3 = Color3.fromRGB(0, 0, 0)
+                    shadow.Font = wordFont
+                    shadow.TextSize = wordSize
+                    shadow.TextColor3 = Color3.fromRGB(255, 255, 245)
+                    shadow.TextStrokeColor3 = Color3.fromRGB(255, 255, 235)
+                    shadow.TextStrokeTransparency = 1
                     shadow.TextTransparency = 1
                     shadow.ZIndex = 1
                     shadow.Parent = wBox
 
-                    -- Pure bright glowing white/cream foreground word (zero dimming!)
+                    -- Pure crisp white foreground word (zero stroke, AutoLocalize off so Roblox never translates lyrics)
                     local main = Instance.new("TextLabel")
+                    main.AutoLocalize = false
                     main.AutomaticSize = Enum.AutomaticSize.X
                     main.Size = UDim2.new(0, 0, 1, 0)
                     main.Position = UDim2.fromOffset(0, 10)
                     main.BackgroundTransparency = 1
                     main.Text = w
-                    main.Font = isAccent and Enum.Font.GothamBlack or Enum.Font.GothamBold
-                    main.TextSize = isAccent and 32 or 29
-                    main.TextColor3 = isAccent and Color3.fromRGB(255, 250, 224) or Color3.fromRGB(255, 255, 255)
-                    main.TextStrokeColor3 = Color3.fromRGB(255, 248, 215)
+                    main.Font = wordFont
+                    main.TextSize = wordSize
+                    main.TextColor3 = Color3.fromRGB(255, 255, 255)
                     main.TextStrokeTransparency = 1
                     main.TextTransparency = 1
                     main.ZIndex = 2
@@ -26715,7 +26785,7 @@ local MusicTab = {}
                         shadow = shadow,
                         scale = wScale,
                         shown = false,
-                        revealAt = (useExact and wordTimes[idxCounter] and wordTimes[idxCounter].t) or (wordStarts[idxCounter] or tStart),
+                        revealAt = (useExact and wordTimes[idxCounter] and wordTimes[idxCounter].t) or tStart,
                     }
                 end
             end
@@ -26840,6 +26910,8 @@ local MusicTab = {}
             if avConn then pcall(function() avConn:Disconnect() end) avConn = nil end
             if avBb then pcall(function() avBb:Destroy() end) avBb = nil end
             if avSparkPart then pcall(function() avSparkPart:Destroy() end) avSparkPart = nil end
+            local oldLyricPart = Workspace:FindFirstChild("HAMA_AvatarLyrics3D")
+            if oldLyricPart then pcall(function() oldLyricPart:Destroy() end) end
             avHolder, avScale, avWordContainer, avSparkEmit = nil, nil, nil, nil
             avWordItems = {}
             avLastLine = ""
@@ -26856,23 +26928,39 @@ local MusicTab = {}
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             if not hrp then return end
 
-            -- ScreenGui projected from 3D world position = 100% immune to dark map, Exposure, Fog & ColorCorrection!
-            avBb = Instance.new("ScreenGui")
-            avBb.Name = "HAMA_AvatarLyrics3D"
-            avBb.IgnoreGuiInset = true
-            avBb.ResetOnSpawn = false
-            avBb.DisplayOrder = 40
-            avBb.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-            avBb.Parent = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui")
-            if not avBb.Parent then avBb.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+            -- True 3D world-space SurfaceGui on invisible Part (naturally occluded behind character, LightInfluence=0 keeps text pure white!)
+            local lyricPart = Instance.new("Part")
+            lyricPart.Name = "HAMA_AvatarLyrics3D"
+            lyricPart.Size = Vector3.new(10.5, 2.3, 0.05)
+            lyricPart.Transparency = 1
+            lyricPart.Anchored = true
+            lyricPart.CanCollide = false
+            lyricPart.CanTouch = false
+            lyricPart.CanQuery = false
+            lyricPart.CastShadow = false
+            lyricPart.CFrame = CFrame.new(hrp.Position + avCurOff)
+            lyricPart.Parent = Workspace
+
+            avBb = Instance.new("SurfaceGui")
+            avBb.Name = "HAMA_LyricsSurface"
+            avBb.Face = Enum.NormalId.Front
+            avBb.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+            avBb.PixelsPerStud = 55
+            avBb.LightInfluence = 0
+            avBb.Brightness = 2.6
+            avBb.AlwaysOnTop = false
+            avBb.ClipsDescendants = false
+            avBb.AutoLocalize = false
+            avBb.Adornee = lyricPart
+            avBb.Parent = lyricPart
 
             avHolder = Instance.new("Frame")
-            avHolder.Size = UDim2.fromOffset(560, 120)
+            avHolder.Size = UDim2.fromScale(1, 1)
             avHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-            avHolder.Position = UDim2.fromScale(0.5, 0.38)
+            avHolder.Position = UDim2.fromScale(0.5, 0.5)
             avHolder.BackgroundTransparency = 1
-            avHolder.Rotation = avCurRot
-            avHolder.Visible = false
+            avHolder.AutoLocalize = false
+            avHolder.Visible = true
             avHolder.Parent = avBb
             avScale = Instance.new("UIScale")
             avScale.Scale = 1
@@ -26880,6 +26968,7 @@ local MusicTab = {}
 
             avWordContainer = Instance.new("Frame")
             avWordContainer.Size = UDim2.fromScale(1, 1)
+            avWordContainer.AutoLocalize = false
             avWordContainer.BackgroundTransparency = 1
             avWordContainer.Parent = avHolder
 
@@ -26934,26 +27023,22 @@ local MusicTab = {}
                 local worldOff = avCurOff + Vector3.new(driftX, driftY, driftZ)
                 avLastWorldOff = worldOff
 
-                -- Project exact 3D world position onto ScreenGui (zero darkening, zero blur at any distance)
+                -- Orient true 3D lyric part in world space so Front face looks cleanly at camera (non-mirrored, real character occlusion)
                 local cam = Workspace.CurrentCamera
-                local distScale = 1
-                if root and cam and avHolder then
+                local lyricPart = avBb and avBb.Adornee
+                if root and cam and lyricPart and lyricPart.Parent then
                     local worldPos = root.Position + worldOff
-                    local vp, onScreen = cam:WorldToViewportPoint(worldPos)
                     local dist = (cam.CFrame.Position - worldPos).Magnitude
-                    if onScreen and vp.Z > 0 and dist <= 140 then
-                        avHolder.Visible = true
-                        avHolder.Position = UDim2.fromOffset(vp.X, vp.Y)
-                        avHolder.Rotation = avCurRot + math.sin(avDriftPhase * 0.7) * 1.4
-                        distScale = math.clamp(24 / math.max(dist, 8), 0.62, 1.18)
-                    else
-                        avHolder.Visible = false
+                    if avHolder then
+                        avHolder.Visible = (dist <= 160)
                     end
+                    local tiltRad = math.rad(avCurRot + math.sin(avDriftPhase * 0.7) * 1.4)
+                    lyricPart.CFrame = CFrame.lookAt(worldPos, cam.CFrame.Position) * CFrame.Angles(0, 0, tiltRad)
                 elseif avHolder then
                     avHolder.Visible = false
                 end
                 if avScale then
-                    avScale.Scale = distScale * avPopScale
+                    avScale.Scale = avPopScale
                 end
 
                 if root and avSparkPart and avSparkPart.Parent then
@@ -27005,35 +27090,32 @@ local MusicTab = {}
                         local tStart = (avActive and avActive[lineIdx] and avActive[lineIdx].t) or curPos
                         local tNext = (avActive and avActive[lineIdx + 1] and avActive[lineIdx + 1].t) or (tStart + 3.2)
                         avCurLineStart = tStart
-                        avCurLineDur = math.clamp(tNext - tStart, 0.8, 5.2)
+                        avCurLineDur = math.clamp(tNext - tStart, 0.9, 5.8)
 
                         local exactWords = (avActive and avActive[lineIdx] and avActive[lineIdx].words) or nil
                         buildAvWords(nextLine, tStart, avCurLineDur, exactWords)
-                        -- Reveal word #1 instantly so there is ZERO perceived delay when a line starts
-                        if avWordItems[1] and curPos >= avWordItems[1].revealAt then
-                            local w1 = avWordItems[1]
-                            w1.shown = true
-                            w1.main.Position = UDim2.fromOffset(0, 0)
-                            w1.main.TextTransparency = 0
-                            w1.main.TextStrokeTransparency = 0.50
-                            w1.shadow.Position = UDim2.fromOffset(1, 2)
-                            w1.shadow.TextTransparency = 0.65
-                            w1.scale.Scale = 1.08
-                            tween(w1.scale, { Scale = 1 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                        -- Crisp on-beat reveal (whole line together when no word timestamps; word-by-word when exact <mm:ss.xx> exists)
+                        for _, item in ipairs(avWordItems) do
+                            if not item.shown and curPos >= item.revealAt then
+                                item.shown = true
+                                tween(item.main, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0, TextStrokeTransparency = 1 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                                tween(item.shadow, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0.62, TextStrokeTransparency = 0.58 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                                item.scale.Scale = 1.05
+                                tween(item.scale, { Scale = 1 }, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                            end
                         end
                         if avSparkEmit then pcall(function() avSparkEmit:Emit(7) end) end
                     else
                         clearAvWords()
                     end
                 elseif nextLine ~= "" and #avWordItems > 0 then
-                    -- Instant snappy word pop synced cleanly to vocal onset (zero lag)
                     for _, item in ipairs(avWordItems) do
                         if not item.shown and curPos >= item.revealAt then
                             item.shown = true
-                            tween(item.main, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0, TextStrokeTransparency = 0.50 }, 0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-                            tween(item.shadow, { Position = UDim2.fromOffset(1, 2), TextTransparency = 0.65 }, 0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-                            item.scale.Scale = 1.08
-                            tween(item.scale, { Scale = 1 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                            tween(item.main, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0, TextStrokeTransparency = 1 }, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                            tween(item.shadow, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0.62, TextStrokeTransparency = 0.58 }, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                            item.scale.Scale = 1.05
+                            tween(item.scale, { Scale = 1 }, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
                         end
                     end
                 end
@@ -35704,6 +35786,7 @@ local FlyV2 = { shutdown = function() end }
     end
 
     local function getMoveVec()
+        if UserInputService:GetFocusedTextBox() ~= nil then return Vector3.zero end
         local x = (UserInputService:IsKeyDown(Enum.KeyCode.D) and 1 or 0) - (UserInputService:IsKeyDown(Enum.KeyCode.A) and 1 or 0)
         local z = (UserInputService:IsKeyDown(Enum.KeyCode.S) and 1 or 0) - (UserInputService:IsKeyDown(Enum.KeyCode.W) and 1 or 0)
         local v = Vector3.new(x, 0, z)
@@ -35799,7 +35882,7 @@ local FlyV2 = { shutdown = function() end }
                             return
                         end
                         local mv = getMoveVec()
-                        if mv.Magnitude > 0.08 or UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                        if mv.Magnitude > 0.08 or (not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(Enum.KeyCode.Space)) then
                             disconnectLandedWatcher()
                             isLanded = false
                             if startHeroFly then startHeroFly() end
