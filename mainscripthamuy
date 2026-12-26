@@ -23843,6 +23843,12 @@ local MusicTab = {}
         { title = "Line Without a Hook", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Line%20Without%20a%20Hook.mp3" },
         { title = "I Don't Love You", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/I%20Don't%20Love%20You.mp3" },
         { title = "Creep", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Creep.mp3" },
+        { title = "Aku Yang Malang 1", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Aku%20Yang%20Malang%201.mp3" },
+        { title = "Cepu", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Cepu.mp3" },
+        { title = "Cherry", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Cherry.mp3" },
+        { title = "Dongker & Jason Ranti - Disarankan Di Bandung", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Dongker%20%26%20Jason%20Ranti%20-%20Disarankan%20Di%20Bandung%20(Official%20Music%20Video).mp3" },
+        { title = "Hindia ft. Rara Sekar - Membasuh", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Hindia%20ft.%20Rara%20Sekar%20-%20Membasuh%20(Official%20Lyric%20%26%20Commentary%20Video).mp3" },
+        { title = "The Jeblogs & Lealona - Sekian, Terima Kasih", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/The%20Jeblogs%20%26%20Lealona%20-%20Sekian%2C%20Terima%20Kasih%20%5BOfficial%20Lyric%20Video%5D.mp3" },
     }
 
     --// >>> SLOT ICON CUSTOM (OPSIONAL - TARUH LINK RAW GITHUB .PNG TRANSPARAN) <<<
@@ -24768,9 +24774,15 @@ local MusicTab = {}
         listTitleLbl.Text = isAll and "SEMUA LAGU" or ("PLAYLIST SAYA  •  " .. tostring(plCount) .. " LAGU")
     end
 
-    --// ===== SUB-HALAMAN 3: EQUALIZER (CUSTOM EQ) =====
+    --// ===== SUB-HALAMAN 3: EQUALIZER, SPEED, REVERB & ECHO =====
+    local musicSpeed = math.clamp(tonumber(Settings.data.musicSpeed) or 1.0, 0.5, 1.6)
+    local musicReverb = math.clamp(tonumber(Settings.data.musicReverb) or 0, 0, 100)
+    local musicEcho = math.clamp(tonumber(Settings.data.musicEcho) or 0, 0, 100)
+
     local function applyEqToSound(snd)
         if not snd or not snd.Parent then return end
+        snd.PlaybackSpeed = math.clamp(musicSpeed, 0.5, 1.6)
+
         local eq = snd:FindFirstChild("HamaMusicEQ")
         if not eq then
             eq = Instance.new("EqualizerSoundEffect")
@@ -24781,6 +24793,34 @@ local MusicTab = {}
         eq.LowGain = math.clamp(eqLow, -20, 10)
         eq.MidGain = math.clamp(eqMid, -20, 10)
         eq.HighGain = math.clamp(eqHigh, -20, 10)
+
+        local rev = snd:FindFirstChild("HamaMusicReverb")
+        if not rev then
+            rev = Instance.new("ReverbSoundEffect")
+            rev.Name = "HamaMusicReverb"
+            rev.DecayTime = 2.4
+            rev.Density = 0.85
+            rev.Diffusion = 0.9
+            rev.DryLevel = 0
+            rev.Parent = snd
+        end
+        rev.Enabled = (musicReverb > 0)
+        -- Map 0..100% -> -25 dB .. 0 dB wet level
+        rev.WetLevel = -25 + (math.clamp(musicReverb, 0, 100) / 100) * 25
+        rev.DecayTime = 1.4 + (math.clamp(musicReverb, 0, 100) / 100) * 2.8
+
+        local echo = snd:FindFirstChild("HamaMusicEcho")
+        if not echo then
+            echo = Instance.new("EchoSoundEffect")
+            echo.Name = "HamaMusicEcho"
+            echo.Delay = 0.28
+            echo.Feedback = 0.28
+            echo.DryLevel = 0
+            echo.Parent = snd
+        end
+        echo.Enabled = (musicEcho > 0)
+        echo.WetLevel = -30 + (math.clamp(musicEcho, 0, 100) / 100) * 20
+        echo.Feedback = 0.12 + (math.clamp(musicEcho, 0, 100) / 100) * 0.30
     end
 
     do
@@ -24893,30 +24933,38 @@ local MusicTab = {}
         eqHigh = v; Settings.set("musicEqHigh", v); applyEqToSound(currentSound)
     end)
 
-    -- Preset EQ cepat
-    sectionTitle(paneEq, oeq(), "Preset Equalizer")
+    -- Preset EQ cepat (10 preset, 2 baris rapi)
+    sectionTitle(paneEq, oeq(), "Preset Equalizer (10)")
     local presetGroup = newGroup(paneEq, oeq())
-    local presetRow = newRow(presetGroup, 46)
     local EQ_PRESETS = {
         { name = "Flat",       l = 0,  m = 0,  h = 0 },
         { name = "Bass Boost", l = 8,  m = -2, h = 1 },
+        { name = "Sub Bass",   l = 10, m = -5, h = -1 },
         { name = "Vocal",      l = -3, m = 6,  h = 2 },
         { name = "Treble",     l = -2, m = 0,  h = 8 },
         { name = "Club",       l = 9,  m = -3, h = 6 },
+        { name = "Acoustic",   l = 2,  m = 3,  h = 4 },
+        { name = "Lo-Fi",      l = 4,  m = -2, h = -7 },
+        { name = "Soft Night", l = 3,  m = -1, h = -4 },
+        { name = "Cinema",     l = 7,  m = 2,  h = 4 },
     }
+    local pRow1 = newRow(presetGroup, 42)
+    local pRow2 = newRow(presetGroup, 42)
     for idx, pr in ipairs(EQ_PRESETS) do
-        local x = (idx - 1) / #EQ_PRESETS
-        local w = 1 / #EQ_PRESETS
+        local isRow2 = (idx > 5)
+        local col = isRow2 and (idx - 5) or idx
+        local x = (col - 1) / 5
+        local w = 1 / 5
         local pb = create("TextButton", {
-            Position = UDim2.new(x, 8, 0, 8),
-            Size = UDim2.new(w, -6, 0, 30),
+            Position = UDim2.new(x, 6, 0, 6),
+            Size = UDim2.new(w, -8, 0, 30),
             BackgroundColor3 = C.Cell2,
             AutoButtonColor = false,
             Text = pr.name,
             TextColor3 = C.Text,
             Font = F.Bold,
-            TextSize = 11,
-            Parent = presetRow,
+            TextSize = 10,
+            Parent = isRow2 and pRow2 or pRow1,
         })
         corner(pb, 7)
         pb.MouseButton1Click:Connect(function()
@@ -24934,16 +24982,181 @@ local MusicTab = {}
         end)
     end
 
-    rowButton(presetGroup, "Reset ke Flat (0 dB)", function()
+    -- Helper slider umum untuk Speed / Reverb / Echo dengan .set(val)
+    local function makeFxSlider(group, title, minV, maxV, initVal, fmt, onChange)
+        local row = newRow(group, 58)
+        label({
+            Position = UDim2.new(0, 14, 0, 8),
+            Size = UDim2.new(0.6, -14, 0, 18),
+            Text = title,
+            TextSize = 13,
+            Font = F.Semi,
+            Parent = row,
+        })
+        local vLbl = label({
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, -14, 0, 8),
+            Size = UDim2.new(0.4, -14, 0, 18),
+            Text = fmt(initVal),
+            TextSize = 12,
+            Font = F.Bold,
+            TextColor3 = C.Blue,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            Parent = row,
+        })
+        local hit = create("TextButton", {
+            Position = UDim2.new(0, 14, 0, 29),
+            Size = UDim2.new(1, -28, 0, 22),
+            BackgroundTransparency = 1,
+            AutoButtonColor = false,
+            Text = "",
+            Parent = row,
+        })
+        local trk = create("Frame", {
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.new(1, 0, 0, 6),
+            BackgroundColor3 = C.Track,
+            BorderSizePixel = 0,
+            Parent = hit,
+        })
+        corner(trk, 3)
+        local fill = create("Frame", {
+            Size = UDim2.new(0, 0, 1, 0),
+            BackgroundColor3 = C.Blue,
+            BorderSizePixel = 0,
+            Parent = trk,
+        })
+        corner(fill, 3)
+        local knob = create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.fromOffset(14, 14),
+            BackgroundColor3 = C.White,
+            BorderSizePixel = 0,
+            Parent = trk,
+        })
+        corner(knob, 7)
+
+        local dragging = false
+        local function setVal(v, silent)
+            v = math.clamp(v, minV, maxV)
+            local frac = (v - minV) / math.max(0.0001, (maxV - minV))
+            fill.Size = UDim2.new(frac, 0, 1, 0)
+            knob.Position = UDim2.new(frac, 0, 0.5, 0)
+            vLbl.Text = fmt(v)
+            if not silent then onChange(v) end
+        end
+        local function fromX(x)
+            local frac = math.clamp((x - trk.AbsolutePosition.X) / math.max(1, trk.AbsoluteSize.X), 0, 1)
+            setVal(minV + frac * (maxV - minV), false)
+        end
+        hit.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                fromX(inp.Position.X)
+            end
+        end)
+        track(UserInputService.InputChanged:Connect(function(inp)
+            if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                fromX(inp.Position.X)
+            end
+        end))
+        track(UserInputService.InputEnded:Connect(function(inp)
+            if dragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+                dragging = false
+            end
+        end))
+        setVal(initVal, true)
+        return { set = function(v) setVal(v, true) end }
+    end
+
+    sectionTitle(paneEq, oeq(), "Speed, Reverb & Echo")
+    local fxGroup = newGroup(paneEq, oeq())
+    local speedSlider = makeFxSlider(fxGroup, "Playback Speed", 0.5, 1.6, musicSpeed, function(v)
+        return string.format("%.2fx", v)
+    end, function(v)
+        musicSpeed = math.floor(v * 100 + 0.5) / 100
+        Settings.set("musicSpeed", musicSpeed)
+        applyEqToSound(currentSound)
+    end)
+    local reverbSlider = makeFxSlider(fxGroup, "Reverb (Space)", 0, 100, musicReverb, function(v)
+        return string.format("%d%%", math.floor(v + 0.5))
+    end, function(v)
+        musicReverb = math.floor(v + 0.5)
+        Settings.set("musicReverb", musicReverb)
+        applyEqToSound(currentSound)
+    end)
+    local echoSlider = makeFxSlider(fxGroup, "Echo / Delay", 0, 100, musicEcho, function(v)
+        return string.format("%d%%", math.floor(v + 0.5))
+    end, function(v)
+        musicEcho = math.floor(v + 0.5)
+        Settings.set("musicEcho", musicEcho)
+        applyEqToSound(currentSound)
+    end)
+
+    local vibeRow = newRow(fxGroup, 44)
+    local VIBE_PRESETS = {
+        { name = "Normal",     spd = 1.00, rev = 0,  ech = 0,  l = 0, m = 0,  h = 0 },
+        { name = "Slowed+Rev", spd = 0.85, rev = 68, ech = 28, l = 4, m = 0,  h = -1 },
+        { name = "Deep Slow",  spd = 0.76, rev = 82, ech = 36, l = 7, m = -1, h = -3 },
+        { name = "Nightcore",  spd = 1.18, rev = 15, ech = 0,  l = 1, m = 1,  h = 5 },
+        { name = "Vaporwave",  spd = 0.80, rev = 75, ech = 40, l = 5, m = -2, h = -4 },
+    }
+    for idx, vp in ipairs(VIBE_PRESETS) do
+        local x = (idx - 1) / #VIBE_PRESETS
+        local w = 1 / #VIBE_PRESETS
+        local vb = create("TextButton", {
+            Position = UDim2.new(x, 6, 0, 7),
+            Size = UDim2.new(w, -8, 0, 30),
+            BackgroundColor3 = C.Cell2,
+            AutoButtonColor = false,
+            Text = vp.name,
+            TextColor3 = C.Text,
+            Font = F.Bold,
+            TextSize = 10,
+            Parent = vibeRow,
+        })
+        corner(vb, 7)
+        vb.MouseButton1Click:Connect(function()
+            musicSpeed, musicReverb, musicEcho = vp.spd, vp.rev, vp.ech
+            eqLow, eqMid, eqHigh = vp.l, vp.m, vp.h
+            eqEnabled = true
+            Settings.set("musicEqEnabled", true)
+            Settings.set("musicSpeed", vp.spd)
+            Settings.set("musicReverb", vp.rev)
+            Settings.set("musicEcho", vp.ech)
+            Settings.set("musicEqLow", vp.l)
+            Settings.set("musicEqMid", vp.m)
+            Settings.set("musicEqHigh", vp.h)
+            speedSlider.set(vp.spd)
+            reverbSlider.set(vp.rev)
+            echoSlider.set(vp.ech)
+            lowSlider.set(vp.l)
+            midSlider.set(vp.m)
+            highSlider.set(vp.h)
+            applyEqToSound(currentSound)
+            notify("Audio FX", "Vibe: " .. vp.name, C.Blue)
+        end)
+    end
+
+    rowButton(fxGroup, "Reset All Audio FX & EQ", function()
+        musicSpeed, musicReverb, musicEcho = 1.0, 0, 0
         eqLow, eqMid, eqHigh = 0, 0, 0
+        Settings.set("musicSpeed", 1.0)
+        Settings.set("musicReverb", 0)
+        Settings.set("musicEcho", 0)
         Settings.set("musicEqLow", 0)
         Settings.set("musicEqMid", 0)
         Settings.set("musicEqHigh", 0)
+        speedSlider.set(1.0)
+        reverbSlider.set(0)
+        echoSlider.set(0)
         lowSlider.set(0)
         midSlider.set(0)
         highSlider.set(0)
         applyEqToSound(currentSound)
-        notify("Equalizer", "EQ di-reset ke Flat", C.Muted)
+        notify("Audio FX", "Semua efek & EQ di-reset ke normal", C.Muted)
     end)
     end -- end Equalizer scope
 
@@ -25809,12 +26022,12 @@ local MusicTab = {}
         if on then createMiniMusic() else destroyMiniMusic() end
     end)
 
-    -- 3D Floating Avatar Lyrics (cinematic tilted glowing text orbiting around your avatar)
+    -- 3D Floating Avatar Lyrics (bright white word-by-word kinetic typography, zero-blur)
     local stopAvatarLyrics
     do
         local avOn = false
         local avBb = nil
-        local avLbl = nil
+        local avHolder = nil
         local avScale = nil
         local avConn = nil
         local avCache = {}
@@ -25824,20 +26037,46 @@ local MusicTab = {}
         local avIdx = 0
         local avSparkPart = nil
         local avSparkEmit = nil
+        local avWordItems = {} -- { main, shadow, glow, shown, revealAt, rot }
+        local avCurLineStart = 0
+        local avCurLineDur = 3
+        local avWordContainer = nil
 
-        -- Preset cinematic positions around avatar (studs offset + slight tilt)
+        -- 10 wide scenic orbital zones around avatar (keeps clear framing & never repeats)
         local avSpots = {
-            { off = Vector3.new(-2.4, 3.3, 0.2), rot = -6 },
-            { off = Vector3.new(0.0,  3.9, 0.0), rot = -2 },
-            { off = Vector3.new(2.5,  3.2, 0.2), rot =  6 },
-            { off = Vector3.new(-1.8, 2.7, 0.9), rot = -4 },
-            { off = Vector3.new(1.9,  3.6, 0.6), rot =  4 },
+            { off = Vector3.new(-3.2, 3.6,  0.5), rot = -6 },
+            { off = Vector3.new( 3.3, 3.5,  0.4), rot =  6 },
+            { off = Vector3.new( 0.0, 4.6,  0.1), rot = -1.5 },
+            { off = Vector3.new(-2.4, 2.3,  1.5), rot = -4 },
+            { off = Vector3.new( 2.5, 2.4,  1.4), rot =  4 },
+            { off = Vector3.new(-3.6, 4.2, -0.7), rot = -7 },
+            { off = Vector3.new( 3.7, 4.1, -0.7), rot =  7 },
+            { off = Vector3.new(-1.5, 4.3,  1.2), rot = -3 },
+            { off = Vector3.new( 1.6, 4.3,  1.2), rot =  3 },
+            { off = Vector3.new( 0.1, 2.1,  2.1), rot =  1.5 },
         }
-        local avCurOff = avSpots[2].off
-        local avTargetOff = avSpots[2].off
-        local avCurRot = -2
-        local avTargetRot = -2
+        local avCurOff = avSpots[3].off
+        local avTargetOff = avSpots[3].off
+        local avCurRot = -1.5
+        local avTargetRot = -1.5
         local avDriftPhase = 0
+        local avSyncOffset = 0.00
+        local avPopScale = 1
+        local avCamFollow = false
+        local avCamBound = false
+        local avCamAim = nil
+        local avCamBlend = 0
+        local avCamPrevType = nil
+        local avCamPrevFov = nil
+        local avCamDist = 13.5
+        local avCamBaseYaw = 0
+        local avCamCurYaw = 0
+        local avCamCurPitch = 0.14
+        local avCamWheelConn = nil
+        local avCamRayParams = nil
+        local avLastWorldOff = avSpots[3].off
+        local avHasLine = false
+        local CAM_STEP_NAME = "HAMA_LyricCamFollow" 
 
         local function cleanAvQuery(rawName)
             local q = tostring(rawName or "")
@@ -25853,10 +26092,47 @@ local MusicTab = {}
 
         local function parseAvLrc(lrcText)
             local out = {}
+            local fileOff = 0
             for line in string.gmatch(tostring(lrcText or ""), "[^\r\n]+") do
-                local mm, ss, body = string.match(line, "^%[(%d+):(%d+%.?%d*)%]%s*(.*)$")
-                if mm and ss and body and body ~= "" then
-                    out[#out + 1] = { t = (tonumber(mm) or 0) * 60 + (tonumber(ss) or 0), txt = body }
+                local offMs = string.match(line, "^%[offset:([%+%-]?%d+)%]")
+                if offMs then
+                    fileOff = (tonumber(offMs) or 0) / 1000
+                else
+                    local times = {}
+                    local rest = line
+                    while true do
+                        local mm, ss, after = string.match(rest, "^%[(%d+):(%d+%.?%d*)%]%s*(.*)$")
+                        if mm and ss then
+                            times[#times + 1] = (tonumber(mm) or 0) * 60 + (tonumber(ss) or 0) + fileOff
+                            rest = after or ""
+                        else
+                            break
+                        end
+                    end
+                    if #times > 0 and rest ~= "" then
+                        -- Support enhanced LRC inline word timestamps: <mm:ss.xx>word
+                        local wordTimes = nil
+                        local cleanBody = rest
+                        if string.find(rest, "<%d+:%d+%.?%d*>") then
+                            wordTimes = {}
+                            for wmm, wss, wtxt in string.gmatch(rest, "<(%d+):(%d+%.?%d*)>%s*([^<]+)") do
+                                local trimmed = (string.gsub(wtxt, "^%s*(.-)%s*$", "%1"))
+                                if trimmed ~= "" then
+                                    wordTimes[#wordTimes + 1] = {
+                                        t = (tonumber(wmm) or 0) * 60 + (tonumber(wss) or 0) + fileOff,
+                                        w = trimmed,
+                                    }
+                                end
+                            end
+                            cleanBody = (string.gsub(rest, "<%d+:%d+%.?%d*>%s*", ""))
+                            cleanBody = (string.gsub(cleanBody, "^%s*(.-)%s*$", "%1"))
+                        end
+                        if cleanBody ~= "" then
+                            for _, ts in ipairs(times) do
+                                out[#out + 1] = { t = math.max(0, ts), txt = cleanBody, words = wordTimes }
+                            end
+                        end
+                    end
                 end
             end
             table.sort(out, function(a, b) return a.t < b.t end)
@@ -25901,7 +26177,10 @@ local MusicTab = {}
                         local score = (targetDur > 0 and dur > 0) and math.abs(dur - targetDur) or 25
                         local tn = string.lower(tostring(item.trackName or ""))
                         local an = string.lower(tostring(item.artistName or ""))
-                        if tn == qLower or (an ~= "" and string.find(qLower, an, 1, true)) then score = score - 4 end
+                        if tn ~= "" and string.find(qLower, tn, 1, true) then score = score - 5 end
+                        if tn == qLower then score = score - 6 end
+                        if an ~= "" and string.find(qLower, an, 1, true) then score = score - 4 end
+                        if string.find(item.syncedLyrics, "<%d+:%d+%.?%d*>") then score = score - 3 end
                         if score < bestScore then
                             bestScore = score
                             bestItem = item
@@ -25925,11 +26204,253 @@ local MusicTab = {}
             end)
         end
 
+        local function clearAvWords()
+            if avWordContainer then
+                for _, child in ipairs(avWordContainer:GetChildren()) do
+                    if not child:IsA("UIListLayout") then
+                        pcall(function() child:Destroy() end)
+                    end
+                end
+            end
+            avWordItems = {}
+        end
+
+        local function buildAvWords(lineText, tStart, lineDur, wordTimes)
+            clearAvWords()
+            if not avWordContainer then return end
+            local words = {}
+            for w in string.gmatch(tostring(lineText or ""), "%S+") do
+                words[#words + 1] = w
+            end
+            if #words == 0 then return end
+
+            -- Group words cleanly into max 2 balanced lines for editorial typography look
+            local lines = { {} }
+            if #words <= 4 then
+                lines[1] = words
+            else
+                local mid = math.ceil(#words / 2)
+                lines[2] = {}
+                for i, w in ipairs(words) do
+                    if i <= mid then
+                        lines[1][#lines[1] + 1] = w
+                    else
+                        lines[2][#lines[2] + 1] = w
+                    end
+                end
+            end
+
+            local totalWords = #words
+            local useExact = (type(wordTimes) == "table" and #wordTimes == totalWords)
+            -- Natural syllable/character-weighted vocal pacing across 84% of the line (words wait their turn, never rush early)
+            local vocalSpan = math.max(lineDur * 0.84, 0.35)
+            local weights = {}
+            local weightSum = 0
+            for i, w in ipairs(words) do
+                local len = math.max(#w, 1)
+                local wt = len + 1.4
+                weights[i] = wt
+                weightSum = weightSum + wt
+            end
+            local wordStarts = {}
+            local acc = 0
+            for i = 1, totalWords do
+                wordStarts[i] = tStart + (weightSum > 0 and (acc / weightSum) * vocalSpan or 0)
+                acc = acc + (weights[i] or 1)
+            end
+            local idxCounter = 0
+
+            for li, lineWords in ipairs(lines) do
+                local row = Instance.new("Frame")
+                row.Size = UDim2.new(1, 0, 0, 38)
+                row.BackgroundTransparency = 1
+                row.LayoutOrder = li
+                row.Parent = avWordContainer
+
+                local rLay = Instance.new("UIListLayout")
+                rLay.FillDirection = Enum.FillDirection.Horizontal
+                rLay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+                rLay.VerticalAlignment = Enum.VerticalAlignment.Center
+                rLay.Padding = UDim.new(0, 9)
+                rLay.SortOrder = Enum.SortOrder.LayoutOrder
+                rLay.Parent = row
+
+                for wi, w in ipairs(lineWords) do
+                    idxCounter = idxCounter + 1
+                    local isAccent = (idxCounter == totalWords) or (wi == 1 and li == 2)
+                    local wBox = Instance.new("Frame")
+                    wBox.AutomaticSize = Enum.AutomaticSize.X
+                    wBox.Size = UDim2.new(0, 0, 1, 0)
+                    wBox.BackgroundTransparency = 1
+                    wBox.LayoutOrder = wi
+                    wBox.Parent = row
+
+                    local wScale = Instance.new("UIScale")
+                    wScale.Scale = 0.78
+                    wScale.Parent = wBox
+
+                    -- Subtle offset shadow behind text (keeps foreground bright white, never muddy)
+                    local shadow = Instance.new("TextLabel")
+                    shadow.AutomaticSize = Enum.AutomaticSize.X
+                    shadow.Size = UDim2.new(0, 0, 1, 0)
+                    shadow.Position = UDim2.fromOffset(1, 12)
+                    shadow.BackgroundTransparency = 1
+                    shadow.Text = w
+                    shadow.Font = isAccent and Enum.Font.GothamBlack or Enum.Font.GothamBold
+                    shadow.TextSize = isAccent and 32 or 29
+                    shadow.TextColor3 = Color3.fromRGB(0, 0, 0)
+                    shadow.TextTransparency = 1
+                    shadow.ZIndex = 1
+                    shadow.Parent = wBox
+
+                    -- Pure bright glowing white/cream foreground word (zero dimming!)
+                    local main = Instance.new("TextLabel")
+                    main.AutomaticSize = Enum.AutomaticSize.X
+                    main.Size = UDim2.new(0, 0, 1, 0)
+                    main.Position = UDim2.fromOffset(0, 10)
+                    main.BackgroundTransparency = 1
+                    main.Text = w
+                    main.Font = isAccent and Enum.Font.GothamBlack or Enum.Font.GothamBold
+                    main.TextSize = isAccent and 32 or 29
+                    main.TextColor3 = isAccent and Color3.fromRGB(255, 250, 224) or Color3.fromRGB(255, 255, 255)
+                    main.TextStrokeColor3 = Color3.fromRGB(255, 248, 215)
+                    main.TextStrokeTransparency = 1
+                    main.TextTransparency = 1
+                    main.ZIndex = 2
+                    main.Parent = wBox
+
+                    avWordItems[#avWordItems + 1] = {
+                        main = main,
+                        shadow = shadow,
+                        scale = wScale,
+                        shown = false,
+                        revealAt = (useExact and wordTimes[idxCounter] and wordTimes[idxCounter].t) or (wordStarts[idxCounter] or tStart),
+                    }
+                end
+            end
+        end
+
+        local function unbindAvCam()
+            if avCamWheelConn then
+                pcall(function() avCamWheelConn:Disconnect() end)
+                avCamWheelConn = nil
+            end
+            if avCamBound then
+                pcall(function() RunService:UnbindFromRenderStep(CAM_STEP_NAME) end)
+                avCamBound = false
+            end
+            local cam = Workspace.CurrentCamera
+            if cam then
+                if avCamPrevType then
+                    pcall(function() cam.CameraType = avCamPrevType end)
+                end
+                if avCamPrevFov then
+                    pcall(function() cam.FieldOfView = avCamPrevFov end)
+                end
+            end
+            avCamPrevType = nil
+            avCamPrevFov = nil
+            avCamAim = nil
+            avCamBlend = 0
+        end
+
+        local function bindAvCam()
+            if avCamBound then return end
+            local cam = Workspace.CurrentCamera
+            local ch = LocalPlayer.Character
+            local root = ch and ch:FindFirstChild("HumanoidRootPart")
+            if not cam or not root then return end
+
+            avCamPrevType = cam.CameraType
+            avCamPrevFov = cam.FieldOfView
+            local curLook = cam.CFrame.Position - root.Position
+            avCamDist = math.clamp(curLook.Magnitude, 9, 24)
+            avCamBaseYaw = math.atan2(curLook.X, curLook.Z)
+            avCamCurYaw = avCamBaseYaw
+            avCamCurPitch = 0.14
+            avCamAim = root.Position + Vector3.new(0, 2.1, 0)
+            cam.CameraType = Enum.CameraType.Scriptable
+
+            avCamRayParams = RaycastParams.new()
+            avCamRayParams.FilterType = Enum.RaycastFilterType.Exclude
+            avCamRayParams.IgnoreWater = true
+
+            avCamWheelConn = UserInputService.InputChanged:Connect(function(inp, gp)
+                if gp or not avCamBound then return end
+                if inp.UserInputType == Enum.UserInputType.MouseWheel then
+                    avCamDist = math.clamp(avCamDist - inp.Position.Z * 1.4, 8, 26)
+                end
+            end)
+
+            avCamBound = true
+            RunService:BindToRenderStep(CAM_STEP_NAME, Enum.RenderPriority.Camera.Value + 5, function(dt)
+                if not avOn or not avCamFollow then return end
+                dt = math.min(dt, 0.05)
+                local c = Workspace.CurrentCamera
+                local char = LocalPlayer.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                if not c or not hrp then return end
+
+                if c.CameraType ~= Enum.CameraType.Scriptable then
+                    c.CameraType = Enum.CameraType.Scriptable
+                end
+
+                -- Cinematic arc swing opposite/toward the lyric side + gentle breathing pitch
+                local swayYaw = math.sin(avDriftPhase * 0.42) * 0.14
+                local sideYaw = avHasLine and math.clamp(-avLastWorldOff.X * 0.085, -0.34, 0.34) or 0
+                local targetYaw = avCamBaseYaw + sideYaw + swayYaw
+                local targetPitch = avHasLine
+                    and math.clamp(0.10 + (avLastWorldOff.Y - 3.2) * 0.045, 0.04, 0.28)
+                    or 0.14
+
+                local k = 1 - math.exp(-dt * 4.5)
+                avCamCurYaw = avCamCurYaw + (targetYaw - avCamCurYaw) * k
+                avCamCurPitch = avCamCurPitch + (targetPitch - avCamCurPitch) * k
+
+                -- Frame both avatar and glowing lyric together cleanly (snappy, zero lag)
+                local charFocus = hrp.Position + Vector3.new(0, 2.0, 0)
+                local lyricPos = hrp.Position + avLastWorldOff
+                local desiredAim = avHasLine and charFocus:Lerp(lyricPos, 0.42) or charFocus
+                avCamAim = avCamAim:Lerp(desiredAim, 1 - math.exp(-dt * 5.2))
+
+                local horiz = math.cos(avCamCurPitch) * avCamDist
+                local vert = math.sin(avCamCurPitch) * avCamDist
+                local rawPos = hrp.Position + Vector3.new(
+                    math.sin(avCamCurYaw) * horiz,
+                    math.max(vert + 1.8, 2.6),
+                    math.cos(avCamCurYaw) * horiz
+                )
+
+                -- Prevent wall clipping
+                if avCamRayParams then
+                    avCamRayParams.FilterDescendantsInstances = { char }
+                    local dir = rawPos - charFocus
+                    local hit = Workspace:Raycast(charFocus, dir, avCamRayParams)
+                    if hit and hit.Position then
+                        rawPos = charFocus:Lerp(hit.Position, 0.88)
+                    end
+                end
+                -- Hard floor safety: never dip into grass/ground
+                if rawPos.Y < hrp.Position.Y + 2.0 then
+                    rawPos = Vector3.new(rawPos.X, hrp.Position.Y + 2.0, rawPos.Z)
+                end
+
+                local goalCF = CFrame.lookAt(rawPos, avCamAim)
+                c.CFrame = c.CFrame:Lerp(goalCF, 1 - math.exp(-dt * 6.8))
+
+                -- Subtle music-video FOV breath
+                local targetFov = avHasLine and (67 + math.sin(avDriftPhase * 0.8) * 1.8) or (avCamPrevFov or 70)
+                c.FieldOfView = c.FieldOfView + (targetFov - c.FieldOfView) * (1 - math.exp(-dt * 2.5))
+            end)
+        end
+
         local function destroyAvUi()
+            unbindAvCam()
             if avConn then pcall(function() avConn:Disconnect() end) avConn = nil end
             if avBb then pcall(function() avBb:Destroy() end) avBb = nil end
             if avSparkPart then pcall(function() avSparkPart:Destroy() end) avSparkPart = nil end
-            avLbl, avScale, avSparkEmit = nil, nil, nil
+            avHolder, avScale, avWordContainer, avSparkEmit = nil, nil, nil, nil
+            avWordItems = {}
             avLastLine = ""
         end
 
@@ -25944,44 +26465,40 @@ local MusicTab = {}
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             if not hrp then return end
 
-            avBb = Instance.new("BillboardGui")
+            -- ScreenGui projected from 3D world position = 100% immune to dark map, Exposure, Fog & ColorCorrection!
+            avBb = Instance.new("ScreenGui")
             avBb.Name = "HAMA_AvatarLyrics3D"
-            avBb.Adornee = hrp
-            avBb.Size = UDim2.new(9.5, 0, 2.2, 0)
-            avBb.StudsOffsetWorldSpace = avCurOff
-            avBb.AlwaysOnTop = false
-            avBb.MaxDistance = 85
-            avBb.LightInfluence = 0
+            avBb.IgnoreGuiInset = true
             avBb.ResetOnSpawn = false
+            avBb.DisplayOrder = 40
+            avBb.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
             avBb.Parent = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui")
             if not avBb.Parent then avBb.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
-            local holder = Instance.new("Frame")
-            holder.Size = UDim2.fromScale(1, 1)
-            holder.BackgroundTransparency = 1
-            holder.Parent = avBb
+            avHolder = Instance.new("Frame")
+            avHolder.Size = UDim2.fromOffset(560, 120)
+            avHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+            avHolder.Position = UDim2.fromScale(0.5, 0.38)
+            avHolder.BackgroundTransparency = 1
+            avHolder.Rotation = avCurRot
+            avHolder.Visible = false
+            avHolder.Parent = avBb
             avScale = Instance.new("UIScale")
             avScale.Scale = 1
-            avScale.Parent = holder
+            avScale.Parent = avHolder
 
-            avLbl = Instance.new("TextLabel")
-            avLbl.Size = UDim2.fromScale(1, 1)
-            avLbl.BackgroundTransparency = 1
-            avLbl.Text = ""
-            avLbl.Font = Enum.Font.GothamBlack
-            avLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-            avLbl.TextStrokeColor3 = Color3.fromRGB(255, 245, 210)
-            avLbl.TextStrokeTransparency = 0.65
-            avLbl.TextTransparency = 1
-            avLbl.TextScaled = true
-            avLbl.TextWrapped = true
-            avLbl.Rotation = avCurRot
-            avLbl.Parent = holder
+            avWordContainer = Instance.new("Frame")
+            avWordContainer.Size = UDim2.fromScale(1, 1)
+            avWordContainer.BackgroundTransparency = 1
+            avWordContainer.Parent = avHolder
 
-            local tc = Instance.new("UITextSizeConstraint")
-            tc.MaxTextSize = 36
-            tc.MinTextSize = 10
-            tc.Parent = avLbl
+            local vLay = Instance.new("UIListLayout")
+            vLay.FillDirection = Enum.FillDirection.Vertical
+            vLay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+            vLay.VerticalAlignment = Enum.VerticalAlignment.Center
+            vLay.Padding = UDim.new(0, 2)
+            vLay.SortOrder = Enum.SortOrder.LayoutOrder
+            vLay.Parent = avWordContainer
 
             -- Lightweight soft golden-white sparkle burst on each lyric change
             avSparkPart = Instance.new("Part")
@@ -25996,35 +26513,60 @@ local MusicTab = {}
 
             avSparkEmit = Instance.new("ParticleEmitter")
             avSparkEmit.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-            avSparkEmit.Color = ColorSequence.new(Color3.fromRGB(255, 252, 225), Color3.fromRGB(255, 230, 140))
+            avSparkEmit.Color = ColorSequence.new(Color3.fromRGB(255, 255, 235), Color3.fromRGB(255, 232, 145))
             avSparkEmit.LightEmission = 1
             avSparkEmit.Rate = 0
             avSparkEmit.Lifetime = NumberRange.new(0.55, 1.0)
             avSparkEmit.Speed = NumberRange.new(1.2, 2.8)
             avSparkEmit.SpreadAngle = Vector2.new(180, 180)
             avSparkEmit.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) })
-            avSparkEmit.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+            avSparkEmit.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 1) })
             avSparkEmit.Parent = avSparkPart
 
+            if avCamFollow then bindAvCam() end
             avConn = RunService.RenderStepped:Connect(function(dt)
                 if not avOn or not avBb or not avBb.Parent then return end
                 dt = math.min(dt, 0.05)
-                avDriftPhase = avDriftPhase + dt * 1.9
+                avDriftPhase = avDriftPhase + dt * 1.65
 
                 local ch = LocalPlayer.Character
                 local root = ch and ch:FindFirstChild("HumanoidRootPart")
-                if root and avBb.Adornee ~= root then
-                    avBb.Adornee = root
-                end
 
-                local alpha = 1 - math.exp(-dt * 4.5)
+                local alpha = 1 - math.exp(-dt * 8.8)
                 avCurOff = avCurOff:Lerp(avTargetOff, alpha)
                 avCurRot = avCurRot + (avTargetRot - avCurRot) * alpha
-                local driftY = math.sin(avDriftPhase) * 0.22
-                avBb.StudsOffsetWorldSpace = avCurOff + Vector3.new(0, driftY, 0)
-                avLbl.Rotation = avCurRot
+                avPopScale = avPopScale + (1 - avPopScale) * (1 - math.exp(-dt * 8))
+
+                local driftX = math.cos(avDriftPhase * 0.65) * 0.28
+                local driftY = math.sin(avDriftPhase) * 0.24
+                local driftZ = math.sin(avDriftPhase * 0.45) * 0.18
+                local worldOff = avCurOff + Vector3.new(driftX, driftY, driftZ)
+                avLastWorldOff = worldOff
+
+                -- Project exact 3D world position onto ScreenGui (zero darkening, zero blur at any distance)
+                local cam = Workspace.CurrentCamera
+                local distScale = 1
+                if root and cam and avHolder then
+                    local worldPos = root.Position + worldOff
+                    local vp, onScreen = cam:WorldToViewportPoint(worldPos)
+                    local dist = (cam.CFrame.Position - worldPos).Magnitude
+                    if onScreen and vp.Z > 0 and dist <= 140 then
+                        avHolder.Visible = true
+                        avHolder.Position = UDim2.fromOffset(vp.X, vp.Y)
+                        avHolder.Rotation = avCurRot + math.sin(avDriftPhase * 0.7) * 1.4
+                        distScale = math.clamp(24 / math.max(dist, 8), 0.62, 1.18)
+                    else
+                        avHolder.Visible = false
+                    end
+                elseif avHolder then
+                    avHolder.Visible = false
+                end
+                if avScale then
+                    avScale.Scale = distScale * avPopScale
+                end
+
                 if root and avSparkPart and avSparkPart.Parent then
-                    avSparkPart.CFrame = CFrame.new(root.Position + avCurOff)
+                    avSparkPart.CFrame = CFrame.new(root.Position + worldOff)
                 end
 
                 local playing = currentSound and currentSound.Parent and currentSound.IsPlaying
@@ -26039,30 +26581,69 @@ local MusicTab = {}
                 end
 
                 local nextLine = ""
+                local lineIdx = 0
+                local curPos = 0
                 if playing and avActive and currentSound and currentSound.Parent then
-                    local pos = tonumber(currentSound.TimePosition) or 0
+                    curPos = (tonumber(currentSound.TimePosition) or 0) + avSyncOffset
                     for i = #avActive, 1, -1 do
-                        if pos >= avActive[i].t then
+                        if curPos >= avActive[i].t then
                             nextLine = avActive[i].txt
+                            lineIdx = i
                             break
                         end
                     end
                 end
 
+                avHasLine = (nextLine ~= "")
                 if nextLine ~= avLastLine then
                     avLastLine = nextLine
                     if nextLine ~= "" then
-                        avIdx = (avIdx % #avSpots) + 1
+                        local newIdx = avIdx
+                        for _ = 1, 6 do
+                            local cand = math.random(1, #avSpots)
+                            if cand ~= avIdx then
+                                newIdx = cand
+                                break
+                            end
+                        end
+                        avIdx = newIdx
                         avTargetOff = avSpots[avIdx].off
                         avTargetRot = avSpots[avIdx].rot
-                        avLbl.Text = nextLine
-                        avLbl.TextTransparency = 0.85
-                        avScale.Scale = 0.82
-                        tween(avLbl, { TextTransparency = 0 }, 0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-                        tween(avScale, { Scale = 1 }, 0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-                        if avSparkEmit then pcall(function() avSparkEmit:Emit(6) end) end
+                        avPopScale = 0.92
+
+                        local tStart = (avActive and avActive[lineIdx] and avActive[lineIdx].t) or curPos
+                        local tNext = (avActive and avActive[lineIdx + 1] and avActive[lineIdx + 1].t) or (tStart + 3.2)
+                        avCurLineStart = tStart
+                        avCurLineDur = math.clamp(tNext - tStart, 0.8, 5.2)
+
+                        local exactWords = (avActive and avActive[lineIdx] and avActive[lineIdx].words) or nil
+                        buildAvWords(nextLine, tStart, avCurLineDur, exactWords)
+                        -- Reveal word #1 instantly so there is ZERO perceived delay when a line starts
+                        if avWordItems[1] and curPos >= avWordItems[1].revealAt then
+                            local w1 = avWordItems[1]
+                            w1.shown = true
+                            w1.main.Position = UDim2.fromOffset(0, 0)
+                            w1.main.TextTransparency = 0
+                            w1.main.TextStrokeTransparency = 0.50
+                            w1.shadow.Position = UDim2.fromOffset(1, 2)
+                            w1.shadow.TextTransparency = 0.65
+                            w1.scale.Scale = 1.08
+                            tween(w1.scale, { Scale = 1 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                        end
+                        if avSparkEmit then pcall(function() avSparkEmit:Emit(7) end) end
                     else
-                        tween(avLbl, { TextTransparency = 1 }, 0.3)
+                        clearAvWords()
+                    end
+                elseif nextLine ~= "" and #avWordItems > 0 then
+                    -- Instant snappy word pop synced cleanly to vocal onset (zero lag)
+                    for _, item in ipairs(avWordItems) do
+                        if not item.shown and curPos >= item.revealAt then
+                            item.shown = true
+                            tween(item.main, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0, TextStrokeTransparency = 0.50 }, 0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                            tween(item.shadow, { Position = UDim2.fromOffset(1, 2), TextTransparency = 0.65 }, 0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                            item.scale.Scale = 1.08
+                            tween(item.scale, { Scale = 1 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                        end
                     end
                 end
             end)
@@ -26083,6 +26664,29 @@ local MusicTab = {}
             else
                 destroyAvUi()
             end
+        end)
+
+        rowToggle(npGroup, "Lyrics 3D Camera Follow", "Smoothly glides camera toward floating lyrics", false, function(on)
+            avCamFollow = on and true or false
+            if avCamFollow then
+                if avOn then bindAvCam() end
+                notify("Lyrics 3D", "Camera Follow aktif", C.Green)
+            else
+                unbindAvCam()
+            end
+        end)
+
+        rowButton(npGroup, "Sync Lyrics Earlier (-0.2s)", function()
+            avSyncOffset = math.clamp(avSyncOffset + 0.2, -3.0, 3.0)
+            notify("Lyrics Sync", string.format("Offset: %+.2fs (lebih cepat)", avSyncOffset), C.Blue)
+        end)
+        rowButton(npGroup, "Sync Lyrics Later (+0.2s)", function()
+            avSyncOffset = math.clamp(avSyncOffset - 0.2, -3.0, 3.0)
+            notify("Lyrics Sync", string.format("Offset: %+.2fs (lebih lambat)", avSyncOffset), C.Blue)
+        end)
+        rowButton(npGroup, "Reset Lyrics Sync Offset", function()
+            avSyncOffset = 0.00
+            notify("Lyrics Sync", "Offset direset ke 0.00s (tepat waktu)", C.Green)
         end)
     end
 
@@ -26237,22 +26841,33 @@ local OwnerUI = { onUsersUpdate = nil }
     end
     pageHeader(page, o(), "Premium Panel", HAMA_ACCESS.isOwner(LocalPlayer) and "Owner access (unlimited)" or "Sky 3/day • Pull 120s CD • Fake Ban & Meteor 60s CD")
 
-    -- Custom NameTag Color / Style (Premium & Owner)
+    -- Custom NameTag Color / Style (Synced across ALL HAMA users)
     do
         local savedTagCol = (Settings and Settings.data and type(Settings.data.customTagColor) == "string") and Settings.data.customTagColor or "Default"
         sectionTitle(page, o(), "Custom NameTag Style")
         local tagStyleGrp = newGroup(page, o())
-        local tOpts = { "Default", "Emerald", "Gold", "Violet", "Ice Blue", "Crimson", "Rose", "Monochrome" }
+        local tOpts = {
+            { name = "Default",    col = Color3.fromRGB(130, 195, 255) },
+            { name = "Emerald",    col = Color3.fromRGB(48, 219, 114) },
+            { name = "Gold",       col = Color3.fromRGB(255, 206, 72) },
+            { name = "Violet",     col = Color3.fromRGB(186, 128, 255) },
+            { name = "Ice Blue",   col = Color3.fromRGB(98, 224, 255) },
+            { name = "Crimson",    col = Color3.fromRGB(255, 76, 86) },
+            { name = "Rose",       col = Color3.fromRGB(255, 118, 186) },
+            { name = "Sunset",     col = Color3.fromRGB(255, 146, 78) },
+            { name = "Mint",       col = Color3.fromRGB(78, 245, 202) },
+            { name = "Monochrome", col = Color3.fromRGB(238, 240, 248) },
+        }
         local tCur = savedTagCol
         local tOpen = false
         local tHdr = create("TextButton", {
             Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1, AutoButtonColor = false, Text = "", Parent = newRow(tagStyleGrp, 44),
         })
-        label({ Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(0.5, 0, 1, 0), Text = "Badge Accent Color", TextSize = 13, Font = F.Medium, Parent = tHdr })
+        label({ Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(0.54, 0, 1, 0), Text = "Badge Style (Synced)", TextSize = 13, Font = F.Medium, Parent = tHdr })
         local tValLbl = label({
             AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0),
-            Size = UDim2.fromOffset(120, 20), Text = tCur .. "  v", TextSize = 12, Font = F.Semi,
-            TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(220, 220, 230), Parent = tHdr,
+            Size = UDim2.fromOffset(130, 20), Text = tCur .. "  v", TextSize = 12, Font = F.Semi,
+            TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(230, 232, 242), Parent = tHdr,
         })
         local tListRow = newRow(tagStyleGrp, 0)
         tListRow.Visible = false
@@ -26261,17 +26876,27 @@ local OwnerUI = { onUsersUpdate = nil }
         local function paintT()
             tValLbl.Text = tCur .. (tOpen and "  ^" or "  v")
             for k, b in pairs(tBtns) do
-                b.BackgroundColor3 = (k == tCur) and Color3.fromRGB(68, 72, 82) or Color3.fromRGB(26, 28, 33)
+                b.BackgroundColor3 = (k == tCur) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32)
             end
         end
-        for i, opt in ipairs(tOpts) do
+        for i, item in ipairs(tOpts) do
+            local opt = item.name
             local b = create("TextButton", {
                 Position = UDim2.fromOffset(12, 4 + (i - 1) * 32), Size = UDim2.new(1, -24, 0, 28),
-                BackgroundColor3 = (opt == tCur) and Color3.fromRGB(68, 72, 82) or Color3.fromRGB(26, 28, 33),
-                AutoButtonColor = false, Text = opt, TextColor3 = Color3.fromRGB(255, 255, 255),
-                Font = F.Semi, TextSize = 12, Parent = tListRow,
+                BackgroundColor3 = (opt == tCur) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
+                AutoButtonColor = false, Text = "", Parent = tListRow,
             })
             corner(b, 7)
+            local sw = create("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromOffset(10, 14),
+                Size = UDim2.fromOffset(10, 10), BackgroundColor3 = item.col, BorderSizePixel = 0, Parent = b,
+            })
+            corner(sw, 5)
+            label({
+                Position = UDim2.fromOffset(28, 0), Size = UDim2.new(1, -36, 1, 0),
+                Text = opt, TextSize = 12, Font = F.Semi, TextColor3 = Color3.fromRGB(255, 255, 255),
+                TextXAlignment = Enum.TextXAlignment.Left, Parent = b,
+            })
             tBtns[opt] = b
             b.MouseButton1Click:Connect(function()
                 tCur = opt
@@ -26285,7 +26910,10 @@ local OwnerUI = { onUsersUpdate = nil }
                 if NameTag and NameTag.refreshStyle then
                     pcall(NameTag.refreshStyle)
                 end
-                notify("NameTag", "Style: " .. opt, C.Green)
+                if NameTag and NameTag.pushStyleNow then
+                    task.spawn(function() pcall(NameTag.pushStyleNow, opt) end)
+                end
+                notify("NameTag", "Style synced: " .. opt, C.Green)
             end)
         end
         tHdr.MouseButton1Click:Connect(function()
@@ -30826,6 +31454,7 @@ do
     end
 
     local activeUsers = {}   -- [userId] = "owner" | "user"
+    local activeStyles = {}  -- [userId] = custom style preset name
     local tags = {}          -- [userId] = BillboardGui
     local charConns = {}     -- [userId] = RBXScriptConnection
     local syncRunning = true
@@ -30850,6 +31479,28 @@ do
         return nil
     end
 
+    local NT_PALETTES = {
+        Emerald    = { bgA = Color3.fromRGB(10, 42, 26),  bgB = Color3.fromRGB(18, 72, 42),  edge = Color3.fromRGB(48, 230, 120),  dot = Color3.fromRGB(72, 255, 146),  txt = Color3.fromRGB(180, 255, 206) },
+        Gold       = { bgA = Color3.fromRGB(38, 26, 8),   bgB = Color3.fromRGB(68, 46, 12),  edge = Color3.fromRGB(255, 206, 72),  dot = Color3.fromRGB(255, 224, 118), txt = Color3.fromRGB(255, 236, 168) },
+        Violet     = { bgA = Color3.fromRGB(28, 16, 48),  bgB = Color3.fromRGB(54, 28, 88),  edge = Color3.fromRGB(186, 128, 255), dot = Color3.fromRGB(212, 168, 255), txt = Color3.fromRGB(234, 212, 255) },
+        ["Ice Blue"] = { bgA = Color3.fromRGB(10, 32, 46), bgB = Color3.fromRGB(18, 60, 82),  edge = Color3.fromRGB(98, 224, 255),  dot = Color3.fromRGB(165, 240, 255), txt = Color3.fromRGB(212, 248, 255) },
+        Crimson    = { bgA = Color3.fromRGB(46, 12, 16),  bgB = Color3.fromRGB(82, 20, 26),  edge = Color3.fromRGB(255, 76, 86),   dot = Color3.fromRGB(255, 122, 130), txt = Color3.fromRGB(255, 198, 202) },
+        Rose       = { bgA = Color3.fromRGB(44, 14, 34),  bgB = Color3.fromRGB(78, 24, 58),  edge = Color3.fromRGB(255, 118, 186), dot = Color3.fromRGB(255, 168, 212), txt = Color3.fromRGB(255, 218, 236) },
+        Sunset     = { bgA = Color3.fromRGB(44, 20, 10),  bgB = Color3.fromRGB(82, 36, 18),  edge = Color3.fromRGB(255, 146, 78),  dot = Color3.fromRGB(255, 190, 122), txt = Color3.fromRGB(255, 226, 190) },
+        Mint       = { bgA = Color3.fromRGB(10, 40, 36),  bgB = Color3.fromRGB(16, 70, 62),  edge = Color3.fromRGB(78, 245, 202),  dot = Color3.fromRGB(132, 255, 224), txt = Color3.fromRGB(205, 255, 242) },
+        Monochrome = { bgA = Color3.fromRGB(16, 17, 20),  bgB = Color3.fromRGB(42, 44, 52),  edge = Color3.fromRGB(238, 240, 248), dot = Color3.fromRGB(255, 255, 255), txt = Color3.fromRGB(255, 255, 255) },
+    }
+
+    local function ensureGrad(parent, name)
+        local g = parent:FindFirstChild(name)
+        if not g then
+            g = Instance.new("UIGradient")
+            g.Name = name
+            g.Parent = parent
+        end
+        return g
+    end
+
     local function styleBadge(bb, role)
         local pill = bb:FindFirstChild("Pill")
         if not pill then return end
@@ -30858,57 +31509,129 @@ do
         local txt = pill:FindFirstChild("Label")
         local dark = (Theme.name == "Dark")
 
-        pill.BackgroundColor3 = dark and Color3.fromRGB(22, 22, 28) or Color3.fromRGB(252, 252, 255)
-        pill.BackgroundTransparency = dark and 0.12 or 0.08
+        local uid = tonumber(string.match(bb.Name, "^HamaTag_(%d+)$"))
+        local isMe = (uid == LocalPlayer.UserId)
+        local styleName = "Default"
+        if isMe then
+            styleName = (Settings and Settings.data and type(Settings.data.customTagColor) == "string") and Settings.data.customTagColor or "Default"
+        elseif uid and type(activeStyles[uid]) == "string" then
+            styleName = activeStyles[uid]
+        end
 
-        if role == "owner" then
-            if dot then dot.BackgroundColor3 = C.Orange end
-            if txt then
-                txt.Text = NT_CONFIG.OWNER_TEXT
-                txt.TextColor3 = dark and Color3.fromRGB(255, 220, 140) or Color3.fromRGB(168, 92, 0)
+        local pillGrad = ensureGrad(pill, "PillGrad")
+        local edgeGrad = stroke and ensureGrad(stroke, "EdgeGrad") or nil
+        local pal = (role == "premium" or role == "owner") and NT_PALETTES[styleName] or nil
+
+        pill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        pill.BackgroundTransparency = dark and 0.08 or 0.06
+        if stroke then
+            stroke.Thickness = (role == "owner") and 1.85 or 1.45
+            stroke.Transparency = (role == "owner") and 0.04 or 0.10
+        end
+
+        if pal then
+            pillGrad.Color = ColorSequence.new(pal.bgA, pal.bgB)
+            pillGrad.Rotation = 18
+            if stroke then stroke.Color = Color3.fromRGB(255, 255, 255) end
+            if edgeGrad then
+                edgeGrad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, pal.edge),
+                    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+                    ColorSequenceKeypoint.new(1, pal.edge),
+                })
+                edgeGrad.Rotation = 0
             end
-            if stroke then
-                stroke.Color = Color3.fromRGB(255, 184, 52)
+            if dot then
+                dot.Visible = (role ~= "owner")
+                dot.BackgroundColor3 = pal.dot
+            end
+            if txt then
+                txt.Text = (role == "owner") and ("✦ " .. NT_CONFIG.OWNER_TEXT) or ((role == "premium") and NT_CONFIG.PREMIUM_TEXT or NT_CONFIG.USER_TEXT)
+                txt.TextColor3 = pal.txt
+                txt.Position = (role == "owner") and UDim2.fromScale(0.08, 0.5) or UDim2.fromScale(0.2, 0.5)
+                txt.Size = (role == "owner") and UDim2.fromScale(0.84, 0.64) or UDim2.fromScale(0.73, 0.62)
+                txt.TextXAlignment = (role == "owner") and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
+            end
+        elseif role == "owner" then
+            -- Signature Redesigned HAMA OWNER badge: deep Obsidian + Liquid Gold shimmer
+            pillGrad.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 16, 10)),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(58, 38, 12)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 14, 10)),
+            })
+            pillGrad.Rotation = 15
+            if stroke then stroke.Color = Color3.fromRGB(255, 255, 255) end
+            if edgeGrad then
+                edgeGrad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 190, 48)),
+                    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 248, 205)),
+                    ColorSequenceKeypoint.new(1, Color3.fromRGB(224, 148, 22)),
+                })
+                edgeGrad.Rotation = 15
+            end
+            if dot then
+                dot.Visible = false
+            end
+            if txt then
+                txt.Text = "✦ " .. NT_CONFIG.OWNER_TEXT
+                txt.TextColor3 = Color3.fromRGB(255, 232, 160)
+                txt.Position = UDim2.fromScale(0.06, 0.5)
+                txt.Size = UDim2.fromScale(0.88, 0.66)
+                txt.TextXAlignment = Enum.TextXAlignment.Center
             end
         elseif role == "premium" then
-            if dot then dot.BackgroundColor3 = Color3.fromRGB(175, 225, 255) end
+            pillGrad.Color = ColorSequence.new(Color3.fromRGB(14, 24, 42), Color3.fromRGB(24, 48, 78))
+            pillGrad.Rotation = 18
+            if stroke then stroke.Color = Color3.fromRGB(130, 205, 255) end
+            if edgeGrad then edgeGrad.Color = ColorSequence.new(Color3.fromRGB(130, 205, 255), Color3.fromRGB(220, 245, 255)) end
+            if dot then
+                dot.Visible = true
+                dot.BackgroundColor3 = Color3.fromRGB(165, 225, 255)
+            end
             if txt then
                 txt.Text = NT_CONFIG.PREMIUM_TEXT
-                txt.TextColor3 = dark and Color3.fromRGB(220, 240, 255) or Color3.fromRGB(24, 72, 128)
-            end
-            if stroke then
-                stroke.Color = Color3.fromRGB(155, 215, 255)
+                txt.TextColor3 = Color3.fromRGB(222, 242, 255)
+                txt.Position = UDim2.fromScale(0.2, 0.5)
+                txt.Size = UDim2.fromScale(0.73, 0.62)
+                txt.TextXAlignment = Enum.TextXAlignment.Left
             end
         else
-            if dot then dot.BackgroundColor3 = C.Blue end
+            pillGrad.Color = dark and ColorSequence.new(Color3.fromRGB(18, 20, 26), Color3.fromRGB(28, 32, 42)) or ColorSequence.new(Color3.fromRGB(245, 248, 255), Color3.fromRGB(232, 238, 252))
+            pillGrad.Rotation = 18
+            if stroke then stroke.Color = C.Blue end
+            if edgeGrad then edgeGrad.Color = ColorSequence.new(C.Blue, C.Blue) end
+            if dot then
+                dot.Visible = true
+                dot.BackgroundColor3 = C.Blue
+            end
             if txt then
                 txt.Text = NT_CONFIG.USER_TEXT
                 txt.TextColor3 = dark and Color3.fromRGB(240, 244, 255) or Color3.fromRGB(22, 32, 58)
-            end
-            if stroke then
-                stroke.Color = C.Blue
-            end
-        end
-        -- Apply Custom NameTag Accent Color for local Premium/Owner
-        if (role == "premium" or role == "owner") and bb.Name == ("HamaTag_" .. tostring(LocalPlayer.UserId)) then
-            local styleName = (Settings and Settings.data and type(Settings.data.customTagColor) == "string") and Settings.data.customTagColor or "Default"
-            local palettes = {
-                Emerald = Color3.fromRGB(52, 199, 89),
-                Gold = Color3.fromRGB(255, 196, 61),
-                Violet = Color3.fromRGB(175, 122, 255),
-                ["Ice Blue"] = Color3.fromRGB(125, 211, 252),
-                Crimson = Color3.fromRGB(248, 81, 73),
-                Rose = Color3.fromRGB(255, 130, 180),
-                Monochrome = Color3.fromRGB(232, 232, 240),
-            }
-            local acc = palettes[styleName]
-            if acc then
-                if dot then dot.BackgroundColor3 = acc end
-                if stroke then stroke.Color = acc end
-                if txt then txt.TextColor3 = acc end
+                txt.Position = UDim2.fromScale(0.2, 0.5)
+                txt.Size = UDim2.fromScale(0.73, 0.62)
+                txt.TextXAlignment = Enum.TextXAlignment.Left
             end
         end
     end
+
+    -- Subtle metallic gold shimmer animation for Owner NameTag (lightweight)
+    task.spawn(function()
+        local ph = 0
+        while ntFolder and ntFolder.Parent do
+            ph = ph + 0.09
+            for _, bb in pairs(tags) do
+                if bb and bb.Parent then
+                    local pill = bb:FindFirstChild("Pill")
+                    local edge = pill and pill:FindFirstChild("Edge")
+                    local eg = edge and edge:FindFirstChild("EdgeGrad")
+                    if eg then
+                        eg.Offset = Vector2.new(math.sin(ph) * 0.35, 0)
+                    end
+                end
+            end
+            task.wait(0.06)
+        end
+    end)
 
     function NameTag.refreshStyle()
         for uid, bb in pairs(tags) do
@@ -32477,6 +33200,19 @@ do
         local baseUrl = string.gsub(NT_CONFIG.SYNC_URL, "/+$", "")
         local roomUrl = string.format("%s/hama_presence/%s.json", baseUrl, game.JobId)
         local myUrl = string.format("%s/hama_presence/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
+        function NameTag.pushStyleNow(styleName)
+            local st = (type(styleName) == "string" and styleName ~= "") and styleName or "Default"
+            activeStyles[LocalPlayer.UserId] = st
+            pcall(function()
+                if NameTag._restoreId then NameTag._restoreId() end
+                httpRequest({
+                    Url = myUrl,
+                    Method = "PUT",
+                    Headers = { ["Content-Type"] = "application/json" },
+                    Body = HttpService:JSONEncode({ r = myRole, t = os.time(), s = st }),
+                })
+            end)
+        end
         local cmdUrl = string.format("%s/hama_commands/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
         local myRole = isOwner(LocalPlayer) and "owner" or "user"
         local annUrl = string.format("%s/hama_announce.json", baseUrl)
@@ -33098,13 +33834,15 @@ do
                     end
                 end
 
+                local myTagStyle = (Settings and Settings.data and type(Settings.data.customTagColor) == "string") and Settings.data.customTagColor or "Default"
+                activeStyles[LocalPlayer.UserId] = myTagStyle
                 pcall(function()
                     if NameTag._restoreId then NameTag._restoreId() end
                     httpRequest({
                         Url = myUrl,
                         Method = "PUT",
                         Headers = { ["Content-Type"] = "application/json" },
-                        Body = HttpService:JSONEncode({ r = myRole, t = os.time() }),
+                        Body = HttpService:JSONEncode({ r = myRole, t = os.time(), s = myTagStyle }),
                     })
                 end)
 
@@ -33126,6 +33864,7 @@ do
                     if ok2 and type(data) == "table" then
                         local now = os.time()
                         local seen = {}
+                        local seenStyles = {}
                         for uidStr, info in pairs(data) do
                             local uid = tonumber(uidStr)
                             if uid and type(info) == "table" and type(info.t) == "number" then
@@ -33133,10 +33872,18 @@ do
                                 -- Toleran terhadap selisih jam perangkat (clock skew) antar pemain
                                 if age <= NT_CONFIG.ACTIVE_TTL and age >= -60 then
                                     seen[uid] = (info.r == "owner") and "owner" or "user"
+                                    if type(info.s) == "string" and info.s ~= "" then
+                                        seenStyles[uid] = info.s
+                                    end
                                 end
                             end
                         end
+                        -- Keep local user's chosen style immediately authoritative
+                        if Settings and Settings.data and type(Settings.data.customTagColor) == "string" then
+                            seenStyles[LocalPlayer.UserId] = Settings.data.customTagColor
+                        end
                         activeUsers = seen
+                        activeStyles = seenStyles
                         refreshAll()
                         if OwnerUI.onUsersUpdate then
                             pcall(OwnerUI.onUsersUpdate, activeUsers)
