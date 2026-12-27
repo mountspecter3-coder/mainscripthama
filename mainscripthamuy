@@ -2160,7 +2160,7 @@ local function notifyPremiumLock(feature)
 end
 
 local function selectTab(name)
-    if (name == "WB" or name == "Nexus VR") and not HAMA_ACCESS.isPremium(LocalPlayer) then
+    if (name == "WB" or name == "Nexus VR" or name == "Nexus VR V2") and not HAMA_ACCESS.isPremium(LocalPlayer) then
         notifyPremiumLock(name)
         return
     end
@@ -27430,7 +27430,7 @@ local OwnerUI = { onUsersUpdate = nil }
         sectionTitle(page, o(), "Included Features")
         local perksGrp = newGroup(page, o())
         local perks = {
-            { "WB & Nexus VR Tabs", "Full access to both locked tabs" },
+            { "WB & Nexus VR V2 Tabs", "Full access to both locked tabs" },
             { "Server Troll Tools", "Fake Ban, Sky & Meteor (60s CD) + Unlimited Pull" },
             { "3D Pet System", "Spawn and ride custom 3D pets" },
             { "Partner & Carry", "Spawn avatar partner and carry styles" },
@@ -30272,8 +30272,9 @@ end)()
     local CHANGELOG = {
         {
             title = "v" .. VERSION,
-            date = "Dec 26, 2026",
+            date = "Dec 27, 2026",
             lines = {
+                "Nexus VR V2",
                 "Added custom NameTag styles & fixes",
                 "Added mini music bar & equalizer",
                 "Added AFK cinematic cam & weather",
@@ -40174,6 +40175,1113 @@ local NexusVRTab = { shutdown = function() end }
     end
 end)()
 
+
+local NexusVRV2Tab = { shutdown = function() end }
+;(function()
+    local TAB = "Nexus VR V2"
+    if tabs[TAB] or pages[TAB] then return end
+
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local UserInputService = game:GetService("UserInputService")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local HttpService = game:GetService("HttpService")
+    local VRService = game:GetService("VRService")
+    local CoreGui = game:GetService("CoreGui")
+    local LocalPlayer = Players.LocalPlayer
+
+    -- Sidebar tab right after "Troll" (or "FlyV2" / "Fly")
+    local anchorIdx = table.find(TAB_ORDER, "Nexus VR") or table.find(TAB_ORDER, "Troll") or table.find(TAB_ORDER, "FlyV2") or table.find(TAB_ORDER, "Fly")
+    table.insert(TAB_ORDER, anchorIdx and (anchorIdx + 1) or (#TAB_ORDER + 1), TAB)
+    local tab = create("TextButton", {
+        Name = TAB, ZIndex = 2, BackgroundColor3 = C.Text, BackgroundTransparency = 1,
+        AutoButtonColor = false, Text = "", Parent = TabList,
+    })
+    corner(tab, 10)
+    tabs[TAB], pages[TAB] = tab, newPage(TAB)
+    tabLabels[TAB] = label({
+        Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -14, 1, 0),
+        Text = "Nexus VR V2", Font = F.Semi, Parent = tab,
+    })
+    tab.MouseEnter:Connect(function()
+        if currentTab ~= TAB then
+            tween(tab, { BackgroundTransparency = 0.93 }, 0.12)
+        end
+    end)
+    tab.MouseLeave:Connect(function()
+        if currentTab ~= TAB then
+            tween(tab, { BackgroundTransparency = 1 }, 0.12)
+        end
+    end)
+    tab.MouseButton1Click:Connect(function()
+        selectTab(TAB)
+    end)
+
+    local refBox = TabList:FindFirstChild("TabBox_Troll") or TabList:FindFirstChild("TabBox_FlyV2") or TabList:FindFirstChild("TabBox_Fly")
+    local newBox = TabList:FindFirstChild("TabBox_" .. TAB)
+    if not newBox then
+        if refBox then
+            newBox = refBox:Clone()
+            newBox.Name = "TabBox_" .. TAB
+            newBox.Parent = TabList
+        else
+            newBox = create("Frame", {
+                Name = "TabBox_" .. TAB, BackgroundColor3 = C.Cell,
+                BorderSizePixel = 0, ZIndex = 0, Parent = TabList,
+            })
+            corner(newBox, 11)
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255), Transparency = 0.78,
+                Thickness = 1, Parent = newBox,
+            })
+        end
+    end
+
+    -- Re-layout sidebar tabs uniformly
+    do
+        local y = 6
+        local BTN_H, V_GAP = 32, 5
+        for _, name in ipairs(TAB_ORDER) do
+            local t, lbl = tabs[name], tabLabels[name]
+            if t and lbl then
+                lbl.Position = UDim2.new(0, 12, 0, 0)
+                lbl.Size = UDim2.new(1, -18, 1, 0)
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+                t.Position = UDim2.fromOffset(6, y)
+                t.Size = UDim2.new(1, -12, 0, BTN_H)
+
+                local bx = TabList:FindFirstChild("TabBox_" .. name)
+                if bx then
+                    bx.Position, bx.Size = t.Position, t.Size
+                end
+                y = y + BTN_H + V_GAP
+            end
+        end
+        TabList.Size = UDim2.new(1, 0, 0, y + 6)
+        if TabList.Parent and TabList.Parent:IsA("ScrollingFrame") then
+            TabList.Parent.CanvasSize = UDim2.new(0, 0, 0, y + 6)
+        end
+    end
+
+    local page = pages[TAB]
+    local ARM_PARTS = {
+        "LeftUpperArm", "LeftLowerArm", "LeftHand",
+        "RightUpperArm", "RightLowerArm", "RightHand",
+    }
+
+    local vr = {
+        loaded = false,
+        active = false,
+        crouch = false,
+        crouchY = 0,
+        freeCursor = false,
+        leftRaise = false,
+        rightRaise = false,
+        lastSend = 0,
+        sendRate = 1 / 30,
+        charService = nil,
+        modelFolder = nil,
+        markerFolder = nil,
+        leftMarker = nil,
+        rightMarker = nil,
+        modalGui = nil,
+        modalBtn = nil,
+        mobileGui = nil,
+        origCamMode = nil,
+        origMinZoom = nil,
+        origMaxZoom = nil,
+        origCamOffset = nil,
+        renderConn = nil,
+        stepConn = nil,
+        respawnConn = nil,
+        inputConn = nil,
+        statusLbl = nil,
+        mainToggle = nil,
+        leftToggle = nil,
+        rightToggle = nil,
+        crouchToggle = nil,
+        cursorToggle = nil,
+    }
+
+    local function restoreIdentity()
+        local setId = setthreadidentity or (syn and syn.set_thread_identity)
+        if setId then pcall(setId, 8) end
+    end
+
+    local function setStatus(txt, col)
+        restoreIdentity()
+        pcall(function()
+            if vr.statusLbl and vr.statusLbl.Parent then
+                vr.statusLbl.Text = txt
+                if col then vr.statusLbl.TextColor3 = col end
+            end
+        end)
+    end
+
+    local function loadNexusVR()
+        vr.modelFolder = ReplicatedStorage:FindFirstChild("NexusVRCharacterModel")
+        if not vr.modelFolder then
+            return false, "This game does not use Nexus VR."
+        end
+        if not vr.modelFolder:FindFirstChild("UpdateInputs") then
+            return false, "Nexus VR UpdateInputs remote not found."
+        end
+        if not vr.loaded then
+            local ok, err = pcall(function()
+                pcall(function() VRService.AvatarGestures = false end)
+                local settingsMod = require(vr.modelFolder:WaitForChild("State"):WaitForChild("Settings")).GetInstance()
+                local cfg = vr.modelFolder:FindFirstChild("Configuration")
+                if cfg and cfg:IsA("StringValue") and cfg.Value ~= "" then
+                    settingsMod:SetDefaults(HttpService:JSONDecode(cfg.Value))
+                end
+                vr.charService = require(vr.modelFolder:WaitForChild("State"):WaitForChild("CharacterService")).GetInstance()
+            end)
+            restoreIdentity()
+            if not ok or not vr.charService then
+                return false, "Failed to load Nexus VR: " .. tostring(err)
+            end
+            vr.loaded = true
+        end
+        restoreIdentity()
+        local repReady = vr.modelFolder:FindFirstChild("ReplicationReady")
+        if repReady and repReady:IsA("RemoteEvent") then
+            pcall(function() repReady:FireServer() end)
+        end
+        return true, nil
+    end
+
+    local function destroyMarkers()
+        if vr.markerFolder then
+            pcall(function() vr.markerFolder:Destroy() end)
+            vr.markerFolder = nil
+            vr.leftMarker = nil
+            vr.rightMarker = nil
+        end
+    end
+
+    local function ensureMarkers()
+        if vr.markerFolder and vr.markerFolder.Parent then return end
+        local folder = Instance.new("Folder")
+        folder.Name = "HAMAVRFakeHandMarkers"
+        folder.Parent = workspace
+
+        local function makeMarker(name, color, letter)
+            local part = Instance.new("Part")
+            part.Name = name
+            part.Shape = Enum.PartType.Ball
+            part.Size = Vector3.new(0.3, 0.3, 0.3)
+            part.Anchored = true
+            part.CanCollide = false
+            part.CanTouch = false
+            part.CanQuery = false
+            part.CastShadow = false
+            part.Material = Enum.Material.Neon
+            part.Color = color
+            part.Transparency = 0.28
+            part.Parent = folder
+
+            local bb = Instance.new("BillboardGui")
+            bb.Name = "HandDot"
+            bb.AlwaysOnTop = true
+            bb.Size = UDim2.fromOffset(20, 20)
+            bb.StudsOffset = Vector3.new(0, 0.2, 0)
+            bb.Parent = part
+
+            local lbl = Instance.new("TextLabel")
+            lbl.BackgroundTransparency = 1
+            lbl.Size = UDim2.fromScale(1, 1)
+            lbl.Text = letter
+            lbl.TextColor3 = color
+            lbl.Font = Enum.Font.GothamBold
+            lbl.TextSize = 11
+            lbl.Parent = bb
+
+            return part
+        end
+
+        vr.leftMarker = makeMarker("LeftHandMarker", Color3.fromRGB(0, 195, 255), "L")
+        vr.rightMarker = makeMarker("RightHandMarker", Color3.fromRGB(255, 70, 110), "R")
+        vr.markerFolder = folder
+    end
+
+    local function setFreeCursor(on)
+        vr.freeCursor = on and true or false
+        if vr.cursorToggle and vr.cursorToggle.get() ~= vr.freeCursor then
+            vr.cursorToggle.set(vr.freeCursor, true)
+        end
+        if vr.freeCursor then
+            if not vr.modalGui or not vr.modalGui.Parent then
+                local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                if pg then
+                    local gui = Instance.new("ScreenGui")
+                    gui.Name = "HAMAVRMouseUnlockModal"
+                    gui.ResetOnSpawn = false
+                    gui.IgnoreGuiInset = true
+                    gui.DisplayOrder = -1
+                    gui.Parent = pg
+
+                    local btn = Instance.new("TextButton")
+                    btn.Name = "ModalUnlocker"
+                    btn.Size = UDim2.fromOffset(1, 1)
+                    btn.Position = UDim2.fromOffset(0, 0)
+                    btn.BackgroundTransparency = 1
+                    btn.Text = ""
+                    btn.Active = false
+                    btn.Selectable = false
+                    btn.Modal = true
+                    btn.Visible = true
+                    btn.Parent = gui
+
+                    vr.modalGui = gui
+                    vr.modalBtn = btn
+                end
+            else
+                pcall(function()
+                    vr.modalBtn.Modal = true
+                    vr.modalBtn.Visible = true
+                end)
+            end
+            pcall(function()
+                LocalPlayer.CameraMode = Enum.CameraMode.Classic
+                LocalPlayer.CameraMinZoomDistance = 0.5
+                LocalPlayer.CameraMaxZoomDistance = 0.5
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                UserInputService.MouseIconEnabled = true
+            end)
+        else
+            if vr.modalBtn and vr.modalBtn.Parent then
+                pcall(function()
+                    vr.modalBtn.Modal = false
+                    vr.modalBtn.Visible = false
+                end)
+            end
+            if vr.active then
+                pcall(function()
+                    LocalPlayer.CameraMinZoomDistance = vr.origMinZoom or 0.5
+                    LocalPlayer.CameraMaxZoomDistance = vr.origMaxZoom or 128
+                    LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+                end)
+            end
+        end
+    end
+
+    local function destroyModal()
+        vr.freeCursor = false
+        if vr.modalGui then
+            pcall(function() vr.modalGui:Destroy() end)
+            vr.modalGui = nil
+            vr.modalBtn = nil
+        end
+    end
+
+    local function enterFirstPerson()
+        if vr.origCamMode == nil then
+            vr.origCamMode = LocalPlayer.CameraMode
+            vr.origMinZoom = LocalPlayer.CameraMinZoomDistance
+            vr.origMaxZoom = LocalPlayer.CameraMaxZoomDistance
+        end
+        pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson end)
+    end
+
+    local function restoreCamera()
+        destroyModal()
+        pcall(function()
+            LocalPlayer.CameraMode = vr.origCamMode or Enum.CameraMode.Classic
+            LocalPlayer.CameraMinZoomDistance = 10
+            LocalPlayer.CameraMaxZoomDistance = vr.origMaxZoom or 128
+            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        end)
+        task.defer(function()
+            pcall(function()
+                LocalPlayer.CameraMinZoomDistance = vr.origMinZoom or 0.5
+                LocalPlayer.CameraMaxZoomDistance = vr.origMaxZoom or 128
+            end)
+            vr.origCamMode = nil
+            vr.origMinZoom = nil
+            vr.origMaxZoom = nil
+        end)
+    end
+
+    local function computeCFrames(vrChar, hrp, cam, now)
+        local look = cam.CFrame.LookVector
+        local yaw = math.atan2(-look.X, -look.Z)
+        local pitch = math.clamp(math.asin(math.clamp(look.Y, -1, 1)), math.rad(-70), math.rad(70))
+        local seatPart = vrChar:GetHumanoidSeatPart()
+        local isSeated = seatPart ~= nil
+        local crouchOff = isSeated and 0 or vr.crouchY
+        local headCF, neckCF, headLook
+
+        if not isSeated then
+            local baseCF = hrp.CFrame
+            local lowerRig = vrChar.Attachments.LowerTorso.RootRigAttachment.CFrame
+            local pelvisCF = baseCF * vrChar.Attachments.HumanoidRootPart.RootRigAttachment.CFrame * lowerRig:Inverse()
+            local upperWaist = vrChar.Attachments.UpperTorso.WaistRigAttachment.CFrame
+            local torsoCF = pelvisCF * vrChar.Attachments.LowerTorso.WaistRigAttachment.CFrame * upperWaist:Inverse()
+            local neckPos = (torsoCF * vrChar.Attachments.UpperTorso.NeckRigAttachment.CFrame).Position + Vector3.new(0, crouchOff, 0)
+            local rotCF = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
+            local headBase = CFrame.new(neckPos) * rotCF * vrChar.Attachments.Head.NeckRigAttachment.CFrame:Inverse()
+            headCF = headBase * vrChar.Head:GetEyesOffset()
+            neckCF = CFrame.new(neckPos - Vector3.new(0, 0.75, 0)) * CFrame.Angles(0, yaw, 0)
+            headLook = rotCF.LookVector
+        else
+            local seatYaw = math.atan2(-seatPart.CFrame.LookVector.X, -seatPart.CFrame.LookVector.Z)
+            local relYaw = yaw - seatYaw
+            local rotCF = CFrame.Angles(0, relYaw, 0) * CFrame.Angles(pitch, 0, 0)
+            headCF = rotCF
+            neckCF = CFrame.new(0, -0.85, 0) * CFrame.Angles(0, relYaw, 0)
+            headLook = rotCF.LookVector
+        end
+
+        -- Natural yaw velocity head roll tilt + smooth breathing sway
+        local prevYaw = vr.lastYaw or yaw
+        local dyaw = yaw - prevYaw
+        while dyaw > math.pi do dyaw = dyaw - math.pi * 2 end
+        while dyaw < -math.pi do dyaw = dyaw + math.pi * 2 end
+        vr.lastYaw = yaw
+        local dtPose = math.clamp((now - (vr.lastPoseTime or now)), 0.008, 0.08)
+        vr.lastPoseTime = now
+        local swayMul = vr.idleSway or 1.0
+        local targetRoll = math.clamp(-dyaw * 2.2, math.rad(-14), math.rad(14))
+        vr.headRoll = (vr.headRoll or 0) + (targetRoll - (vr.headRoll or 0)) * (1 - math.exp(-dtPose * 8))
+
+        local gesture = vr.gesture or "Relaxed"
+        local targetBow = (gesture == "Bow") and math.rad(-24 - math.sin(now * 1.8) * 2.5) or 0
+        vr.bowPitch = (vr.bowPitch or 0) + (targetBow - (vr.bowPitch or 0)) * (1 - math.exp(-dtPose * 6))
+        headCF = headCF * CFrame.Angles(vr.bowPitch, 0, vr.headRoll)
+
+        local breathY = math.sin(now * 2.0) * 0.055 * swayMul
+        local swayX = math.cos(now * 1.1) * 0.045 * swayMul
+        local speed = hrp.AssemblyLinearVelocity.Magnitude
+        local walkSwing = math.sin(now * 7.5) * math.clamp(speed / 16, 0, 1) * 0.42
+
+        local hw = vr.handWidth or 1.05
+        local hh = vr.handHeight or -0.25
+        local hf = vr.handFwd or 0.65
+        local reach = vr.armReach or 1.85
+
+        -- Base Relaxed pose (natural wrist angle + subtle breathing)
+        local leftCF = neckCF * CFrame.new(-hw + swayX, hh + breathY, -hf + walkSwing) * CFrame.Angles(math.rad(-12 + math.sin(now * 1.7) * 3 * swayMul), math.rad(12), math.rad(-8))
+        local rightCF = neckCF * CFrame.new(hw + swayX, hh - breathY, -hf - walkSwing) * CFrame.Angles(math.rad(-12 - math.sin(now * 1.7) * 3 * swayMul), math.rad(-12), math.rad(8))
+
+        if gesture == "Free" then
+            -- Classic Nexus VR natural bent arms (no stiff straight stretch); hold Q/E to reach out toward your look
+            local lookLift = math.clamp(headLook.Y * 0.42, -0.32, 0.35)
+            local swayP = math.sin(now * 1.7) * 2.5 * swayMul
+            leftCF = neckCF * CFrame.new(-hw + swayX, hh + lookLift * 0.5 + breathY, -hf + walkSwing) * CFrame.Angles(math.rad(-14 + lookLift * 28 + swayP), math.rad(14), math.rad(-10))
+            rightCF = neckCF * CFrame.new(hw + swayX, hh + lookLift * 0.5 - breathY, -hf - walkSwing) * CFrame.Angles(math.rad(-14 + lookLift * 28 - swayP), math.rad(-14), math.rad(10))
+        elseif gesture == "Hip" then
+            leftCF = neckCF * CFrame.new(-1.12, -0.78 + breathY * 0.4, -0.30) * CFrame.Angles(math.rad(-12), math.rad(24), math.rad(-18))
+            rightCF = neckCF * CFrame.new(1.12, -0.78 + breathY * 0.4, -0.30) * CFrame.Angles(math.rad(-12), math.rad(-24), math.rad(18))
+        elseif gesture == "Crossed" then
+            leftCF = neckCF * CFrame.new(0.24, -0.42 + breathY * 0.4, -0.90) * CFrame.Angles(math.rad(-8), math.rad(-48), math.rad(10))
+            rightCF = neckCF * CFrame.new(-0.24, -0.30 + breathY * 0.4, -0.94) * CFrame.Angles(math.rad(-8), math.rad(48), math.rad(-10))
+        elseif gesture == "Bow" then
+            leftCF = neckCF * CFrame.new(-0.92, -0.66 + breathY * 0.35, -0.68) * CFrame.Angles(math.rad(-18), math.rad(12), math.rad(-6))
+            rightCF = neckCF * CFrame.new(0.92, -0.66 + breathY * 0.35, -0.68) * CFrame.Angles(math.rad(-18), math.rad(-12), math.rad(6))
+        end
+
+        local typing = UserInputService:GetFocusedTextBox() ~= nil
+        local raiseL = vr.leftRaise or (not typing and UserInputService:IsKeyDown(Enum.KeyCode.Q))
+        local raiseR = vr.rightRaise or (not typing and UserInputService:IsKeyDown(Enum.KeyCode.E))
+
+        local qeDist = reach - 0.12
+        if raiseL then
+            local lp = neckCF.Position + neckCF.RightVector * -0.72 + Vector3.new(0, 0.22, 0) + headLook * qeDist
+            leftCF = CFrame.lookAt(lp, lp + headLook) * CFrame.Angles(math.rad(-8), math.rad(6), 0)
+        end
+        if raiseR then
+            local rp = neckCF.Position + neckCF.RightVector * 0.72 + Vector3.new(0, 0.22, 0) + headLook * qeDist
+            rightCF = CFrame.lookAt(rp, rp + headLook) * CFrame.Angles(math.rad(-8), math.rad(-6), 0)
+        end
+
+        -- Local-space smoothing relative to neckCF (eliminates walking/turning lag & bent-arm IK glitches!)
+        local effSmooth = (gesture == "Free") and 16 or (vr.smoothSpeed or 12)
+        local smRate = 1 - math.exp(-dtPose * effSmooth)
+        local headRel = neckCF:ToObjectSpace(headCF)
+        local leftRel = neckCF:ToObjectSpace(leftCF)
+        local rightRel = neckCF:ToObjectSpace(rightCF)
+        if not vr.smLeftRelCF then
+            vr.smHeadRelCF, vr.smLeftRelCF, vr.smRightRelCF = headRel, leftRel, rightRel
+        else
+            vr.smHeadRelCF = vr.smHeadRelCF:Lerp(headRel, smRate)
+            vr.smLeftRelCF = vr.smLeftRelCF:Lerp(leftRel, smRate)
+            vr.smRightRelCF = vr.smRightRelCF:Lerp(rightRel, smRate)
+        end
+
+        -- Anti-disconnect shoulder reach clamp in local space (after smoothing!)
+        local outLeft = vr.smLeftRelCF
+        local outRight = vr.smRightRelCF
+        if not isSeated then
+            local lShLoc = Vector3.new(-0.95, -0.32, 0)
+            local rShLoc = Vector3.new(0.95, -0.32, 0)
+            local lv = outLeft.Position - lShLoc
+            if lv.Magnitude > reach then
+                outLeft = CFrame.new(lShLoc + lv.Unit * reach) * (outLeft - outLeft.Position)
+            end
+            local rv = outRight.Position - rShLoc
+            if rv.Magnitude > reach then
+                outRight = CFrame.new(rShLoc + rv.Unit * reach) * (outRight - outRight.Position)
+            end
+        end
+
+        return neckCF * vr.smHeadRelCF, neckCF * outLeft, neckCF * outRight, isSeated
+    end
+
+    local function resetCharacterPose(char)
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hum then
+            pcall(function() hum.AutoRotate = true end)
+            for _, ch in ipairs(hum:GetChildren()) do
+                if ch:IsA("IKControl") then
+                    pcall(function()
+                        ch.Enabled = false
+                        ch:Destroy()
+                    end)
+                end
+            end
+        end
+        for _, d in ipairs(char:GetDescendants()) do
+            if d:IsA("Motor6D") then
+                pcall(function() d.Transform = CFrame.identity end)
+            elseif d:IsA("BasePart") then
+                pcall(function() d.LocalTransparencyModifier = 0 end)
+            end
+        end
+        if hrp and hrp:IsA("BasePart") then
+            pcall(function()
+                local lv = hrp.CFrame.LookVector
+                local yaw = math.atan2(-lv.X, -lv.Z)
+                hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, yaw, 0)
+            end)
+        end
+        if hum then
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+        end
+    end
+
+    local function destroyMobileHUD()
+        vr.leftRaise = false
+        vr.rightRaise = false
+        if vr.leftToggle and vr.leftToggle.get() then vr.leftToggle.set(false, true) end
+        if vr.rightToggle and vr.rightToggle.get() then vr.rightToggle.set(false, true) end
+        if vr.mobileGui then
+            pcall(function() vr.mobileGui:Destroy() end)
+            vr.mobileGui = nil
+        end
+    end
+
+    local stopVR
+
+    local function createMobileHUD()
+        destroyMobileHUD()
+        if not UserInputService.TouchEnabled then return end
+
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "HAMAVRMobileHUDV2"
+        gui.ResetOnSpawn = false
+        gui.IgnoreGuiInset = true
+        gui.DisplayOrder = 50
+
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if pg then
+            gui.Parent = pg
+        else
+            pcall(function() gui.Parent = CoreGui end)
+        end
+
+        local holder = Instance.new("Frame")
+        holder.Name = "Controls"
+        holder.AnchorPoint = Vector2.new(1, 0.5)
+        holder.Position = UDim2.new(1, -16, 0.48, 0)
+        holder.Size = UDim2.fromOffset(118, 176)
+        holder.BackgroundTransparency = 1
+        holder.Parent = gui
+
+        local listLayout = Instance.new("UIListLayout")
+        listLayout.FillDirection = Enum.FillDirection.Vertical
+        listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+        listLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+        listLayout.Padding = UDim.new(0, 8)
+        listLayout.Parent = holder
+
+        local function makeBtn(text, accent, order, onClick)
+            local btn = Instance.new("TextButton")
+            btn.Name = "Btn_" .. tostring(order)
+            btn.Size = UDim2.fromOffset(114, 36)
+            btn.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+            btn.BackgroundTransparency = 0.2
+            btn.Text = text
+            btn.TextColor3 = Color3.fromRGB(240, 240, 245)
+            btn.Font = Enum.Font.GothamBold
+            btn.TextSize = 12
+            btn.AutoButtonColor = false
+            btn.LayoutOrder = order
+            btn.Parent = holder
+
+            corner(btn, 10)
+            local stroke = create("UIStroke", {
+                Color = accent, Thickness = 1.4, Transparency = 0.35, Parent = btn,
+            })
+
+            local function setActive(active)
+                if active then
+                    btn.BackgroundColor3 = accent
+                    btn.BackgroundTransparency = 0.15
+                    stroke.Transparency = 0
+                else
+                    btn.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+                    btn.BackgroundTransparency = 0.2
+                    stroke.Transparency = 0.35
+                end
+            end
+
+            btn.MouseButton1Click:Connect(function() onClick(setActive) end)
+            return btn, setActive
+        end
+
+        makeBtn("Left Hand (L)", Color3.fromRGB(70, 170, 255), 1, function(setA)
+            vr.leftRaise = not vr.leftRaise
+            setA(vr.leftRaise)
+            if vr.leftToggle then vr.leftToggle.set(vr.leftRaise, true) end
+        end)
+        makeBtn("Right Hand (R)", Color3.fromRGB(235, 85, 115), 2, function(setA)
+            vr.rightRaise = not vr.rightRaise
+            setA(vr.rightRaise)
+            if vr.rightToggle then vr.rightToggle.set(vr.rightRaise, true) end
+        end)
+        makeBtn("Crouch", Color3.fromRGB(168, 120, 255), 3, function(setA)
+            vr.crouch = not vr.crouch
+            setA(vr.crouch)
+            if vr.crouchToggle then vr.crouchToggle.set(vr.crouch, true) end
+        end)
+        makeBtn("Stop VR", Color3.fromRGB(210, 65, 65), 4, function()
+            if stopVR then
+                stopVR(true, true)
+                notify("Nexus VR V2", "Stopped. Respawning in place...", C.Orange)
+            end
+        end)
+
+        vr.mobileGui = gui
+    end
+
+    local VR_GEST_LIST = {
+        { key = Enum.KeyCode.One,   num = "1", short = "Relax", name = "Relaxed" },
+        { key = Enum.KeyCode.Two,   num = "2", short = "Free",  name = "Free" },
+        { key = Enum.KeyCode.Three, num = "3", short = "Hip",   name = "Hip" },
+        { key = Enum.KeyCode.Four,  num = "4", short = "Cross", name = "Crossed" },
+        { key = Enum.KeyCode.Five,  num = "5", short = "Bow",   name = "Bow" },
+    }
+    vr.quickGestBtns = {}
+    vr.refreshQuickGest = function()
+        for nm, b in pairs(vr.quickGestBtns) do
+            if b and b.Parent then
+                local act = ((vr.gesture or "Relaxed") == nm)
+                b.BackgroundColor3 = act and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(28, 30, 38)
+                b.TextColor3 = act and Color3.fromRGB(10, 14, 12) or Color3.fromRGB(235, 238, 245)
+            end
+        end
+        if type(vr.refreshTabGest) == "function" then
+            pcall(vr.refreshTabGest)
+        end
+    end
+    vr.setGesture = function(gName, allowToggleOff)
+        if allowToggleOff and vr.gesture == gName and gName ~= "Relaxed" then
+            vr.gesture = "Relaxed"
+        else
+            vr.gesture = gName
+        end
+        vr.refreshQuickGest()
+    end
+
+    local function destroyVrGestureBar()
+        vr.quickGestBtns = {}
+        if vr.gestureGui then
+            pcall(function() vr.gestureGui:Destroy() end)
+            vr.gestureGui = nil
+        end
+    end
+
+    local function createVrGestureBar()
+        destroyVrGestureBar()
+        local parentGui = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui")
+        if not parentGui then parentGui = LocalPlayer:WaitForChild("PlayerGui") end
+        local g = Instance.new("ScreenGui")
+        g.Name = "HAMA_VRGestureBar"
+        g.ResetOnSpawn = false
+        g.DisplayOrder = 45
+        g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        g.Parent = parentGui
+
+        local bar = Instance.new("Frame")
+        bar.AnchorPoint = Vector2.new(0.5, 1)
+        bar.Position = UDim2.new(0.5, 0, 1, -86)
+        bar.Size = UDim2.fromOffset(350, 38)
+        bar.BackgroundColor3 = Color3.fromRGB(14, 16, 22)
+        bar.BackgroundTransparency = 0.08
+        bar.BorderSizePixel = 0
+        bar.Active = true
+        bar.Parent = g
+        corner(bar, 12)
+        create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.78, Thickness = 1, Parent = bar })
+
+        local lay = Instance.new("UIListLayout")
+        lay.FillDirection = Enum.FillDirection.Horizontal
+        lay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+        lay.VerticalAlignment = Enum.VerticalAlignment.Center
+        lay.Padding = UDim.new(0, 5)
+        lay.SortOrder = Enum.SortOrder.LayoutOrder
+        lay.Parent = bar
+
+        for idx, item in ipairs(VR_GEST_LIST) do
+            local btn = Instance.new("TextButton")
+            btn.LayoutOrder = idx
+            btn.Size = UDim2.fromOffset(62, 26)
+            btn.Text = "[" .. item.num .. "] " .. item.short
+            btn.Font = F.Semi
+            btn.TextSize = 11
+            btn.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
+            btn.TextColor3 = Color3.fromRGB(235, 238, 245)
+            btn.BorderSizePixel = 0
+            btn.AutoButtonColor = true
+            btn.Parent = bar
+            corner(btn, 8)
+            vr.quickGestBtns[item.name] = btn
+            btn.MouseButton1Click:Connect(function()
+                vr.setGesture(item.name, true)
+            end)
+        end
+
+        -- Draggable floating bar (mouse + touch)
+        local dragging, dragInput, dragStart, startPos
+        bar.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = inp.Position
+                startPos = bar.Position
+                inp.Changed:Connect(function()
+                    if inp.UserInputState == Enum.UserInputState.End then dragging = false end
+                end)
+            end
+        end)
+        bar.InputChanged:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+                dragInput = inp
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(inp)
+            if dragging and inp == dragInput and bar.Parent then
+                local delta = inp.Position - dragStart
+                bar.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            end
+        end)
+
+        vr.gestureGui = g
+        vr.refreshQuickGest()
+    end
+
+    stopVR = function(syncToggle, doRespawn)
+        local wasActive = vr.active
+        vr.active = false
+        vr.crouch = false
+        vr.crouchY = 0
+        vr.leftRaise = false
+        vr.rightRaise = false
+        vr.freeCursor = false
+        vr.smHeadRelCF, vr.smLeftRelCF, vr.smRightRelCF = nil, nil, nil
+        destroyVrGestureBar()
+        vr.lastYaw, vr.lastPoseTime, vr.headRoll, vr.bowPitch = nil, nil, 0, 0
+
+        local savedCF
+        if wasActive and doRespawn then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if hrp then savedCF = hrp.CFrame end
+        end
+
+        if vr.renderConn then pcall(function() vr.renderConn:Disconnect() end) vr.renderConn = nil end
+        if vr.stepConn then pcall(function() vr.stepConn:Disconnect() end) vr.stepConn = nil end
+        if vr.respawnConn then pcall(function() vr.respawnConn:Disconnect() end) vr.respawnConn = nil end
+
+        pcall(function() RunService:UnbindFromRenderStep("HAMAVRFreeCursorV2") end)
+        destroyMarkers()
+        destroyMobileHUD()
+
+        if vr.charService and vr.charService.Characters then
+            local entry = vr.charService.Characters[LocalPlayer]
+            if entry and entry.VRCharacter then
+                local vrc = entry.VRCharacter
+                pcall(function()
+                    if vrc.LeftArm and vrc.LeftArm.Disable then vrc.LeftArm:Disable() end
+                    if vrc.RightArm and vrc.RightArm.Disable then vrc.RightArm:Disable() end
+                    if vrc.LeftLeg and vrc.LeftLeg.Disable then vrc.LeftLeg:Disable() end
+                    if vrc.RightLeg and vrc.RightLeg.Disable then vrc.RightLeg:Disable() end
+                    if vrc.CurrentMotor6DTransforms then table.clear(vrc.CurrentMotor6DTransforms) end
+                    if vrc.LastMotor6DTransforms then table.clear(vrc.LastMotor6DTransforms) end
+                    vrc.ReplicationCFrames = nil
+                end)
+            end
+            vr.charService.Characters[LocalPlayer] = nil
+        end
+
+        local char = LocalPlayer.Character
+        resetCharacterPose(char)
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and vr.origCamOffset ~= nil then
+            pcall(function() hum.CameraOffset = vr.origCamOffset end)
+            vr.origCamOffset = nil
+        end
+
+        if wasActive or vr.origCamMode ~= nil then
+            restoreCamera()
+        end
+
+        restoreIdentity()
+        pcall(function()
+            if syncToggle and vr.mainToggle then
+                vr.mainToggle.set(false, true)
+            end
+            if vr.crouchToggle then vr.crouchToggle.set(false, true) end
+            if vr.cursorToggle then vr.cursorToggle.set(false, true) end
+            if vr.leftToggle then vr.leftToggle.set(false, true) end
+            if vr.rightToggle then vr.rightToggle.set(false, true) end
+        end)
+        setStatus("State: OFF", C.Text)
+
+        if wasActive and doRespawn and hum and hum.Health > 0 then
+            if savedCF then
+                LocalPlayer.CharacterAdded:Once(function(newChar)
+                    local newHrp = newChar:WaitForChild("HumanoidRootPart", 6)
+                    if newHrp then
+                        task.wait(0.15)
+                        pcall(function()
+                            newHrp.AssemblyLinearVelocity = Vector3.zero
+                            newHrp.CFrame = savedCF
+                        end)
+                    end
+                end)
+            end
+            pcall(function() hum.Health = 0 end)
+        end
+    end
+
+    local function startVR()
+        stopVR(false, false)
+        local ok, err = loadNexusVR()
+        if not ok then
+            setStatus("Unavailable", C.Red or C.Orange)
+            notify("Nexus VR V2", err or "Nexus VR is not available in this game.", C.Red or C.Orange)
+            return false
+        end
+
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not char or not hum or hum.Health <= 0 then
+            notify("Nexus VR V2", "Character is not ready.", C.Orange)
+            return false
+        end
+        if hum.RigType == Enum.HumanoidRigType.R6 or not char:FindFirstChild("UpperTorso") then
+            setStatus("Requires R15", C.Orange)
+            notify("Nexus VR V2", "Switch to an R15 avatar. Nexus VR requires R15.", C.Orange)
+            return false
+        end
+
+        local updateInputs = vr.modelFolder and vr.modelFolder:FindFirstChild("UpdateInputs")
+        vr.active = true
+        vr.crouch = false
+        vr.crouchY = 0
+        vr.freeCursor = false
+        vr.lastSend = 0
+
+        pcall(function()
+            vr.origCamOffset = hum.CameraOffset
+            hum.AutoRotate = false
+        end)
+
+        enterFirstPerson()
+        createMobileHUD()
+        setStatus("Active (R15)", C.Green)
+
+        vr.respawnConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
+            task.wait(0.8)
+            if not vr.active then return end
+            local newHum = newChar:FindFirstChildOfClass("Humanoid")
+            if newHum and newHum.RigType == Enum.HumanoidRigType.R15 then
+                pcall(function() newHum.AutoRotate = false end)
+            end
+            enterFirstPerson()
+            local repReady = vr.modelFolder and vr.modelFolder:FindFirstChild("ReplicationReady")
+            if repReady then
+                pcall(function() repReady:FireServer() end)
+            end
+        end)
+
+        vr.renderConn = RunService.RenderStepped:Connect(function(dt)
+            if not vr.active or not vr.charService then return end
+            local c = LocalPlayer.Character
+            local hrp = c and c:FindFirstChild("HumanoidRootPart")
+            local h = c and c:FindFirstChildOfClass("Humanoid")
+            local cam = workspace.CurrentCamera
+            if not c or not hrp or not h or h.Health <= 0 or not cam then
+                destroyMarkers()
+                return
+            end
+            if h.RigType == Enum.HumanoidRigType.R6 or not c:FindFirstChild("UpperTorso") then
+                return
+            end
+
+            if vr.freeCursor then
+                if LocalPlayer.CameraMode ~= Enum.CameraMode.Classic then
+                    pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.Classic end)
+                end
+                if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                    pcall(function()
+                        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                        UserInputService.MouseIconEnabled = true
+                    end)
+                end
+            elseif LocalPlayer.CameraMode ~= Enum.CameraMode.LockFirstPerson then
+                pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson end)
+            end
+
+            if h.AutoRotate then
+                pcall(function() h.AutoRotate = false end)
+            end
+
+            local targetY = vr.crouch and -(vr.crouchDepth or 1.65) or 0
+            vr.crouchY = vr.crouchY + (targetY - vr.crouchY) * math.clamp(dt * 12, 0, 1)
+            local baseOff = vr.origCamOffset or Vector3.zero
+            pcall(function() h.CameraOffset = Vector3.new(baseOff.X, baseOff.Y + vr.crouchY, baseOff.Z) end)
+
+            for _, partName in ipairs(ARM_PARTS) do
+                local p = c:FindFirstChild(partName)
+                if p and p:IsA("BasePart") then
+                    p.LocalTransparencyModifier = 0
+                end
+            end
+
+            local vrChar
+            pcall(function() vrChar = vr.charService:GetCharacter(LocalPlayer) end)
+            if not vrChar then return end
+
+            local ws = h.MoveDirection.Magnitude > 0.05 and h.WalkSpeed or 0
+            vrChar.CurrentWalkspeed = ws
+            local now = os.clock()
+            local headCF, leftCF, rightCF, isSeated = computeCFrames(vrChar, hrp, cam, now)
+            local savedPos = hrp.Position
+
+            pcall(function()
+                vrChar:UpdateFromInputs(headCF, leftCF, rightCF, ws)
+            end)
+            restoreIdentity()
+
+            if not isSeated and hrp and hrp.Parent then
+                pcall(function()
+                    hrp.CFrame = CFrame.new(savedPos) * hrp.CFrame.Rotation
+                end)
+            end
+
+            ensureMarkers()
+            local lh = c:FindFirstChild("LeftHand")
+            local rh = c:FindFirstChild("RightHand")
+            if vr.leftMarker then
+                vr.leftMarker.CFrame = (lh and lh:IsA("BasePart") and lh.CFrame) or (not isSeated and leftCF) or hrp.CFrame
+            end
+            if vr.rightMarker then
+                vr.rightMarker.CFrame = (rh and rh:IsA("BasePart") and rh.CFrame) or (not isSeated and rightCF) or hrp.CFrame
+            end
+
+            if updateInputs and (now - vr.lastSend) >= vr.sendRate then
+                vr.lastSend = now
+                pcall(function()
+                    updateInputs:FireServer({
+                        UpdateTime = tick(),
+                        CurrentWalkspeed = ws,
+                        HeadCFrame = headCF,
+                        LeftHandCFrame = leftCF,
+                        RightHandCFrame = rightCF,
+                    })
+                end)
+            end
+        end)
+
+        vr.stepConn = RunService.Stepped:Connect(function()
+            if not vr.active or not vr.charService then return end
+            pcall(function() vr.charService:RefreshAllCharacters() end)
+        end)
+
+        pcall(function() RunService:UnbindFromRenderStep("HAMAVRFreeCursorV2") end)
+        pcall(function()
+            RunService:BindToRenderStep("HAMAVRFreeCursorV2", Enum.RenderPriority.Last.Value, function()
+                if vr.active and vr.freeCursor then
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                    UserInputService.MouseIconEnabled = true
+                end
+            end)
+        end)
+
+        return true
+    end
+
+    vr.inputConn = UserInputService.InputBegan:Connect(function(inp, gpe)
+        if not vr.active then return end
+        if inp.KeyCode == Enum.KeyCode.F3 then
+            stopVR(true, true)
+            notify("Nexus VR V2", "Stopped (F3). Respawning in place...", C.Orange)
+            return
+        end
+        if inp.KeyCode == Enum.KeyCode.LeftAlt or inp.KeyCode == Enum.KeyCode.RightAlt then
+            setFreeCursor(not vr.freeCursor)
+            notify("Nexus VR V2", vr.freeCursor and "Cursor unlocked (Alt)" or "Cursor locked (Alt)", C.Blue)
+            return
+        end
+        if not gpe and not UserInputService:GetFocusedTextBox() then
+            if inp.KeyCode == Enum.KeyCode.C then
+                vr.crouch = not vr.crouch
+                if vr.crouchToggle then vr.crouchToggle.set(vr.crouch, true) end
+                return
+            end
+            for _, item in ipairs(VR_GEST_LIST) do
+                if inp.KeyCode == item.key then
+                    vr.setGesture(item.name, true)
+                    notify("Nexus VR V2", "Gesture: " .. vr.gesture, C.Green)
+                    return
+                end
+            end
+        end
+    end)
+
+    --// =====================================================================
+    --// UI IN TAB "Nexus VR V2"
+    --// =====================================================================
+    sectionTitle(page, 1, "Nexus VR V2")
+    local mainGroup = newGroup(page, 2)
+    vr.statusLbl = rowInfo(mainGroup, "Status", "State: OFF")
+
+    vr.mainToggle = rowToggle(mainGroup, "Fake VR", "Requires R15 | Alt / C / Q-E / F3", false, function(on)
+        if on then
+            task.spawn(function()
+                if not startVR() then
+                    if vr.mainToggle then vr.mainToggle.set(false, true) end
+                    return
+                end
+                createVrGestureBar()
+                notify("Nexus VR V2", "ON! 1-5=Gestures, Alt=Cursor, C=Crouch, Q/E=Hands, F3=Stop", C.Green)
+            end)
+        else
+            stopVR(false, true)
+            notify("Nexus VR V2", "OFF. Respawning in place...", C.Orange)
+        end
+    end)
+
+    sectionTitle(page, 3, "Pose & Controls")
+    local ctrlGroup = newGroup(page, 4)
+
+    vr.leftToggle = rowToggle(ctrlGroup, "Raise Left Hand (Q)", "Hold Q on PC or toggle here", false, function(on)
+        vr.leftRaise = on
+    end)
+
+    vr.rightToggle = rowToggle(ctrlGroup, "Raise Right Hand (E)", "Hold E on PC or toggle here", false, function(on)
+        vr.rightRaise = on
+    end)
+
+    vr.crouchToggle = rowToggle(ctrlGroup, "Crouch (C)", "Press C to toggle crouch posture", false, function(on)
+        vr.crouch = on
+    end)
+
+    vr.cursorToggle = rowToggle(ctrlGroup, "Unlock Cursor (Alt)", "Release mouse lock while in VR", false, function(on)
+        if vr.active then
+            setFreeCursor(on)
+        else
+            vr.freeCursor = on
+        end
+    end)
+
+    rowButton(ctrlGroup, "Stop VR & Respawn (F3)", function()
+        if vr.active then
+            stopVR(true, true)
+            notify("Nexus VR V2", "Stopped. Respawning in place...", C.Orange)
+        else
+            notify("Nexus VR V2", "Fake VR is not active.", C.Orange)
+        end
+    end, "blue")
+
+    -- Auto-tuned smooth VR defaults (clean UI, zero slider clutter)
+    vr.gesture = vr.gesture or "Relaxed"
+    vr.armReach = 1.85
+    vr.smoothSpeed = 12
+    vr.handWidth = 1.05
+    vr.handHeight = -0.25
+    vr.handFwd = 0.65
+    vr.idleSway = 1.0
+    vr.crouchDepth = 1.65
+
+    sectionTitle(page, 5, "Gestures")
+    local gestGroup = newGroup(page, 6)
+    local gestRow = newRow(gestGroup, 44)
+    local gestGrid = create("Frame", {
+        Position = UDim2.new(0, 12, 0, 8),
+        Size = UDim2.new(1, -24, 1, -16),
+        BackgroundTransparency = 1,
+        Parent = gestRow,
+    })
+    create("UIGridLayout", {
+        CellSize = UDim2.new(0.19, -2, 0, 26),
+        CellPadding = UDim2.fromOffset(5, 6),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Parent = gestGrid,
+    })
+    local gestBtns = {}
+    local function refreshGestBtns()
+        vr.refreshTabGest = refreshGestBtns
+        for nm, b in pairs(gestBtns) do
+            local act = (vr.gesture == nm)
+            b.BackgroundColor3 = act and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(28, 30, 38)
+            b.TextColor3 = act and Color3.fromRGB(10, 14, 12) or Color3.fromRGB(235, 238, 245)
+        end
+    end
+    for idx, gName in ipairs({ "Relaxed", "Free", "Hip", "Crossed", "Bow" }) do
+        local gb = create("TextButton", {
+            LayoutOrder = idx,
+            Text = gName,
+            Font = F.Semi,
+            TextSize = 11,
+            BackgroundColor3 = Color3.fromRGB(28, 30, 38),
+            TextColor3 = Color3.fromRGB(235, 238, 245),
+            BorderSizePixel = 0,
+            AutoButtonColor = true,
+            Parent = gestGrid,
+        })
+        corner(gb, 7)
+        gestBtns[gName] = gb
+        gb.MouseButton1Click:Connect(function()
+            vr.setGesture(gName, true)
+            if vr.active then
+                notify("Nexus VR V2", "Gesture: " .. vr.gesture, C.Green)
+            end
+        end)
+    end
+    refreshGestBtns()
+
+    sectionTitle(page, 7, "Keybinds & Info")
+    local infoGroup = newGroup(page, 8)
+    rowInfo(infoGroup, "Alt", "Toggle free cursor")
+    rowInfo(infoGroup, "C", "Toggle crouch")
+    rowInfo(infoGroup, "Q / E", "Raise left / right hand")
+    rowInfo(infoGroup, "1 - 5", "Quick Gestures (Relax/Free/Hip/Cross/Bow)")
+    rowInfo(infoGroup, "F3", "Stop VR and respawn in place")
+    rowInfo(infoGroup, "Avatar", "R15 required (Nexus VR game)")
+
+    NexusVRV2Tab.shutdown = function()
+        if vr.inputConn then pcall(function() vr.inputConn:Disconnect() end) vr.inputConn = nil end
+        stopVR(true, false)
+    end
+end)()
+
 ScreenGui.Destroying:Connect(function()
     pcall(Guard.shutdown)
     pcall(Fly.stop)
@@ -40182,6 +41290,7 @@ ScreenGui.Destroying:Connect(function()
     pcall(FlyV2.shutdown)
     pcall(TrollAddon.shutdown)
     pcall(NexusVRTab.shutdown)
+    pcall(NexusVRV2Tab.shutdown)
     pcall(Spectate.stop, true)
     pcall(Dex.shutdown)
     pcall(Visual.shutdown)
