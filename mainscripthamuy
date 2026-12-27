@@ -8778,6 +8778,20 @@ end
             sSrInt.set(0.08); sSrSpr.set(0.8)
             notify("Lighting", "All Lighting & Post-FX reset", C.Green)
         end)
+
+        _G.__HamaSyncLightUI = function()
+            pcall(function()
+                sBright.set(Lighting.Brightness); sExp.set(Lighting.ExposureCompensation)
+                sDiff.set(Lighting.EnvironmentDiffuseScale); sSpec.set(Lighting.EnvironmentSpecularScale)
+                sSoft.set(Lighting.ShadowSoftness); sTime.set(Lighting.ClockTime)
+                sBlInt.set(bloomFx.Intensity); sBlSz.set(bloomFx.Size); sBlTh.set(bloomFx.Threshold)
+                sBlurSz.set(blurFx.Size)
+                sCcBr.set(ccFx.Brightness); sCcCt.set(ccFx.Contrast); sCcSt.set(ccFx.Saturation)
+                sDofFar.set(dofFx.FarIntensity); sDofNear.set(dofFx.NearIntensity)
+                sDofDist.set(dofFx.FocusDistance); sDofRad.set(dofFx.InFocusRadius)
+                sSrInt.set(srFx.Intensity); sSrSpr.set(srFx.Spread)
+            end)
+        end
     end
 
     sectionTitle(page, o(), "Presets")
@@ -9890,11 +9904,69 @@ Visual.init()
             return list
         end
 
+        local function _c3ToTbl(c)
+            return { math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5) }
+        end
+
+        local function _tblToC3(t)
+            if type(t) == "table" and t[1] and t[2] and t[3] then
+                return Color3.fromRGB(math.clamp(tonumber(t[1]) or 0, 0, 255), math.clamp(tonumber(t[2]) or 0, 0, 255), math.clamp(tonumber(t[3]) or 0, 0, 255))
+            end
+            return nil
+        end
+
+        local function _getOrMakeFx(clsName, fxName)
+            local f = Lighting:FindFirstChild(fxName)
+            if f and f:IsA(clsName) then return f end
+            local ok, inst = pcall(function()
+                local x = Instance.new(clsName)
+                x.Name = fxName
+                x.Enabled = false
+                x.Parent = Lighting
+                return x
+            end)
+            return ok and inst or nil
+        end
+
         local function snapshot()
+            local lfx = {
+                br = Lighting.Brightness,
+                ex = Lighting.ExposureCompensation,
+                ed = Lighting.EnvironmentDiffuseScale,
+                es = Lighting.EnvironmentSpecularScale,
+                ss = Lighting.ShadowSoftness,
+                ct = Lighting.ClockTime,
+                gs = Lighting.GlobalShadows,
+                amb = _c3ToTbl(Lighting.Ambient),
+                oamb = _c3ToTbl(Lighting.OutdoorAmbient),
+                cst = _c3ToTbl(Lighting.ColorShift_Top),
+                csb = _c3ToTbl(Lighting.ColorShift_Bottom),
+            }
+            local bl = Lighting:FindFirstChild("HamaCustomBloom")
+            if bl and bl:IsA("BloomEffect") then
+                lfx.bloom = { en = bl.Enabled, i = bl.Intensity, s = bl.Size, t = bl.Threshold }
+            end
+            local blr = Lighting:FindFirstChild("HamaCustomBlur")
+            if blr and blr:IsA("BlurEffect") then
+                lfx.blur = { en = blr.Enabled, s = blr.Size }
+            end
+            local cc = Lighting:FindFirstChild("HamaCustomCC")
+            if cc and cc:IsA("ColorCorrectionEffect") then
+                lfx.cc = { en = cc.Enabled, b = cc.Brightness, c = cc.Contrast, s = cc.Saturation }
+            end
+            local dof = Lighting:FindFirstChild("HamaCustomDoF")
+            if dof and dof:IsA("DepthOfFieldEffect") then
+                lfx.dof = { en = dof.Enabled, f = dof.FarIntensity, n = dof.NearIntensity, d = dof.FocusDistance, r = dof.InFocusRadius }
+            end
+            local sr = Lighting:FindFirstChild("HamaCustomSunRays")
+            if sr and sr:IsA("SunRaysEffect") then
+                lfx.sr = { en = sr.Enabled, i = sr.Intensity, sp = sr.Spread }
+            end
             return {
                 season = st.season, sky = st.sky, weather = st.weather,
                 dark = st.dark, fog = st.fog, bright = st.bright, clock = st.clock,
                 bars = st.bars, thunder = st.thunder,
+                lfx = lfx,
             }
         end
 
@@ -10079,6 +10151,68 @@ Visual.init()
             thunder.set(st.thunder, true)
 
             rebuild()
+            if type(p.lfx) == "table" then
+                local lfx = p.lfx
+                pcall(function()
+                    if type(lfx.br) == "number" then Lighting.Brightness = lfx.br end
+                    if type(lfx.ex) == "number" then Lighting.ExposureCompensation = lfx.ex end
+                    if type(lfx.ed) == "number" then Lighting.EnvironmentDiffuseScale = lfx.ed end
+                    if type(lfx.es) == "number" then Lighting.EnvironmentSpecularScale = lfx.es end
+                    if type(lfx.ss) == "number" then Lighting.ShadowSoftness = lfx.ss end
+                    if type(lfx.ct) == "number" then Lighting.ClockTime = lfx.ct end
+                    if type(lfx.gs) == "boolean" then Lighting.GlobalShadows = lfx.gs end
+                    local cAmb = _tblToC3(lfx.amb); if cAmb then Lighting.Ambient = cAmb end
+                    local cOamb = _tblToC3(lfx.oamb); if cOamb then Lighting.OutdoorAmbient = cOamb end
+                    local cCst = _tblToC3(lfx.cst); if cCst then Lighting.ColorShift_Top = cCst end
+                    local cCsb = _tblToC3(lfx.csb); if cCsb then Lighting.ColorShift_Bottom = cCsb end
+                end)
+                if type(lfx.bloom) == "table" then
+                    local fx = _getOrMakeFx("BloomEffect", "HamaCustomBloom")
+                    if fx then
+                        fx.Enabled = lfx.bloom.en == true
+                        if type(lfx.bloom.i) == "number" then fx.Intensity = lfx.bloom.i end
+                        if type(lfx.bloom.s) == "number" then fx.Size = lfx.bloom.s end
+                        if type(lfx.bloom.t) == "number" then fx.Threshold = lfx.bloom.t end
+                    end
+                end
+                if type(lfx.blur) == "table" then
+                    local fx = _getOrMakeFx("BlurEffect", "HamaCustomBlur")
+                    if fx then
+                        fx.Enabled = lfx.blur.en == true
+                        if type(lfx.blur.s) == "number" then fx.Size = lfx.blur.s end
+                    end
+                end
+                if type(lfx.cc) == "table" then
+                    local fx = _getOrMakeFx("ColorCorrectionEffect", "HamaCustomCC")
+                    if fx then
+                        fx.Enabled = lfx.cc.en == true
+                        if type(lfx.cc.b) == "number" then fx.Brightness = lfx.cc.b end
+                        if type(lfx.cc.c) == "number" then fx.Contrast = lfx.cc.c end
+                        if type(lfx.cc.s) == "number" then fx.Saturation = lfx.cc.s end
+                    end
+                end
+                if type(lfx.dof) == "table" then
+                    local fx = _getOrMakeFx("DepthOfFieldEffect", "HamaCustomDoF")
+                    if fx then
+                        fx.Enabled = lfx.dof.en == true
+                        if type(lfx.dof.f) == "number" then fx.FarIntensity = lfx.dof.f end
+                        if type(lfx.dof.n) == "number" then fx.NearIntensity = lfx.dof.n end
+                        if type(lfx.dof.d) == "number" then fx.FocusDistance = lfx.dof.d end
+                        if type(lfx.dof.r) == "number" then fx.InFocusRadius = lfx.dof.r end
+                    end
+                end
+                if type(lfx.sr) == "table" then
+                    local fx = _getOrMakeFx("SunRaysEffect", "HamaCustomSunRays")
+                    if fx then
+                        fx.Enabled = lfx.sr.en == true
+                        if type(lfx.sr.i) == "number" then fx.Intensity = lfx.sr.i end
+                        if type(lfx.sr.sp) == "number" then fx.Spread = lfx.sr.sp end
+                    end
+                end
+                if type(_G.__HamaSyncLightUI) == "function" then
+                    pcall(_G.__HamaSyncLightUI)
+                end
+            end
             setDropdownText()
             refreshList()
             notify("Preset", name .. " dimuat", C.Purple)
@@ -24221,7 +24355,7 @@ local MusicTab = {}
     --//   { title = "Lo-Fi Chill", source = "https://raw.githubusercontent.com/username/repo/main/lofi.mp3" },
     --//   { title = "Lagu Lokal",  source = "lagu_ku.mp3" },
     local MUSIC_LIBRARY = {
-        { title = "I Miss You", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/I%20Miss%20You.mp3" },
+        { title = "blink-182 - I Miss You", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/I%20Miss%20You.mp3" },
         { title = "Keane - Everybody's Changing", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Keane%20-%20Everybody's%20Changing%20(Lyrics).mp3" },
         { title = "Bleachers - Merry Christmas, Please Don't Call", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Merry%20Christmas%2C%20Please%20Don%E2%80%99t%20Call%20-%20Bleachers%20Lirik%20Terjemahan%20Indonesia.mp3" },
         { title = "Alex Crichton - Merry Christmas, i miss you", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Merry%20Christmas%2C%20i%20miss%20you%20-%20Alex%20Crichton%20Lirik%20Terjemahan%20Indonesia.mp3" },
@@ -24238,7 +24372,7 @@ local MusicTab = {}
         { title = "Creep", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Creep.mp3" },
         { title = "Aku Yang Malang 1", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Aku%20Yang%20Malang%201.mp3" },
         { title = "Cepu", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Cepu.mp3" },
-        { title = "Cherry", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Cherry.mp3" },
+        { title = "The Skit - Cherry", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Cherry.mp3" },
         { title = "Dongker & Jason Ranti - Disarankan Di Bandung", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Dongker%20%26%20Jason%20Ranti%20-%20Disarankan%20Di%20Bandung%20(Official%20Music%20Video).mp3" },
         { title = "Hindia ft. Rara Sekar - Membasuh", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/Hindia%20ft.%20Rara%20Sekar%20-%20Membasuh%20(Official%20Lyric%20%26%20Commentary%20Video).mp3" },
         { title = "The Jeblogs & Lealona - Sekian, Terima Kasih", source = "https://raw.githubusercontent.com/mountspecter3-coder/mainscripthama/main/The%20Jeblogs%20%26%20Lealona%20-%20Sekian%2C%20Terima%20Kasih%20%5BOfficial%20Lyric%20Video%5D.mp3" },
@@ -26218,6 +26352,49 @@ local MusicTab = {}
             return out
         end
 
+        local _hamaLrcJsonCache = {}
+        local _hamaLrcInFlight = {}
+        _G._hamaPickedSynced = _G._hamaPickedSynced or {}
+        _G._hamaFetchLrcJson = function(q, cb)
+            local key = string.lower(q)
+            if _hamaLrcJsonCache[key] ~= nil then
+                cb(_hamaLrcJsonCache[key])
+                return
+            end
+            if _hamaLrcInFlight[key] then
+                _hamaLrcInFlight[key][#_hamaLrcInFlight[key] + 1] = cb
+                return
+            end
+            _hamaLrcInFlight[key] = { cb }
+            task.spawn(function()
+                local url = "https://lrclib.net/api/search?q=" .. HttpService:UrlEncode(q)
+                local body = nil
+                local okH, resH = HAMA_ACCESS._http({ Url = url, Method = "GET" })
+                local rawBody = okH and resH and (resH.Body or resH.body)
+                if type(rawBody) == "string" and rawBody ~= "" then
+                    body = rawBody
+                else
+                    local okG, gBody = pcall(function() return game:HttpGet(url) end)
+                    if okG and type(gBody) == "string" and gBody ~= "" then body = gBody end
+                end
+                local parsed = nil
+                if body then
+                    local okJ, arr = pcall(function() return HttpService:JSONDecode(body) end)
+                    if okJ and type(arr) == "table" then
+                        parsed = arr
+                        _hamaLrcJsonCache[key] = arr
+                    end
+                end
+                local waiters = _hamaLrcInFlight[key]
+                _hamaLrcInFlight[key] = nil
+                if waiters then
+                    for _, fn in ipairs(waiters) do
+                        pcall(fn, parsed)
+                    end
+                end
+            end)
+        end
+
         local function fetchLrclib(trackKey)
             local cached = lyricsCache[trackKey]
             if cached then
@@ -26234,30 +26411,30 @@ local MusicTab = {}
                     if lastLyricKey == trackKey and lyricLbl.Parent then lyricLbl.Text = "No lyrics found" end
                     return
                 end
-                local url = "https://lrclib.net/api/search?q=" .. HttpService:UrlEncode(q)
-                local body = nil
-                local okH, resH = HAMA_ACCESS._http({ Url = url, Method = "GET" })
-                if okH and resH and type(resH.Body) == "string" and resH.Body ~= "" then
-                    body = resH.Body
-                else
-                    local okG, gBody = pcall(function() return game:HttpGet(url) end)
-                    if okG and type(gBody) == "string" and gBody ~= "" then body = gBody end
+                local arr = nil
+                local doneFlag = false
+                _G._hamaFetchLrcJson(q, function(resArr)
+                    arr = resArr
+                    doneFlag = true
+                end)
+                local waited = 0
+                while not doneFlag and waited < 8 do
+                    task.wait(0.05)
+                    waited = waited + 0.05
                 end
-                if not body then
-                    lyricsCache[trackKey] = "none"
-                    if lastLyricKey == trackKey and lyricLbl.Parent then lyricLbl.Text = "Lyrics unavailable" end
+                if not arr then
+                    if lastLyricKey == trackKey and lyricLbl.Parent then lyricLbl.Text = "Lyrics unavailable (retrying)" end
                     return
                 end
-                local okJ, arr = pcall(function() return HttpService:JSONDecode(body) end)
-                if not okJ or type(arr) ~= "table" or #arr == 0 then
+                if type(arr) ~= "table" or #arr == 0 then
                     lyricsCache[trackKey] = "none"
                     if lastLyricKey == trackKey and lyricLbl.Parent then lyricLbl.Text = "No lyrics found" end
                     return
                 end
                 local targetDur = (currentSound and currentSound.Parent and tonumber(currentSound.TimeLength)) or 0
                 if targetDur <= 0 then
-                    for _ = 1, 10 do
-                        task.wait(0.2)
+                    for _ = 1, 3 do
+                        task.wait(0.1)
                         targetDur = (currentSound and currentSound.Parent and tonumber(currentSound.TimeLength)) or 0
                         if targetDur > 0 then break end
                     end
@@ -26287,7 +26464,7 @@ local MusicTab = {}
                 local picked = nil
                 if bestItem then
                     local dur = tonumber(bestItem.duration) or 0
-                    if targetDur > 0 and dur > 0 and math.abs(dur - targetDur) > 18 then
+                    if targetDur > 0 and dur > 0 and math.abs(dur - targetDur) > 35 then
                         picked = nil
                     elseif type(bestItem.syncedLyrics) == "string" and bestItem.syncedLyrics ~= "" then
                         local synced = parseLrc(bestItem.syncedLyrics)
@@ -26297,6 +26474,7 @@ local MusicTab = {}
                                 entry.t = math.max(0, entry.t + 20.0)
                             end
                         end
+                        _G._hamaPickedSynced[trackKey] = synced
                         picked = { synced = synced, plain = nil }
                     elseif type(bestItem.plainLyrics) == "string" and bestItem.plainLyrics ~= "" then
                         local firstLine = string.match(bestItem.plainLyrics, "[^\r\n]+") or ""
@@ -26546,6 +26724,12 @@ local MusicTab = {}
         end
 
         local function fetchAvLyrics(trackKey)
+            local sharedSynced = _G._hamaPickedSynced and _G._hamaPickedSynced[trackKey]
+            if type(sharedSynced) == "table" and #sharedSynced > 0 then
+                avCache[trackKey] = sharedSynced
+                avActive = sharedSynced
+                return
+            end
             local cached = avCache[trackKey]
             if cached then
                 avActive = (cached ~= "none") and cached or nil
@@ -26555,22 +26739,23 @@ local MusicTab = {}
             task.spawn(function()
                 local q = cleanAvQuery(trackKey)
                 if q == "" then avCache[trackKey] = "none" return end
-                local url = "https://lrclib.net/api/search?q=" .. HttpService:UrlEncode(q)
-                local body = nil
-                local okH, resH = HAMA_ACCESS._http({ Url = url, Method = "GET" })
-                if okH and resH and type(resH.Body) == "string" and resH.Body ~= "" then
-                    body = resH.Body
-                else
-                    local okG, gBody = pcall(function() return game:HttpGet(url) end)
-                    if okG and type(gBody) == "string" and gBody ~= "" then body = gBody end
+                local arr = nil
+                local doneFlag = false
+                _G._hamaFetchLrcJson(q, function(resArr)
+                    arr = resArr
+                    doneFlag = true
+                end)
+                local waited = 0
+                while not doneFlag and waited < 8 do
+                    task.wait(0.05)
+                    waited = waited + 0.05
                 end
-                if not body then avCache[trackKey] = "none" return end
-                local okJ, arr = pcall(function() return HttpService:JSONDecode(body) end)
-                if not okJ or type(arr) ~= "table" or #arr == 0 then avCache[trackKey] = "none" return end
+                if not arr then return end
+                if type(arr) ~= "table" or #arr == 0 then avCache[trackKey] = "none" return end
                 local targetDur = (currentSound and currentSound.Parent and tonumber(currentSound.TimeLength)) or 0
                 if targetDur <= 0 then
-                    for _ = 1, 10 do
-                        task.wait(0.2)
+                    for _ = 1, 3 do
+                        task.wait(0.1)
                         targetDur = (currentSound and currentSound.Parent and tonumber(currentSound.TimeLength)) or 0
                         if targetDur > 0 then break end
                     end
@@ -26624,7 +26809,7 @@ local MusicTab = {}
                 end
                 if bestItem then
                     local dur = tonumber(bestItem.duration) or 0
-                    if targetDur > 0 and dur > 0 and math.abs(dur - targetDur) > 18 then
+                    if targetDur > 0 and dur > 0 and math.abs(dur - targetDur) > 35 then
                         avCache[trackKey] = "none"
                         return
                     end
@@ -26648,8 +26833,9 @@ local MusicTab = {}
                                 end
                             end
                         end
-                        avCache[trackKey] = parsed
-                        if avLastKey == trackKey then avActive = parsed end
+                        local picked = (_G._hamaPickedSynced and type(_G._hamaPickedSynced[trackKey]) == "table") and _G._hamaPickedSynced[trackKey] or parsed
+                        avCache[trackKey] = picked
+                        if avLastKey == trackKey then avActive = picked end
                         return
                     end
                 end
@@ -27051,6 +27237,10 @@ local MusicTab = {}
                 if curName and curName ~= "" and curName ~= avLastKey then
                     avLastKey = curName
                     fetchAvLyrics(curName)
+                elseif curName and curName ~= "" and _G._hamaPickedSynced and type(_G._hamaPickedSynced[curName]) == "table" and avActive ~= _G._hamaPickedSynced[curName] then
+                    avActive = _G._hamaPickedSynced[curName]
+                    avCache[curName] = avActive
+                    avLastLine = ""
                 elseif not curName then
                     avLastKey = nil
                     avActive = nil
@@ -27098,10 +27288,14 @@ local MusicTab = {}
                         for _, item in ipairs(avWordItems) do
                             if not item.shown and curPos >= item.revealAt then
                                 item.shown = true
-                                tween(item.main, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0, TextStrokeTransparency = 1 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-                                tween(item.shadow, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0.62, TextStrokeTransparency = 0.58 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                                item.main.Position = UDim2.fromOffset(0, 0)
+                                item.shadow.Position = UDim2.fromOffset(0, 0)
+                                item.main.TextTransparency = 0
+                                item.main.TextStrokeTransparency = 1
+                                item.shadow.TextTransparency = 0.62
+                                item.shadow.TextStrokeTransparency = 0.58
                                 item.scale.Scale = 1.05
-                                tween(item.scale, { Scale = 1 }, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                                tween(item.scale, { Scale = 1 }, 0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
                             end
                         end
                         if avSparkEmit then pcall(function() avSparkEmit:Emit(7) end) end
@@ -27112,10 +27306,14 @@ local MusicTab = {}
                     for _, item in ipairs(avWordItems) do
                         if not item.shown and curPos >= item.revealAt then
                             item.shown = true
-                            tween(item.main, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0, TextStrokeTransparency = 1 }, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-                            tween(item.shadow, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0.62, TextStrokeTransparency = 0.58 }, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                            item.main.Position = UDim2.fromOffset(0, 0)
+                            item.shadow.Position = UDim2.fromOffset(0, 0)
+                            item.main.TextTransparency = 0
+                            item.main.TextStrokeTransparency = 1
+                            item.shadow.TextTransparency = 0.62
+                            item.shadow.TextStrokeTransparency = 0.58
                             item.scale.Scale = 1.05
-                            tween(item.scale, { Scale = 1 }, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                            tween(item.scale, { Scale = 1 }, 0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
                         end
                     end
                 end
@@ -27129,7 +27327,17 @@ local MusicTab = {}
             end
         end))
 
-        rowToggle(npGroup, "3D Avatar Lyrics", "Glowing synced lyrics floating around your avatar", false, function(on)
+        local function hasPremLyrics()
+            return (HAMA_ACCESS.isOwner(LocalPlayer) or HAMA_ACCESS.isPremium(LocalPlayer))
+        end
+
+        rowToggle(npGroup, "3D Avatar Lyrics [PRO]", "Glowing synced lyrics floating around your avatar (Premium)", false, function(on)
+            if on and not hasPremLyrics() then
+                avOn = false
+                destroyAvUi()
+                notify("Premium Required", "3D Avatar Lyrics is for Premium users only.", C.Red)
+                return
+            end
             avOn = on and true or false
             if avOn then
                 createAvUi()
@@ -27139,7 +27347,13 @@ local MusicTab = {}
             end
         end)
 
-        rowToggle(npGroup, "Lyrics 3D Camera Follow", "Smoothly glides camera toward floating lyrics", false, function(on)
+        rowToggle(npGroup, "Lyrics 3D Camera Follow [PRO]", "Smoothly glides camera toward floating lyrics (Premium)", false, function(on)
+            if on and not hasPremLyrics() then
+                avCamFollow = false
+                unbindAvCam()
+                notify("Premium Required", "Lyrics 3D Camera Follow is for Premium users only.", C.Red)
+                return
+            end
             avCamFollow = on and true or false
             if avCamFollow then
                 if avOn then bindAvCam() end
