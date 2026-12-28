@@ -23430,7 +23430,7 @@ local MainTab = { shutdown = function() end }
           pcall(function() HAMA_ACCESS._http({ Url = petMyUrl, Method = "DELETE" }) end)
         end
 
-        local okP, resP = pcall(function() return HAMA_ACCESS._http({ Url = petRoomUrl, Method = "GET" }) end)
+        local okP, resP = HAMA_ACCESS._http({ Url = petRoomUrl, Method = "GET" })
         local seen = {}
         if okP and type(resP) == "table" then
           local raw = resP.Body or resP.body or ""
@@ -23442,7 +23442,7 @@ local MainTab = { shutdown = function() end }
                 local uid = tonumber(uidStr)
                 if uid and uid ~= LocalPlayer.UserId and type(info) == "table" and info.on == true then
                   local age = nowT - (tonumber(info.t) or 0)
-                  if age <= 14 and Players:GetPlayerByUserId(uid) then
+                  if age <= 20 and Players:GetPlayerByUserId(uid) then
                     seen[uid] = true
                     local pName = tostring(info.name or "Harimau Putih")
                     local targetCF = CFrame.new(tonumber(info.x) or 0, tonumber(info.y) or 0, tonumber(info.z) or 0) * CFrame.Angles(0, tonumber(info.yaw) or 0, 0)
@@ -26941,7 +26941,7 @@ local MusicTab = {}
                 else
                     pcall(function()
                         local url = "https://lrclib.net/api/search?q=" .. HttpService:UrlEncode(q)
-                        local okH, resH = pcall(function() return HAMA_ACCESS._http({ Url = url, Method = "GET" }) end)
+                        local okH, resH = HAMA_ACCESS._http({ Url = url, Method = "GET" })
                         if okH and type(resH) == "table" then
                             local body = resH.Body or resH.body
                             if type(body) == "string" and #body > 2 then
@@ -27284,7 +27284,7 @@ local MusicTab = {}
                 else
                     pcall(function()
                         local url = "https://lrclib.net/api/search?q=" .. HttpService:UrlEncode(q)
-                        local okH, resH = pcall(function() return HAMA_ACCESS._http({ Url = url, Method = "GET" }) end)
+                        local okH, resH = HAMA_ACCESS._http({ Url = url, Method = "GET" })
                         if okH and type(resH) == "table" then
                             local body = resH.Body or resH.body
                             if type(body) == "string" and #body > 2 then
@@ -30865,6 +30865,7 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 27, 2026",
             lines = {
+                "Fixed Shared Pets & 3D Lyrics sync",
                 "Fixed Delta execute crash (local limit)",
                 "Fixed Mobile ShiftLock camera rotation",
                 "Upgraded sticky Wall Walk + Shared Pets",
@@ -42037,9 +42038,7 @@ end)();
                 end
             end
 
-            local okR, resR = pcall(function()
-                return HAMA_ACCESS._http({ Url = roomUrl, Method = "GET" })
-            end)
+            local okR, resR = HAMA_ACCESS._http({ Url = roomUrl, Method = "GET" })
             local seen = {}
             if okR and type(resR) == "table" then
                 local raw = resR.Body or resR.body or ""
@@ -42051,7 +42050,7 @@ end)();
                             local uid = tonumber(uidStr)
                             if uid and uid ~= LP.UserId and type(info) == "table" and info.playing == true then
                                 local age = nowT - (tonumber(info.t) or 0)
-                                if age <= 18 and Players:GetPlayerByUserId(uid) then
+                                if age <= 24 and Players:GetPlayerByUserId(uid) then
                                     seen[uid] = true
                                     local entry = getOrCreatePeer(uid)
                                     local sTxt = tostring(info.song or "")
