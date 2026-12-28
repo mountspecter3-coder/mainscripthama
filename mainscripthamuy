@@ -238,7 +238,7 @@ do
     end
 end
 HAMA_ACCESS.cdFile = "hama_premium_cd.json"
-HAMA_ACCESS.cooldowns = { fakeban = 60, meteor = 60, pull = 120 } -- seconds
+HAMA_ACCESS.cooldowns = { fakeban = 60, meteor = 60, pull = 120, flashbang = 60, blackout = 60, upside_down = 60, drunk = 60, freeze = 60, bsod = 90, slowmo = 60, jumpscare = 90 } -- seconds
 HAMA_ACCESS.dailyLimits = { sky = 3 } -- server-enforced per UTC day
 HAMA_ACCESS.quotaBaseUrl = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app"
 HAMA_ACCESS.lastUsed = {}
@@ -20429,6 +20429,159 @@ local MainTab = { shutdown = function() end }
         walkWater = on
         if not on then removeWaterPad() end
     end)
+    local wallWalkOn = false
+    local wallStuck = false
+    local wallNormal = Vector3.new(0, 0, 1)
+    local wallDetachUntil = 0
+    local wallAnimTrack = nil
+    local wallAnimChar = nil
+    local wallWalkToggle
+    local ADIDAS_CLIMB_ID = "rbxassetid://88763136693023"
+
+    local function stopWallAnim()
+        if wallAnimTrack then
+            pcall(function() wallAnimTrack:Stop(0.12) end)
+            wallAnimTrack = nil
+        end
+        wallAnimChar = nil
+    end
+
+    local function ensureWallAnim(char, hum)
+        if wallAnimTrack and wallAnimChar == char then return wallAnimTrack end
+        stopWallAnim()
+        local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+        local anim = Instance.new("Animation")
+        anim.AnimationId = ADIDAS_CLIMB_ID
+        local ok, tr = pcall(function() return animator:LoadAnimation(anim) end)
+        if ok and tr then
+            tr.Priority = Enum.AnimationPriority.Action
+            tr.Looped = true
+            wallAnimTrack = tr
+            wallAnimChar = char
+            return tr
+        end
+        return nil
+    end
+
+    local function detachWall(pushBack, wallJump)
+        if not wallStuck then return end
+        wallStuck = false
+        stopWallAnim()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if hum then pcall(function() hum.AutoRotate = true end) end
+        if hrp and pushBack then
+            local vy = wallJump and 38 or 6
+            hrp.AssemblyLinearVelocity = wallNormal * (wallJump and 20 or 6) + Vector3.new(0, vy, 0)
+        end
+        wallDetachUntil = os.clock() + (wallJump and 0.35 or 0.15)
+    end
+
+    wallWalkToggle = rowToggle(movg, "Wall Walk", "Stick to walls & climb with Adidas anim (Space to detach)", false, function(on)
+        wallWalkOn = on
+        if not on then detachWall(false, false) end
+    end)
+    _G._hamaSetWallWalk = function(on)
+        local target = (on == nil) and (not wallWalkOn) or (on == true)
+        wallWalkOn = target
+        if not target then detachWall(false, false) end
+        if wallWalkToggle and wallWalkToggle.set then
+            pcall(function() wallWalkToggle.set(target, true) end)
+        end
+        return target
+    end
+
+    local wallJumpConn = UserInputService.JumpRequest:Connect(function()
+        if wallWalkOn and wallStuck then
+            detachWall(true, true)
+        end
+    end)
+
+    local wallRayParams = RaycastParams.new()
+    wallRayParams.FilterType = Enum.RaycastFilterType.Exclude
+    local wallConn = RunService.Heartbeat:Connect(function(dt)
+        if not wallWalkOn then
+            if wallStuck then detachWall(false, false) end
+            return
+        end
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not char or not hum or not hrp or hum.Health <= 0 then
+            wallStuck = false
+            stopWallAnim()
+            return
+        end
+        if os.clock() < wallDetachUntil then return end
+        wallRayParams.FilterDescendantsInstances = { char }
+        local md = hum.MoveDirection
+        local hit = nil
+        if wallStuck then
+            -- Keep raycasting straight into the wall we are stuck to
+            hit = Workspace:Raycast(hrp.Position, -wallNormal * 3.4, wallRayParams)
+            if not hit and md.Magnitude > 0.1 then
+                hit = Workspace:Raycast(hrp.Position, md.Unit * 3.0, wallRayParams)
+            end
+        elseif md.Magnitude > 0.15 then
+            hit = Workspace:Raycast(hrp.Position, md.Unit * 2.9, wallRayParams)
+        end
+
+        if hit and hit.Instance and hit.Instance.CanCollide and math.abs(hit.Normal.Y) < 0.45 then
+            wallStuck = true
+            wallNormal = hit.Normal.Unit
+            -- Face neatly into the wall while attached
+            local faceDir = -Vector3.new(wallNormal.X, 0, wallNormal.Z)
+            if faceDir.Magnitude > 0.05 then
+                hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + faceDir.Unit)
+            end
+            pcall(function() hum.AutoRotate = false end)
+
+            -- Compute wall movement: W/forward = up, S/back = down, A/D = strafe along wall
+            local cam = Workspace.CurrentCamera
+            local climbSpd = math.clamp(hum.WalkSpeed * 1.1, 14, 28)
+            local vert = 0
+            local side = Vector3.zero
+            if md.Magnitude > 0.12 then
+                local into = md:Dot(-wallNormal)
+                vert = into * climbSpd
+                local wallRight = Vector3.new(0, 1, 0):Cross(wallNormal)
+                if wallRight.Magnitude > 0.05 then
+                    wallRight = wallRight.Unit
+                    side = wallRight * (md:Dot(wallRight) * (climbSpd * 0.85))
+                end
+            end
+
+            -- Hold firmly against the wall surface (zero gravity slide when stopped!)
+            local stickForce = -wallNormal * 0.5
+            local targetVel = Vector3.new(side.X, vert, side.Z) + stickForce
+            hrp.AssemblyLinearVelocity = targetVel
+
+            -- Cancel gravity downward drift while stuck & idle
+            if md.Magnitude <= 0.12 then
+                local desiredDist = 1.65
+                local err = hit.Distance - desiredDist
+                if math.abs(err) > 0.12 then
+                    hrp.CFrame = hrp.CFrame + (-wallNormal * (err * 0.35))
+                end
+            end
+
+            -- Adidas Community Climb animation (plays while moving, freezes in place when gripping wall!)
+            local tr = ensureWallAnim(char, hum)
+            if tr then
+                if not tr.IsPlaying then tr:Play(0.12) end
+                local moving = md.Magnitude > 0.12
+                if moving then
+                    local dirSign = (vert < -0.5) and -1.1 or 1.25
+                    tr:AdjustSpeed(dirSign)
+                else
+                    tr:AdjustSpeed(0)
+                end
+            end
+        elseif wallStuck then
+            detachWall(false, false)
+        end
+    end)
     rowToggle(movg, "Moonwalk", "Berjalan mundur mulus ala Michael Jackson", false, function(on)
         moonwalkOn = on
         local char = LocalPlayer.Character
@@ -20440,6 +20593,239 @@ local MainTab = { shutdown = function() end }
         jumpPowerVal = val
         applyJumpPower()
     end, function(v) return tostring(math.floor(v + 0.5)) end)
+
+    --// Mobile ShiftLock (exact Fly V1 FlyShortBtn squircle aesthetic + native AlignOrientation smooth turn!)
+    local shiftLockEnabled = false
+    local shiftLockActive = false
+    local shiftLockBtnSize = 56
+    local shiftLockGui = nil
+    local shiftLockBtn = nil
+    local shiftLockLbl = nil
+    local shiftLockDot = nil
+    local shiftLockStroke = nil
+    local shiftLockOrigOffset = nil
+    local shiftLockCurOffX = 0
+    local shiftLockToggle
+    local function destroySlAlign() end
+
+    local function updateSlPill()
+        if not shiftLockBtn or not shiftLockBtn.Parent then return end
+        if shiftLockActive then
+            tween(shiftLockBtn, { BackgroundColor3 = Color3.fromRGB(22, 42, 31) }, 0.16)
+            if shiftLockLbl then shiftLockLbl.TextColor3 = Color3.fromRGB(255, 255, 255) end
+            if shiftLockStroke then tween(shiftLockStroke, { Color = Color3.fromRGB(52, 199, 89), Transparency = 0.2 }, 0.16) end
+            if shiftLockDot then tween(shiftLockDot, { BackgroundColor3 = Color3.fromRGB(52, 199, 89) }, 0.16) end
+        else
+            tween(shiftLockBtn, { BackgroundColor3 = Color3.fromRGB(20, 20, 24) }, 0.16)
+            if shiftLockLbl then shiftLockLbl.TextColor3 = Color3.fromRGB(230, 230, 238) end
+            if shiftLockStroke then tween(shiftLockStroke, { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.72 }, 0.16) end
+            if shiftLockDot then tween(shiftLockDot, { BackgroundColor3 = Color3.fromRGB(115, 115, 128) }, 0.16) end
+        end
+    end
+
+    local function resizeShiftLockBtn(sz)
+        shiftLockBtnSize = math.clamp(math.floor((tonumber(sz) or 56) + 0.5), 36, 96)
+        if shiftLockBtn and shiftLockBtn.Parent then
+            shiftLockBtn.Size = UDim2.fromOffset(shiftLockBtnSize, shiftLockBtnSize)
+            local c = shiftLockBtn:FindFirstChildOfClass("UICorner")
+            if c then c.CornerRadius = UDim.new(0, math.floor(shiftLockBtnSize * 0.32)) end
+        end
+        if shiftLockLbl and shiftLockLbl.Parent then
+            shiftLockLbl.TextSize = math.max(13, math.floor(shiftLockBtnSize * 0.32))
+        end
+        if shiftLockDot and shiftLockDot.Parent then
+            local dotSz = math.max(6, math.floor(shiftLockBtnSize * 0.13))
+            shiftLockDot.Size = UDim2.fromOffset(dotSz, dotSz)
+            shiftLockDot.Position = UDim2.new(0.5, 0, 1, -math.max(6, math.floor(shiftLockBtnSize * 0.14)))
+        end
+    end
+
+    local function setShiftLockActive(on)
+        shiftLockActive = (on == true)
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if shiftLockActive then
+            if hum and shiftLockOrigOffset == nil then
+                shiftLockOrigOffset = hum.CameraOffset
+            end
+            if hum then pcall(function() hum.AutoRotate = false end) end
+        else
+            destroySlAlign()
+            if hum then pcall(function() hum.AutoRotate = true end) end
+        end
+        updateSlPill()
+    end
+
+    local function destroyShiftLockGui()
+        setShiftLockActive(false)
+        shiftLockCurOffX = 0
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and shiftLockOrigOffset ~= nil then
+            pcall(function() hum.CameraOffset = shiftLockOrigOffset end)
+            shiftLockOrigOffset = nil
+        end
+        if shiftLockGui then
+            pcall(function() shiftLockGui:Destroy() end)
+            shiftLockGui = nil
+            shiftLockBtn = nil
+            shiftLockLbl = nil
+            shiftLockDot = nil
+            shiftLockStroke = nil
+        end
+    end
+
+    local function createShiftLockGui()
+        destroyShiftLockGui()
+        local parentGui = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui")
+        if not parentGui then parentGui = LocalPlayer:WaitForChild("PlayerGui") end
+        local g = Instance.new("ScreenGui")
+        g.Name = "HAMA_ShiftLockHUD"
+        g.ResetOnSpawn = false
+        g.DisplayOrder = 48
+        g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        g.Parent = parentGui
+
+        local btn = create("TextButton", {
+            Name = "ShiftLockMobileBtn",
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.86, 0, 0.70, 0),
+            Size = UDim2.fromOffset(shiftLockBtnSize, shiftLockBtnSize),
+            BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+            BackgroundTransparency = 0.08,
+            AutoButtonColor = false,
+            Active = true,
+            Text = "",
+            ZIndex = 40,
+            Parent = g,
+        })
+        corner(btn, math.floor(shiftLockBtnSize * 0.32))
+        local stroke = create("UIStroke", {
+            Color = Color3.fromRGB(255, 255, 255),
+            Thickness = 1.4,
+            Transparency = 0.72,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+            Parent = btn,
+        })
+        local lbl = create("TextLabel", {
+            Name = "KeyLetter",
+            BackgroundTransparency = 1,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.44, 0),
+            Size = UDim2.new(1, 0, 0.62, 0),
+            Text = "SL",
+            TextColor3 = Color3.fromRGB(230, 230, 238),
+            TextSize = math.max(13, math.floor(shiftLockBtnSize * 0.32)),
+            Font = F.Bold,
+            ZIndex = 41,
+            Parent = btn,
+        })
+        local dot = create("Frame", {
+            Name = "StatusDot",
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.new(0.5, 0, 1, -math.max(6, math.floor(shiftLockBtnSize * 0.14))),
+            Size = UDim2.fromOffset(math.max(6, math.floor(shiftLockBtnSize * 0.13)), math.max(6, math.floor(shiftLockBtnSize * 0.13))),
+            BackgroundColor3 = Color3.fromRGB(115, 115, 128),
+            BorderSizePixel = 0,
+            ZIndex = 42,
+            Parent = btn,
+        })
+        corner(dot, 99)
+
+        local dragging, moved, dragStart, startPos, dragInp = false, false, nil, nil, nil
+        btn.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                moved = false
+                dragInp = inp
+                dragStart = inp.Position
+                startPos = btn.Position
+            end
+        end)
+        UserInputService.InputEnded:Connect(function(inp)
+            if inp == dragInp or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = false
+                dragInp = nil
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(inp)
+            if not dragging or not btn.Parent then return end
+            if inp == dragInp or inp.UserInputType == Enum.UserInputType.MouseMovement then
+                local d = inp.Position - dragStart
+                if d.Magnitude > 8 then moved = true end
+                if moved then
+                    btn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+                end
+            end
+        end)
+        btn.MouseButton1Click:Connect(function()
+            if not moved then
+                setShiftLockActive(not shiftLockActive)
+            end
+        end)
+
+        shiftLockGui = g
+        shiftLockBtn = btn
+        shiftLockLbl = lbl
+        shiftLockDot = dot
+        shiftLockStroke = stroke
+        updateSlPill()
+    end
+
+    shiftLockToggle = rowToggle(movg, "Mobile ShiftLock", "Show draggable SL button (matches Fly V1 button)", false, function(on)
+        shiftLockEnabled = on
+        if on then
+            createShiftLockGui()
+        else
+            destroyShiftLockGui()
+        end
+    end)
+    rowSlider(movg, "ShiftLock Size", 36, 96, 56, function(val)
+        resizeShiftLockBtn(val)
+    end, function(v) return tostring(math.floor(v + 0.5)) .. "px" end)
+
+    _G._hamaSetShiftLock = function(on)
+        local target = (on == nil) and (not shiftLockEnabled) or (on == true)
+        shiftLockEnabled = target
+        if target then createShiftLockGui() else destroyShiftLockGui() end
+        if shiftLockToggle and shiftLockToggle.set then
+            pcall(function() shiftLockToggle.set(target, true) end)
+        end
+        return target
+    end
+
+    local SL_STEP_NAME = "HAMA_ShiftLockStep"
+    pcall(function() RunService:UnbindFromRenderStep(SL_STEP_NAME) end)
+    local slConn = RunService.RenderStepped:Connect(function()
+        if not shiftLockEnabled or not shiftLockActive then
+            if shiftLockCurOffX ~= 0 then
+                shiftLockCurOffX = 0
+                local c = LocalPlayer.Character
+                local h = c and c:FindFirstChildOfClass("Humanoid")
+                if h then
+                    pcall(function()
+                        h.CameraOffset = shiftLockOrigOffset or Vector3.zero
+                        h.AutoRotate = true
+                    end)
+                end
+                shiftLockOrigOffset = nil
+            end
+            return
+        end
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local cam = Workspace.CurrentCamera
+        if not char or not hum or not hrp or not cam or hum.Health <= 0 or hum.Sit then return end
+        local _, camYaw, _ = cam.CFrame:ToOrientation()
+        hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, camYaw, 0)
+        if shiftLockCurOffX == 0 then
+            shiftLockCurOffX = 1.75
+            local baseOff = shiftLockOrigOffset or Vector3.zero
+            hum.CameraOffset = Vector3.new(baseOff.X + 1.75, baseOff.Y, baseOff.Z)
+        end
+        if hum.AutoRotate then hum.AutoRotate = false end
+    end)
 
     local jumpConn = UserInputService.JumpRequest:Connect(function()
         if not infJump then return end
@@ -22959,6 +23345,116 @@ local MainTab = { shutdown = function() end }
     petIdleNextDelay = math.random(9, 14)
     playPetStateSound("idle", selectedPet, false)
   end
+
+  --// Shared Pets Sync (visible to all other HAMA users in same server)
+  local peerPets = {} -- [uid] = { rig, name, cf, targetCF, speed, inAir, lastSeen }
+  local petSyncAlive = true
+  local petSyncBase = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app"
+  local petRoomUrl = (game.JobId and game.JobId ~= "") and string.format("%s/hama_pets/%s.json", petSyncBase, game.JobId) or nil
+  local petMyUrl = (game.JobId and game.JobId ~= "") and string.format("%s/hama_pets/%s/%d.json", petSyncBase, game.JobId, LocalPlayer.UserId) or nil
+  local lastPetSent = 0
+  local lastPetWasOn = false
+
+  local function destroyPeerPet(uid)
+    local e = peerPets[uid]
+    if e then
+      peerPets[uid] = nil
+      if e.rig then pcall(function() e.rig:Destroy() end) end
+    end
+  end
+
+  local peerPetRenderConn
+  if petRoomUrl then
+    peerPetRenderConn = RunService.Heartbeat:Connect(function(ldt)
+      if not petSyncAlive then return end
+      local now = os.clock()
+      local alpha = 1 - math.exp(-math.min(ldt, 0.05) * 8)
+      for uid, e in pairs(peerPets) do
+        if e.rig and e.targetCF then
+          e.cf = e.cf and e.cf:Lerp(e.targetCF, alpha) or e.targetCF
+          pcall(function()
+            if e.rig.kind == "Eagle" or e.rig.kind == "BlueWhale" then
+              e.rig:UpdatePose(e.cf, e.speed or 0, 0, 0, math.min(ldt, 0.05), now)
+            else
+              e.rig:UpdatePose(e.cf, e.speed or 0, false, math.min(ldt, 0.05), now)
+            end
+          end)
+        end
+      end
+    end)
+
+    task.spawn(function()
+      while petSyncAlive do
+        local nowC = os.clock()
+        if petSpawned and petCF and (nowC - lastPetSent) >= 0.45 then
+          lastPetSent = nowC
+          lastPetWasOn = true
+          local p = petCF.Position
+          local lv = petCF.LookVector
+          local yaw = math.atan2(-lv.X, -lv.Z)
+          pcall(function()
+            HAMA_ACCESS._http({
+              Url = petMyUrl,
+              Method = "PUT",
+              Headers = { ["Content-Type"] = "application/json" },
+              Body = HttpService:JSONEncode({
+                on = true,
+                name = tostring(selectedPet or "Harimau Putih"),
+                x = math.floor(p.X * 10 + 0.5) / 10,
+                y = math.floor(p.Y * 10 + 0.5) / 10,
+                z = math.floor(p.Z * 10 + 0.5) / 10,
+                yaw = math.floor(yaw * 100 + 0.5) / 100,
+                spd = math.floor(((petVel and petVel.Magnitude) or 0) * 10 + 0.5) / 10,
+                t = os.time(),
+              }),
+            })
+          end)
+        elseif not petSpawned and lastPetWasOn then
+          lastPetWasOn = false
+          pcall(function() HAMA_ACCESS._http({ Url = petMyUrl, Method = "DELETE" }) end)
+        end
+
+        local okP, resP = pcall(function() return HAMA_ACCESS._http({ Url = petRoomUrl, Method = "GET" }) end)
+        local seen = {}
+        if okP and type(resP) == "table" then
+          local raw = resP.Body or resP.body or ""
+          if type(raw) == "string" and #raw > 2 and raw ~= "null" then
+            local okJ, data = pcall(function() return HttpService:JSONDecode(raw) end)
+            if okJ and type(data) == "table" then
+              local nowT = os.time()
+              for uidStr, info in pairs(data) do
+                local uid = tonumber(uidStr)
+                if uid and uid ~= LocalPlayer.UserId and type(info) == "table" and info.on == true then
+                  local age = nowT - (tonumber(info.t) or 0)
+                  if age <= 14 and Players:GetPlayerByUserId(uid) then
+                    seen[uid] = true
+                    local pName = tostring(info.name or "Harimau Putih")
+                    local targetCF = CFrame.new(tonumber(info.x) or 0, tonumber(info.y) or 0, tonumber(info.z) or 0) * CFrame.Angles(0, tonumber(info.yaw) or 0, 0)
+                    local e = peerPets[uid]
+                    if not e or e.name ~= pName then
+                      destroyPeerPet(uid)
+                      local okRig, rig = pcall(createKurooPet, pName, 1.15)
+                      if okRig and rig then
+                        peerPets[uid] = { rig = rig, name = pName, cf = targetCF, targetCF = targetCF, speed = tonumber(info.spd) or 0 }
+                      end
+                    else
+                      e.targetCF = targetCF
+                      e.speed = tonumber(info.spd) or 0
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+        for uid in pairs(peerPets) do
+          if not seen[uid] then destroyPeerPet(uid) end
+        end
+        task.wait(0.85)
+      end
+    end)
+  end
+
   local function setRiding(on)
     if on then
       if not petSpawned then spawnPet() end
@@ -24326,6 +24822,12 @@ local MainTab = { shutdown = function() end }
     end)
 
     MainTab.shutdown = function()
+        if wallConn then pcall(function() wallConn:Disconnect() end) wallConn = nil end
+        if wallJumpConn then pcall(function() wallJumpConn:Disconnect() end) wallJumpConn = nil end
+        if slConn then pcall(function() slConn:Disconnect() end) slConn = nil end
+        destroySlAlign()
+        destroyShiftLockGui()
+        stopWallAnim()
         pcall(function() mainConn:Disconnect() end)
         pcall(function() petSitStepConn:Disconnect() end)
         pcall(function() cpHoldStepConn:Disconnect() end)
@@ -24335,6 +24837,10 @@ local MainTab = { shutdown = function() end }
         clearAllEsp()
         pcall(function() espFolder:Destroy() end)
         removeWaterPad()
+        petSyncAlive = false
+        if peerPetRenderConn then pcall(function() peerPetRenderConn:Disconnect() end) peerPetRenderConn = nil end
+        for uid in pairs(peerPets) do destroyPeerPet(uid) end
+        if petMyUrl then pcall(function() HAMA_ACCESS._http({ Url = petMyUrl, Method = "DELETE" }) end) end
         despawnPet()
         pcall(destroyMicFloatGui)
         despawnShoulderPet()
@@ -26413,10 +26919,25 @@ local MusicTab = {}
                 end
                 local arr = nil
                 local doneFlag = false
-                _G._hamaFetchLrcJson(q, function(resArr)
-                    arr = resArr
+                if type(_G._hamaFetchLrcJson) == "function" then
+                    _G._hamaFetchLrcJson(q, function(resArr)
+                        arr = resArr
+                        doneFlag = true
+                    end)
+                else
+                    pcall(function()
+                        local url = "https://lrclib.net/api/search?q=" .. HttpService:UrlEncode(q)
+                        local okH, resH = pcall(function() return HAMA_ACCESS._http({ Url = url, Method = "GET" }) end)
+                        if okH and type(resH) == "table" then
+                            local body = resH.Body or resH.body
+                            if type(body) == "string" and #body > 2 then
+                                local okJ, parsed = pcall(function() return HttpService:JSONDecode(body) end)
+                                if okJ and type(parsed) == "table" then arr = parsed end
+                            end
+                        end
+                    end)
                     doneFlag = true
-                end)
+                end
                 local waited = 0
                 while not doneFlag and waited < 8 do
                     task.wait(0.05)
@@ -26741,10 +27262,25 @@ local MusicTab = {}
                 if q == "" then avCache[trackKey] = "none" return end
                 local arr = nil
                 local doneFlag = false
-                _G._hamaFetchLrcJson(q, function(resArr)
-                    arr = resArr
+                if type(_G._hamaFetchLrcJson) == "function" then
+                    _G._hamaFetchLrcJson(q, function(resArr)
+                        arr = resArr
+                        doneFlag = true
+                    end)
+                else
+                    pcall(function()
+                        local url = "https://lrclib.net/api/search?q=" .. HttpService:UrlEncode(q)
+                        local okH, resH = pcall(function() return HAMA_ACCESS._http({ Url = url, Method = "GET" }) end)
+                        if okH and type(resH) == "table" then
+                            local body = resH.Body or resH.body
+                            if type(body) == "string" and #body > 2 then
+                                local okJ, parsed = pcall(function() return HttpService:JSONDecode(body) end)
+                                if okJ and type(parsed) == "table" then arr = parsed end
+                            end
+                        end
+                    end)
                     doneFlag = true
-                end)
+                end
                 local waited = 0
                 while not doneFlag and waited < 8 do
                     task.wait(0.05)
@@ -27099,6 +27635,8 @@ local MusicTab = {}
             local oldLyricPart = Workspace:FindFirstChild("HAMA_AvatarLyrics3D")
             if oldLyricPart then pcall(function() oldLyricPart:Destroy() end) end
             avHolder, avScale, avWordContainer, avSparkEmit = nil, nil, nil, nil
+            _G._hamaAvSongLbl = nil
+            _G._hamaMyLyricState = { playing = false, song = "", line = "", t = os.time() }
             avWordItems = {}
             avLastLine = ""
         end
@@ -27152,8 +27690,26 @@ local MusicTab = {}
             avScale.Scale = 1
             avScale.Parent = avHolder
 
+            local avSongLbl = Instance.new("TextLabel")
+            avSongLbl.Name = "SongTitle"
+            avSongLbl.AnchorPoint = Vector2.new(0.5, 0)
+            avSongLbl.Position = UDim2.new(0.5, 0, 0, 0)
+            avSongLbl.Size = UDim2.new(1, -16, 0, 22)
+            avSongLbl.BackgroundTransparency = 1
+            avSongLbl.Font = Enum.Font.GothamMedium
+            avSongLbl.TextSize = 15
+            avSongLbl.TextColor3 = Color3.fromRGB(255, 245, 215)
+            avSongLbl.TextTransparency = 0.22
+            avSongLbl.TextStrokeTransparency = 1
+            avSongLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            avSongLbl.AutoLocalize = false
+            avSongLbl.Text = ""
+            avSongLbl.Parent = avHolder
+            _G._hamaAvSongLbl = avSongLbl
+
             avWordContainer = Instance.new("Frame")
-            avWordContainer.Size = UDim2.fromScale(1, 1)
+            avWordContainer.Size = UDim2.new(1, 0, 1, -22)
+            avWordContainer.Position = UDim2.fromOffset(0, 22)
             avWordContainer.AutoLocalize = false
             avWordContainer.BackgroundTransparency = 1
             avWordContainer.Parent = avHolder
@@ -27261,6 +27817,15 @@ local MusicTab = {}
                 end
 
                 avHasLine = (nextLine ~= "")
+                if _G._hamaAvSongLbl and _G._hamaAvSongLbl.Parent then
+                    _G._hamaAvSongLbl.Text = (playing and curName and curName ~= "") and ("♪ " .. curName) or ""
+                end
+                _G._hamaMyLyricState = {
+                    playing = (playing == true and curName ~= nil and curName ~= ""),
+                    song = (playing and curName) or "",
+                    line = (playing and nextLine) or "",
+                    t = os.time(),
+                }
                 if nextLine ~= avLastLine then
                     avLastLine = nextLine
                     if nextLine ~= "" then
@@ -27891,41 +28456,81 @@ local OwnerUI = { onUsersUpdate = nil }
     create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), Parent = fbListFrame })
     create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = fbListFrame })
 
+    local function _makeWbPlrBtn(parent, order, plr, selected, onClick)
+        local b = create("TextButton", {
+            LayoutOrder = order,
+            Size = UDim2.new(1, 0, 0, 32),
+            BackgroundColor3 = selected and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
+            AutoButtonColor = false,
+            Text = "",
+            Parent = parent,
+        })
+        corner(b, 7)
+        local av = create("ImageLabel", {
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 6, 0.5, 0),
+            Size = UDim2.fromOffset(22, 22),
+            BackgroundColor3 = Color3.fromRGB(36, 38, 46),
+            Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", plr.UserId),
+            Parent = b,
+        })
+        corner(av, 11)
+        create("TextLabel", {
+            Position = UDim2.new(0, 34, 0, 0),
+            Size = UDim2.new(1, -40, 1, 0),
+            BackgroundTransparency = 1,
+            Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
+            TextColor3 = selected and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
+            Font = F.Semi,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = b,
+        })
+        b.MouseButton1Click:Connect(onClick)
+        return b
+    end
+    local function _isWbHamaUser(plr)
+        return plr ~= nil and plr ~= LocalPlayer and type(NameTag) == "table" and type(NameTag.isUser) == "function" and NameTag.isUser(plr.UserId)
+    end
+    local function _makeWbEmptyLbl(parent)
+        return create("TextLabel", {
+            Name = "EmptyHamaLbl",
+            LayoutOrder = 999,
+            Size = UDim2.new(1, 0, 0, 26),
+            BackgroundTransparency = 1,
+            Text = "No other HAMA users in server",
+            TextColor3 = Color3.fromRGB(150, 155, 168),
+            Font = F.Reg or F.Semi,
+            TextSize = 11,
+            Parent = parent,
+        })
+    end
+
     local function rebuildFbTargets()
         for _, ch in ipairs(fbListFrame:GetChildren()) do
-            if ch:IsA("TextButton") then ch:Destroy() end
+            if ch:IsA("TextButton") or ch.Name == "EmptyHamaLbl" then ch:Destroy() end
         end
         local allBtn = create("TextButton", {
-            LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 26),
+            LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 28),
             BackgroundColor3 = (fbTargetMode == "ALL") and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
             AutoButtonColor = false,
             Text = "All HAMA Users",
             TextColor3 = (fbTargetMode == "ALL") and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
             Font = F.Semi, TextSize = 11, Parent = fbListFrame,
         })
-        corner(allBtn, 6)
+        corner(allBtn, 7)
         allBtn.MouseButton1Click:Connect(function()
             fbTargetMode = "ALL"
             fbTargetLabel.Text = "Target: All HAMA Users"
             fbListFrame.Visible = false
             fbPickBtn.Text = "Select Target v"
         end)
+        local found = 0
         for i, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LocalPlayer then
-                local b = create("TextButton", {
-                    LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26),
-                    BackgroundColor3 = (fbTargetMode == plr.UserId) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
-                    AutoButtonColor = false,
-                    Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
-                    TextColor3 = (fbTargetMode == plr.UserId) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
-                    Font = F.Semi, TextSize = 11,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    Parent = fbListFrame,
-                })
-                corner(b, 6)
-                create("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = b })
-                b.MouseButton1Click:Connect(function()
+            if _isWbHamaUser(plr) then
+                found = found + 1
+                _makeWbPlrBtn(fbListFrame, i, plr, fbTargetMode == plr.UserId, function()
                     fbTargetMode = plr.UserId
                     fbTargetLabel.Text = "Target: " .. plr.DisplayName
                     fbListFrame.Visible = false
@@ -27933,6 +28538,7 @@ local OwnerUI = { onUsersUpdate = nil }
                 end)
             end
         end
+        if found == 0 then _makeWbEmptyLbl(fbListFrame) end
     end
     fbPickBtn.MouseButton1Click:Connect(function()
         local vis = not fbListFrame.Visible
@@ -28158,39 +28764,19 @@ local OwnerUI = { onUsersUpdate = nil }
 
     local function rebuildMetTargets()
         for _, ch in ipairs(metListFrame:GetChildren()) do
-            if ch:IsA("TextButton") then ch:Destroy() end
+            if ch:IsA("TextButton") or ch.Name == "EmptyHamaLbl" then ch:Destroy() end
         end
-        local selfBtn = create("TextButton", {
-            LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 26),
-            BackgroundColor3 = (metTarget == nil) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
-            AutoButtonColor = false,
-            Text = "My Position (" .. LocalPlayer.DisplayName .. ")",
-            TextColor3 = (metTarget == nil) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
-            Font = F.Semi, TextSize = 11, Parent = metListFrame,
-        })
-        corner(selfBtn, 6)
-        selfBtn.MouseButton1Click:Connect(function()
+        _makeWbPlrBtn(metListFrame, 0, LocalPlayer, metTarget == nil, function()
             metTarget = nil
             metTargetLabel.Text = "Target: My Position"
             metListFrame.Visible = false
             metPickBtn.Text = "Select Target v"
         end)
+        local found = 0
         for i, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LocalPlayer then
-                local b = create("TextButton", {
-                    LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26),
-                    BackgroundColor3 = (metTarget == plr) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
-                    AutoButtonColor = false,
-                    Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
-                    TextColor3 = (metTarget == plr) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
-                    Font = F.Semi, TextSize = 11,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    Parent = metListFrame,
-                })
-                corner(b, 6)
-                create("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = b })
-                b.MouseButton1Click:Connect(function()
+            if _isWbHamaUser(plr) then
+                found = found + 1
+                _makeWbPlrBtn(metListFrame, i, plr, metTarget == plr, function()
                     metTarget = plr
                     metTargetLabel.Text = "Target: " .. plr.DisplayName
                     metListFrame.Visible = false
@@ -28198,6 +28784,7 @@ local OwnerUI = { onUsersUpdate = nil }
                 end)
             end
         end
+        if found == 0 then _makeWbEmptyLbl(metListFrame) end
     end
     metPickBtn.MouseButton1Click:Connect(function()
         local vis = not metListFrame.Visible
@@ -28285,39 +28872,28 @@ local OwnerUI = { onUsersUpdate = nil }
 
         local function rebuildPrTargets()
             for _, ch in ipairs(prListFrame:GetChildren()) do
-                if ch:IsA("TextButton") then ch:Destroy() end
+                if ch:IsA("TextButton") or ch.Name == "EmptyHamaLbl" then ch:Destroy() end
             end
             local allBtn = create("TextButton", {
-                LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 26),
+                LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 28),
                 BackgroundColor3 = (prTargetMode == "ALL") and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
                 AutoButtonColor = false,
                 Text = "All HAMA Users",
                 TextColor3 = (prTargetMode == "ALL") and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
                 Font = F.Semi, TextSize = 11, Parent = prListFrame,
             })
-            corner(allBtn, 6)
+            corner(allBtn, 7)
             allBtn.MouseButton1Click:Connect(function()
                 prTargetMode = "ALL"
                 prTargetLbl.Text = "Target: All HAMA Users"
                 prListFrame.Visible = false
                 prPickBtn.Text = "Select Target v"
             end)
+            local found = 0
             for i, plr in ipairs(Players:GetPlayers()) do
-                if plr ~= LocalPlayer then
-                    local b = create("TextButton", {
-                        LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26),
-                        BackgroundColor3 = (prTargetMode == plr.UserId) and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(24, 26, 32),
-                        AutoButtonColor = false,
-                        Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
-                        TextColor3 = (prTargetMode == plr.UserId) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
-                        Font = F.Semi, TextSize = 11,
-                        TextXAlignment = Enum.TextXAlignment.Left,
-                        TextTruncate = Enum.TextTruncate.AtEnd,
-                        Parent = prListFrame,
-                    })
-                    corner(b, 6)
-                    create("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = b })
-                    b.MouseButton1Click:Connect(function()
+                if _isWbHamaUser(plr) then
+                    found = found + 1
+                    _makeWbPlrBtn(prListFrame, i, plr, prTargetMode == plr.UserId, function()
                         prTargetMode = plr.UserId
                         prTargetLbl.Text = "Target: " .. plr.DisplayName
                         prListFrame.Visible = false
@@ -28325,6 +28901,7 @@ local OwnerUI = { onUsersUpdate = nil }
                     end)
                 end
             end
+            if found == 0 then _makeWbEmptyLbl(prListFrame) end
         end
         prPickBtn.MouseButton1Click:Connect(function()
             local vis = not prListFrame.Visible
@@ -30274,7 +30851,13 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 27, 2026",
             lines = {
-                "Nexus VR V2",
+                "Fixed Mobile ShiftLock camera rotation",
+                "Upgraded sticky Wall Walk + Shared Pets",
+                "Added ; Command Bar (;rj) & Wall Walk",
+                "Updated WB target dropdowns with avatars",
+                "Added shared 3D lyrics & Now Playing title",
+                "Added cooldowns to WB prank tools",
+                "Restored classic Nexus VR + Nexus VR V2",
                 "Added custom NameTag styles & fixes",
                 "Added mini music bar & equalizer",
                 "Added AFK cinematic cam & weather",
@@ -32579,6 +33162,11 @@ do
         if plr then refreshPlayer(plr) end
     end
 
+    function NameTag.isUser(userId)
+        local uid = tonumber(userId) or userId
+        return activeUsers[uid] ~= nil
+    end
+
     function NameTag.unmarkUser(userId)
         local uid = tonumber(userId) or userId
         activeUsers[uid] = nil
@@ -34102,9 +34690,19 @@ do
             end
 
             OwnerUI.sendPrank = function(targetMode, prankKey, prankLabel)
+                local pKey = tostring(prankKey or "")
+                local okQ, rem = HAMA_ACCESS.tryConsumeQuota(pKey)
+                if not okQ then
+                    if type(rem) == "number" and rem > 0 then
+                        notify("Cooldown", string.format("Wait %ds before using %s again.", rem, tostring(prankLabel or pKey)), C.Orange)
+                    else
+                        notify("Cooldown", "Cannot use " .. tostring(prankLabel or pKey) .. " right now.", C.Orange)
+                    end
+                    return
+                end
                 local payload = {
                     type = "prank",
-                    prank = tostring(prankKey or ""),
+                    prank = pKey,
                     target = targetMode,
                     id = NameTag._genId(),
                     by = LocalPlayer.Name,
@@ -34113,7 +34711,7 @@ do
                 local ok, info = NameTag._fbSend(NameTag._fbUrl, "PUT", payload)
                 if ok then
                     NameTag._lastPrankId = payload.id
-                    notify("Prank", "Sent " .. tostring(prankLabel or prankKey) .. "!", C.Green)
+                    notify("Prank", rem == -1 and ("Sent " .. tostring(prankLabel or pKey) .. "!") or string.format("Sent %s! (%ds cooldown)", tostring(prankLabel or pKey), rem), C.Green)
                 else
                     notify("Prank", "Failed to send (" .. tostring(info) .. ")", C.Red)
                 end
@@ -41280,6 +41878,393 @@ local NexusVRV2Tab = { shutdown = function() end }
         if vr.inputConn then pcall(function() vr.inputConn:Disconnect() end) vr.inputConn = nil end
         stopVR(true, false)
     end
+end)();
+
+
+--// =====================================================================
+--// SHARED 3D LYRICS & NOW PLAYING SYNC (visible to all HAMA users)
+--// =====================================================================
+(function()
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local HttpService = game:GetService("HttpService")
+    local Workspace = game:GetService("Workspace")
+    local LP = Players.LocalPlayer
+    if not LP or not game.JobId or game.JobId == "" then return end
+
+    local BASE_URL = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app"
+    local roomUrl = string.format("%s/hama_lyrics/%s.json", BASE_URL, game.JobId)
+    local myUrl = string.format("%s/hama_lyrics/%s/%d.json", BASE_URL, game.JobId, LP.UserId)
+
+    local alive = true
+    local peerGuis = {} -- [userId] = { part, songLbl, lineLbl, targetUid }
+    local lastSentSig = ""
+    local lastSentAt = 0
+
+    local function destroyPeer(uid)
+        local entry = peerGuis[uid]
+        if entry then
+            peerGuis[uid] = nil
+            if entry.part then pcall(function() entry.part:Destroy() end) end
+        end
+    end
+
+    local function getOrCreatePeer(uid)
+        local existing = peerGuis[uid]
+        if existing and existing.part and existing.part.Parent then return existing end
+        local part = Instance.new("Part")
+        part.Name = "HAMA_PeerLyric_" .. tostring(uid)
+        part.Size = Vector3.new(9.5, 2.0, 0.05)
+        part.Transparency = 1
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanTouch = false
+        part.CanQuery = false
+        part.CastShadow = false
+        part.Parent = Workspace
+
+        local sg = Instance.new("SurfaceGui")
+        sg.Name = "PeerLyricSurface"
+        sg.Face = Enum.NormalId.Front
+        sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+        sg.PixelsPerStud = 50
+        sg.LightInfluence = 0
+        sg.Brightness = 2.4
+        sg.AlwaysOnTop = false
+        sg.ClipsDescendants = false
+        sg.AutoLocalize = false
+        sg.Adornee = part
+        sg.Parent = part
+
+        local songLbl = Instance.new("TextLabel")
+        songLbl.AnchorPoint = Vector2.new(0.5, 0)
+        songLbl.Position = UDim2.new(0.5, 0, 0, 4)
+        songLbl.Size = UDim2.new(1, -16, 0, 20)
+        songLbl.BackgroundTransparency = 1
+        songLbl.Font = Enum.Font.GothamMedium
+        songLbl.TextSize = 14
+        songLbl.TextColor3 = Color3.fromRGB(255, 245, 215)
+        songLbl.TextTransparency = 0.2
+        songLbl.TextStrokeTransparency = 1
+        songLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        songLbl.AutoLocalize = false
+        songLbl.Text = ""
+        songLbl.Parent = sg
+
+        local lineLbl = Instance.new("TextLabel")
+        lineLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+        lineLbl.Position = UDim2.new(0.5, 0, 0.60, 0)
+        lineLbl.Size = UDim2.new(1, -16, 0, 56)
+        lineLbl.BackgroundTransparency = 1
+        lineLbl.Font = Enum.Font.GothamBold
+        lineLbl.TextSize = 24
+        lineLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        lineLbl.TextStrokeTransparency = 1
+        lineLbl.TextWrapped = true
+        lineLbl.AutoLocalize = false
+        lineLbl.Text = ""
+        lineLbl.Parent = sg
+
+        local entry = { part = part, songLbl = songLbl, lineLbl = lineLbl, uid = uid }
+        peerGuis[uid] = entry
+        return entry
+    end
+
+    -- Keep all visible peer 3D lyrics smoothly facing the camera
+    local renderConn = RunService.RenderStepped:Connect(function()
+        if not alive then return end
+        local cam = Workspace.CurrentCamera
+        if not cam then return end
+        local camPos = cam.CFrame.Position
+        for uid, entry in pairs(peerGuis) do
+            local plr = Players:GetPlayerByUserId(uid)
+            local ch = plr and plr.Character
+            local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+            if hrp and entry.part and entry.part.Parent then
+                local wPos = hrp.Position + Vector3.new(0, 4.1, 0)
+                local dist = (camPos - wPos).Magnitude
+                entry.songLbl.Visible = (dist <= 130)
+                entry.lineLbl.Visible = (dist <= 130)
+                entry.part.CFrame = CFrame.lookAt(wPos, camPos)
+            else
+                destroyPeer(uid)
+            end
+        end
+    end)
+
+    -- Background publisher + lightweight room poller (Delta-safe)
+    task.spawn(function()
+        while alive do
+            local nowClock = os.clock()
+            local st = _G._hamaMyLyricState
+            if st then
+                local sig = (st.playing and "1" or "0") .. "|" .. tostring(st.song or "") .. "|" .. tostring(st.line or "")
+                if (sig ~= lastSentSig and (nowClock - lastSentAt) >= 0.45) or (st.playing and (nowClock - lastSentAt) >= 8.0) then
+                    lastSentSig = sig
+                    lastSentAt = nowClock
+                    pcall(function()
+                        if st.playing then
+                            HAMA_ACCESS._http({
+                                Url = myUrl,
+                                Method = "PUT",
+                                Headers = { ["Content-Type"] = "application/json" },
+                                Body = HttpService:JSONEncode({
+                                    playing = true,
+                                    song = tostring(st.song or ""),
+                                    line = tostring(st.line or ""),
+                                    t = os.time(),
+                                }),
+                            })
+                        else
+                            HAMA_ACCESS._http({ Url = myUrl, Method = "DELETE" })
+                        end
+                    end)
+                end
+            end
+
+            local okR, resR = pcall(function()
+                return HAMA_ACCESS._http({ Url = roomUrl, Method = "GET" })
+            end)
+            local seen = {}
+            if okR and type(resR) == "table" then
+                local raw = resR.Body or resR.body or ""
+                if type(raw) == "string" and #raw > 2 and raw ~= "null" then
+                    local okJ, data = pcall(function() return HttpService:JSONDecode(raw) end)
+                    if okJ and type(data) == "table" then
+                        local nowT = os.time()
+                        for uidStr, info in pairs(data) do
+                            local uid = tonumber(uidStr)
+                            if uid and uid ~= LP.UserId and type(info) == "table" and info.playing == true then
+                                local age = nowT - (tonumber(info.t) or 0)
+                                if age <= 18 and Players:GetPlayerByUserId(uid) then
+                                    seen[uid] = true
+                                    local entry = getOrCreatePeer(uid)
+                                    local sTxt = tostring(info.song or "")
+                                    entry.songLbl.Text = (sTxt ~= "") and ("♪ Now Playing • " .. sTxt) or ""
+                                    entry.lineLbl.Text = tostring(info.line or "")
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            for uid in pairs(peerGuis) do
+                if not seen[uid] then destroyPeer(uid) end
+            end
+            task.wait(1.4)
+        end
+    end)
+
+    local leavingConn = Players.PlayerRemoving:Connect(function(plr)
+        if plr then destroyPeer(plr.UserId) end
+    end)
+
+    ScreenGui.Destroying:Connect(function()
+        alive = false
+        if renderConn then pcall(function() renderConn:Disconnect() end) end
+        if leavingConn then pcall(function() leavingConn:Disconnect() end) end
+        for uid in pairs(peerGuis) do destroyPeer(uid) end
+        pcall(function() HAMA_ACCESS._http({ Url = myUrl, Method = "DELETE" }) end)
+    end)
+end)()
+
+
+--// =====================================================================
+--// QUICK COMMAND BAR (;) & CHAT COMMANDS (;rj, ;wall, ;tp, ;cmds)
+--// =====================================================================
+;(function()
+    local Players = game:GetService("Players")
+    local UserInputService = game:GetService("UserInputService")
+    local TeleportService = game:GetService("TeleportService")
+    local TextChatService = game:GetService("TextChatService")
+    local LP = Players.LocalPlayer
+    if not LP then return end
+
+    local cmdAlive = true
+    local lastCmdText, lastCmdAt = "", 0
+
+    local function findPlr(q)
+        q = string.lower(tostring(q or ""))
+        if q == "" then return nil end
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LP then
+                if string.find(string.lower(p.Name), q, 1, true) or string.find(string.lower(p.DisplayName), q, 1, true) then
+                    return p
+                end
+            end
+        end
+        return nil
+    end
+
+    local function runCommand(raw)
+        if not cmdAlive then return false end
+        local s = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if s:sub(1, 1) ~= ";" then return false end
+        -- Deduplicate when both TextChatService & Chatted fire for same message
+        local nowC = os.clock()
+        if s == lastCmdText and (nowC - lastCmdAt) < 0.8 then return true end
+        lastCmdText, lastCmdAt = s, nowC
+
+        local body = s:sub(2)
+        local cmd, arg = body:match("^(%S+)%s*(.*)$")
+        if not cmd then return false end
+        cmd = string.lower(cmd)
+        arg = tostring(arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+
+        if cmd == "rj" or cmd == "rejoin" then
+            notify("Command", "Rejoining server...", C.Blue)
+            task.defer(function()
+                local ok = pcall(function()
+                    if game.JobId and game.JobId ~= "" then
+                        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP)
+                    else
+                        TeleportService:Teleport(game.PlaceId, LP)
+                    end
+                end)
+                if not ok then
+                    pcall(function() TeleportService:Teleport(game.PlaceId, LP) end)
+                end
+            end)
+        elseif cmd == "wall" or cmd == "wallwalk" then
+            if type(_G._hamaSetWallWalk) == "function" then
+                local st = _G._hamaSetWallWalk()
+                notify("Wall Walk", st and "ON" or "OFF", st and C.Green or C.Orange)
+            end
+        elseif cmd == "sl" or cmd == "shiftlock" then
+            if type(_G._hamaSetShiftLock) == "function" then
+                local st = _G._hamaSetShiftLock()
+                notify("ShiftLock", st and "ON" or "OFF", st and C.Green or C.Orange)
+            end
+        elseif cmd == "fly" then
+            pcall(function() selectTab("Fly") end)
+            notify("Command", "Opened Fly tab", C.Blue)
+        elseif cmd == "vr" then
+            pcall(function() selectTab("Nexus VR") end)
+        elseif cmd == "vr2" then
+            pcall(function() selectTab("Nexus VR V2") end)
+        elseif cmd == "music" then
+            pcall(function() selectTab("Music") end)
+        elseif cmd == "tp" then
+            local target = findPlr(arg)
+            local myHrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+            local tHrp = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+            if myHrp and tHrp then
+                myHrp.CFrame = tHrp.CFrame * CFrame.new(0, 0, -3)
+                notify("TP", "Teleported to " .. target.DisplayName, C.Green)
+            else
+                notify("TP", arg == "" and "Usage: ;tp <name>" or ("Player not found: " .. arg), C.Orange)
+            end
+        elseif cmd == "reset" or cmd == "re" then
+            local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+            if hum then pcall(function() hum.Health = 0 end) end
+        elseif cmd == "cmds" or cmd == "help" then
+            notify("Commands", ";rj | ;wall | ;sl | ;tp <name> | ;fly | ;vr | ;vr2 | ;music | ;reset", C.Green)
+        else
+            notify("Command", "Unknown: ;" .. cmd .. " (type ;cmds)", C.Orange)
+        end
+        return true
+    end
+
+    -- Floating quick command bar UI (toggle with ';' key)
+    local parentGui = (ScreenGui and ScreenGui.Parent) or game:GetService("CoreGui")
+    if not parentGui then parentGui = LP:WaitForChild("PlayerGui") end
+    local cmdGui = Instance.new("ScreenGui")
+    cmdGui.Name = "HAMA_CmdBar"
+    cmdGui.ResetOnSpawn = false
+    cmdGui.DisplayOrder = 60
+    cmdGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    cmdGui.Parent = parentGui
+
+    local bar = Instance.new("Frame")
+    bar.AnchorPoint = Vector2.new(0.5, 0)
+    bar.Position = UDim2.new(0.5, 0, 0, 18)
+    bar.Size = UDim2.fromOffset(340, 38)
+    bar.BackgroundColor3 = Color3.fromRGB(14, 16, 22)
+    bar.BackgroundTransparency = 0.06
+    bar.BorderSizePixel = 0
+    bar.Visible = false
+    bar.Parent = cmdGui
+    corner(bar, 12)
+    create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.72, Thickness = 1, Parent = bar })
+
+    local prefix = Instance.new("TextLabel")
+    prefix.Position = UDim2.fromOffset(12, 0)
+    prefix.Size = UDim2.fromOffset(18, 38)
+    prefix.BackgroundTransparency = 1
+    prefix.Text = ";"
+    prefix.Font = F.Bold or F.Semi
+    prefix.TextSize = 16
+    prefix.TextColor3 = Color3.fromRGB(52, 199, 89)
+    prefix.Parent = bar
+
+    local box = Instance.new("TextBox")
+    box.Position = UDim2.fromOffset(30, 0)
+    box.Size = UDim2.new(1, -40, 1, 0)
+    box.BackgroundTransparency = 1
+    box.PlaceholderText = "Type command (rj, wall, tp <name>, cmds)..."
+    box.PlaceholderColor3 = Color3.fromRGB(135, 140, 155)
+    box.Text = ""
+    box.TextColor3 = Color3.fromRGB(242, 244, 248)
+    box.Font = F.Semi
+    box.TextSize = 13
+    box.TextXAlignment = Enum.TextXAlignment.Left
+    box.ClearTextOnFocus = false
+    box.Parent = bar
+
+    local function closeBar()
+        bar.Visible = false
+        box.Text = ""
+        pcall(function() box:ReleaseFocus() end)
+    end
+
+    box.FocusLost:Connect(function(enterPressed)
+        if enterPressed and box.Text ~= "" then
+            local raw = box.Text
+            if raw:sub(1, 1) ~= ";" then raw = ";" .. raw end
+            runCommand(raw)
+        end
+        closeBar()
+    end)
+
+    local keyConn = UserInputService.InputBegan:Connect(function(inp, gpe)
+        if not cmdAlive then return end
+        if inp.KeyCode == Enum.KeyCode.Escape and bar.Visible then
+            closeBar()
+            return
+        end
+        if not gpe and not UserInputService:GetFocusedTextBox() and inp.KeyCode == Enum.KeyCode.Semicolon then
+            bar.Visible = true
+            box.Text = ""
+            task.defer(function()
+                if bar.Visible then pcall(function() box:CaptureFocus() end) end
+            end)
+        end
+    end)
+
+    -- Works right inside Roblox chat too (legacy + TextChatService)
+    local chatConn = LP.Chatted:Connect(function(msg)
+        if type(msg) == "string" and msg:sub(1, 1) == ";" then
+            runCommand(msg)
+        end
+    end)
+    local tcsConn
+    pcall(function()
+        tcsConn = TextChatService.MessageReceived:Connect(function(tcm)
+            if not cmdAlive or not tcm then return end
+            local src = tcm.TextSource
+            if src and src.UserId == LP.UserId and type(tcm.Text) == "string" and tcm.Text:sub(1, 1) == ";" then
+                runCommand(tcm.Text)
+            end
+        end)
+    end)
+
+    ScreenGui.Destroying:Connect(function()
+        cmdAlive = false
+        if keyConn then pcall(function() keyConn:Disconnect() end) end
+        if chatConn then pcall(function() chatConn:Disconnect() end) end
+        if tcsConn then pcall(function() tcsConn:Disconnect() end) end
+        if cmdGui then pcall(function() cmdGui:Destroy() end) end
+    end)
 end)()
 
 ScreenGui.Destroying:Connect(function()
