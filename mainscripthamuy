@@ -20114,6 +20114,7 @@ end)()
 local MainTab = { shutdown = function() end }
 ;(function()
     local TAB = "Main"
+    local _mtCleanups = {}
     table.insert(TAB_ORDER, table.find(TAB_ORDER, "Home") and (table.find(TAB_ORDER, "Home") + 1) or 2, TAB)
     local tab = create("TextButton", {
         Name = TAB, ZIndex = 2, BackgroundColor3 = C.Text, BackgroundTransparency = 1,
@@ -20429,6 +20430,7 @@ local MainTab = { shutdown = function() end }
         walkWater = on
         if not on then removeWaterPad() end
     end)
+    do -- [Scoped] Wall Walk
     local wallWalkOn = false
     local wallStuck = false
     local wallNormal = Vector3.new(0, 0, 1)
@@ -20582,6 +20584,12 @@ local MainTab = { shutdown = function() end }
             detachWall(false, false)
         end
     end)
+    _mtCleanups[#_mtCleanups + 1] = function()
+        if wallConn then pcall(function() wallConn:Disconnect() end) wallConn = nil end
+        if wallJumpConn then pcall(function() wallJumpConn:Disconnect() end) wallJumpConn = nil end
+        stopWallAnim()
+    end
+    end
     rowToggle(movg, "Moonwalk", "Berjalan mundur mulus ala Michael Jackson", false, function(on)
         moonwalkOn = on
         local char = LocalPlayer.Character
@@ -20594,6 +20602,7 @@ local MainTab = { shutdown = function() end }
         applyJumpPower()
     end, function(v) return tostring(math.floor(v + 0.5)) end)
 
+    do -- [Scoped] Mobile ShiftLock
     --// Mobile ShiftLock (exact Fly V1 FlyShortBtn squircle aesthetic + native AlignOrientation smooth turn!)
     local shiftLockEnabled = false
     local shiftLockActive = false
@@ -20827,6 +20836,12 @@ local MainTab = { shutdown = function() end }
         if hum.AutoRotate then hum.AutoRotate = false end
     end)
 
+    _mtCleanups[#_mtCleanups + 1] = function()
+        if slConn then pcall(function() slConn:Disconnect() end) slConn = nil end
+        destroySlAlign()
+        destroyShiftLockGui()
+    end
+    end
     local jumpConn = UserInputService.JumpRequest:Connect(function()
         if not infJump then return end
         local char = LocalPlayer.Character
@@ -23346,6 +23361,7 @@ local MainTab = { shutdown = function() end }
     playPetStateSound("idle", selectedPet, false)
   end
 
+  do -- [Scoped] Shared Pets Sync
   --// Shared Pets Sync (visible to all other HAMA users in same server)
   local peerPets = {} -- [uid] = { rig, name, cf, targetCF, speed, inAir, lastSeen }
   local petSyncAlive = true
@@ -23453,6 +23469,13 @@ local MainTab = { shutdown = function() end }
         task.wait(0.85)
       end
     end)
+  end
+  _mtCleanups[#_mtCleanups + 1] = function()
+    petSyncAlive = false
+    if peerPetRenderConn then pcall(function() peerPetRenderConn:Disconnect() end) peerPetRenderConn = nil end
+    for uid in pairs(peerPets) do destroyPeerPet(uid) end
+    if petMyUrl then pcall(function() HAMA_ACCESS._http({ Url = petMyUrl, Method = "DELETE" }) end) end
+  end
   end
 
   local function setRiding(on)
@@ -24822,12 +24845,6 @@ local MainTab = { shutdown = function() end }
     end)
 
     MainTab.shutdown = function()
-        if wallConn then pcall(function() wallConn:Disconnect() end) wallConn = nil end
-        if wallJumpConn then pcall(function() wallJumpConn:Disconnect() end) wallJumpConn = nil end
-        if slConn then pcall(function() slConn:Disconnect() end) slConn = nil end
-        destroySlAlign()
-        destroyShiftLockGui()
-        stopWallAnim()
         pcall(function() mainConn:Disconnect() end)
         pcall(function() petSitStepConn:Disconnect() end)
         pcall(function() cpHoldStepConn:Disconnect() end)
@@ -24837,10 +24854,7 @@ local MainTab = { shutdown = function() end }
         clearAllEsp()
         pcall(function() espFolder:Destroy() end)
         removeWaterPad()
-        petSyncAlive = false
-        if peerPetRenderConn then pcall(function() peerPetRenderConn:Disconnect() end) peerPetRenderConn = nil end
-        for uid in pairs(peerPets) do destroyPeerPet(uid) end
-        if petMyUrl then pcall(function() HAMA_ACCESS._http({ Url = petMyUrl, Method = "DELETE" }) end) end
+        for _, _fn in ipairs(_mtCleanups) do pcall(_fn) end
         despawnPet()
         pcall(destroyMicFloatGui)
         despawnShoulderPet()
@@ -30851,6 +30865,7 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 27, 2026",
             lines = {
+                "Fixed Delta execute crash (local limit)",
                 "Fixed Mobile ShiftLock camera rotation",
                 "Upgraded sticky Wall Walk + Shared Pets",
                 "Added ; Command Bar (;rj) & Wall Walk",
@@ -32794,7 +32809,7 @@ end)()
 --//   2. Jika SYNC_URL kosong, nametag tetap tampil lokal untuk kamu sendiri
 --//      dan username di tabel CREATORS (badge OWNER).
 local NameTag = {}
-do
+;(function()
     local NT_CONFIG = {
         ENABLED_DEFAULT = true,
         SHOW_SELF_DEFAULT = true,
@@ -35467,7 +35482,7 @@ do
             NameTag.setShowSelf(on)
         end)
     end)
-end
+end)()
 
 --// =====================================================================
 --// LOADING SCREEN MUSIC
@@ -42296,4 +42311,3 @@ ScreenGui.Destroying:Connect(function()
     end
     table.clear(connections)
 end)
-
