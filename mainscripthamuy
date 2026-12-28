@@ -2274,7 +2274,6 @@ local Snow = {}
 local UIRef = {}
 local Boost = {}
 
-
 --// =====================================================================
 --// PAGE: COPY MAPS
 --// =====================================================================
@@ -2503,7 +2502,7 @@ end
 do
     local page = pages.Nuke
     local o = seq()
-    pageHeader(page, o(), "Anti All", "Proteksi lengkap client, karakter & anti-attach")
+    pageHeader(page, o(), "Anti All", "Full client & character protection")
 
     local statusGroup = newGroup(page, o())
     local statusRow = newRow(statusGroup, 84)
@@ -9709,7 +9708,7 @@ Visual.init()
     })
     corner(tab, 10)
     tabs[TAB], pages[TAB] = tab, newPage(TAB)
-    tabLabels[TAB] = label({ Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -14, 1, 0), Text = "🌍  Dunia", Font = F.Semi, Parent = tab })
+    tabLabels[TAB] = label({ Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -14, 1, 0), Text = "🌍  World", Font = F.Semi, Parent = tab })
     tab.MouseButton1Click:Connect(function() selectTab(TAB) end)
     for i, name in ipairs(TAB_ORDER) do
         local t = tabs[name]
@@ -9725,13 +9724,13 @@ Visual.init()
     local page, order = pages[TAB], 0
     local function o() order = order + 1 return order end
     local toggles, sliders = {}, {}
-    pageHeader(page, o(), "World", "Musim, cuaca, langit, dan suara")
+    pageHeader(page, o(), "World", "Seasons, weather, sky, and sounds")
     local g = newGroup(page, o())
     rowButton(g, "Reset Visual", function()
         resetAll()
         for _, t in pairs(toggles) do t.set(false, true) end
         for _, s in ipairs(sliders) do s.api.set(s.default, true) end
-        notify("Map kembali seperti semula", C.Blue)
+        notify("Map restored to default", C.Blue)
     end, "red")
     local PRESET_TITLE_ORDER, PRESET_GROUP_ORDER = o(), o()
     local function choices(title, names, pick)
@@ -9749,8 +9748,8 @@ Visual.init()
     choices("Cuaca", { "Normal", "Hujan", "Salju", "Gugur" }, function(n) st.weather = n end)
 
     local wg = newGroup(page, o())
-    local thunder = rowToggle(wg, "Petir saat hujan", nil, true, function(on) st.thunder = on end)
-    rowToggle(wg, "Suara ambient", "Hujan, angin, dan petir", cfg.ambient, function(on)
+    local thunder = rowToggle(wg, "Lightning during rain", nil, true, function(on) st.thunder = on end)
+    rowToggle(wg, "Ambient sounds", "Rain, wind, and thunder", cfg.ambient, function(on)
         cfg.ambient = on Settings.set("dunia", cfg) updateSound()
     end)
     rowSlider(wg, "Volume ambient", 0, 100, cfg.vol, function(v)
@@ -9977,7 +9976,7 @@ Visual.init()
         local nameRow = newRow(pg, 46)
         local nameBox = create("TextBox", {
             Position = UDim2.new(0, 12, 0, 7), Size = UDim2.new(1, -24, 0, 32), BackgroundColor3 = C.Bg,
-            Text = "", PlaceholderText = "Nama preset (kosong = otomatis)", PlaceholderColor3 = C.Muted,
+            Text = "", PlaceholderText = "Preset name (blank = auto)", PlaceholderColor3 = C.Muted,
             TextColor3 = C.Text, ClearTextOnFocus = false, Font = F.Medium, TextSize = 13,
             TextXAlignment = Enum.TextXAlignment.Left, Parent = nameRow,
         })
@@ -9985,7 +9984,7 @@ Visual.init()
         create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = nameBox })
 
         --// simpan
-        rowButton(pg, "Simpan pengaturan saat ini", function()
+        rowButton(pg, "Save current settings", function()
             local name = (string.gsub(nameBox.Text or "", "^%s*(.-)%s*$", "%1"))
             name = string.sub(name, 1, NAME_MAX)
             if name == "" then
@@ -9997,7 +9996,7 @@ Visual.init()
             end
             local existed = cfg.presets[name] ~= nil
             if not existed and #presetNames() >= PRESET_MAX then
-                notify("Preset", "Penuh, maksimal " .. PRESET_MAX .. " preset. Hapus satu dulu.", C.Red)
+                notify("Preset", "Penuh, maksimal " .. PRESET_MAX .. " presets. Delete one first.", C.Red)
                 return
             end
             cfg.presets[name] = snapshot()
@@ -10029,7 +10028,7 @@ Visual.init()
             tween(ddHead, { BackgroundTransparency = 1 }, 0.25)
         end)
         local ddCaption = label({
-            Position = UDim2.new(0, 14, 0, 6), Size = UDim2.new(1, -50, 0, 14), Text = "Preset tersimpan",
+            Position = UDim2.new(0, 14, 0, 6), Size = UDim2.new(1, -50, 0, 14), Text = "Preset saved",
             TextSize = 10, TextColor3 = C.Muted, Parent = ddHead,
         })
         local ddText = label({
@@ -10071,9 +10070,9 @@ Visual.init()
             if selectedPreset then
                 ddText.Text = selectedPreset
             elseif #presetNames() == 0 then
-                ddText.Text = "Belum ada preset"
+                ddText.Text = "No presets yet"
             else
-                ddText.Text = "Pilih preset..."
+                ddText.Text = "Select preset..."
             end
         end
 
@@ -10086,7 +10085,7 @@ Visual.init()
             local names = presetNames()
             if #names == 0 then
                 label({
-                    Name = "0empty", Size = UDim2.new(1, 0, 0, 36), Text = "Belum ada preset tersimpan",
+                    Name = "0empty", Size = UDim2.new(1, 0, 0, 36), Text = "No saved presets yet",
                     TextSize = 12, TextColor3 = C.Muted, TextXAlignment = Enum.TextXAlignment.Center, Parent = ddList,
                 })
             end
@@ -10221,29 +10220,29 @@ Visual.init()
         --// hapus (tekan dua kali)
         local armed = false
         local delBtn
-        delBtn = rowButton(pg, "Hapus preset terpilih", function()
+        delBtn = rowButton(pg, "Delete selected preset", function()
             if not selectedPreset then
-                notify("Preset", "Pilih preset dulu", C.Orange)
+                notify("Preset", "Select a preset first", C.Orange)
                 return
             end
             if not armed then
                 armed = true
-                delBtn.Text = "Yakin hapus?"
+                delBtn.Text = "Confirm delete?"
                 task.delay(2, function()
                     armed = false
-                    delBtn.Text = "Hapus preset terpilih"
+                    delBtn.Text = "Delete selected preset"
                 end)
                 return
             end
             armed = false
-            delBtn.Text = "Hapus preset terpilih"
+            delBtn.Text = "Delete selected preset"
             local name = selectedPreset
             cfg.presets[name] = nil
             selectedPreset = nil
             Settings.set("dunia", cfg)
             setDropdownText()
             refreshList()
-            notify("Preset", name .. " dihapus", C.Blue)
+            notify("Preset", name .. " deleted", C.Blue)
         end, "red")
 
         setDropdownText()
@@ -10421,7 +10420,7 @@ end)()
     local function change(key, value)
         local plr = findTarget()
         if not plr then
-            notify("Larping", "Player tidak ditemukan", C.Red)
+            notify("Larping", "Player not found", C.Red)
             return
         end
         looks[plr] = looks[plr] or {}
@@ -10474,15 +10473,15 @@ end)()
         return box
     end
 
-    pageHeader(page, o(), "Larping", "Visual avatar, hanya kamu yang lihat")
+    pageHeader(page, o(), "Larping", "Avatar visuals (only visible to you)")
     sectionTitle(page, o(), "Target")
     input(newGroup(page, o()), "Username (kosong = diri sendiri)", function(t) targetName = t end)
 
     sectionTitle(page, o(), "Body part")
     local bg = newGroup(page, o())
-    rowButton(bg, "Headless Horseman (pasang / lepas)", function() change("headless", "toggle") end)
-    rowButton(bg, "Korblox kaki kanan (pasang / lepas)", function() change("right", "toggle") end)
-    rowButton(bg, "Korblox kaki kiri (pasang / lepas)", function() change("left", "toggle") end)
+    rowButton(bg, "Headless Horseman (equip / unequip)", function() change("headless", "toggle") end)
+    rowButton(bg, "Korblox right leg (equip / unequip)", function() change("right", "toggle") end)
+    rowButton(bg, "Korblox left leg (equip / unequip)", function() change("left", "toggle") end)
 
     sectionTitle(page, o(), "Item visual")
     local ig = newGroup(page, o())
@@ -10512,7 +10511,7 @@ end)()
         table.clear(looks)
         for plr in pairs(made) do undo(plr) end
     end
-    rowButton(rg, "Hapus semua visual", resetLooks, "red")
+    rowButton(rg, "Clear all visuals", resetLooks, "red")
 
     --// ---------- teman se-map (tab Utility) ----------
     local util = pages.Utility
@@ -10550,11 +10549,11 @@ end)()
                     corner(b, 14)
                     b.MouseButton1Click:Connect(function()
                         if same then return end
-                        notify("Join", "Pindah ke server " .. f.UserName, C.Blue)
+                        notify("Join", "Joining server " .. f.UserName, C.Blue)
                         local okT, err = pcall(function()
                             TeleportService:TeleportToPlaceInstance(f.PlaceId, f.GameId, LocalPlayer)
                         end)
-                        if not okT then notify("Join gagal", short(err), C.Red) end
+                        if not okT then notify("Join failed", short(err), C.Red) end
                     end)
                 end
             end
@@ -10567,7 +10566,7 @@ end)()
 
     rowButton(head, "Refresh daftar teman", refresh)
     rowButton(head, "Copy Server JobId", function()
-        notify("JobId", copyText(game.JobId) and "Tersalin" or "Gagal menyalin", C.Blue)
+        notify("JobId", copyText(game.JobId) and "Tersalin" or "Copy failed", C.Blue)
     end)
     refresh()
     local running = true
@@ -11719,7 +11718,7 @@ end)()
     local function startMusic()
         local id = assetFor(NY.MUSIC_ID)
         if not id then
-            notify("Tahun Baru", "Isi NY.MUSIC_ID di script dulu untuk musiknya", C.Orange)
+            notify("New Year", "Set NY.MUSIC_ID in script first for music", C.Orange)
             return
         end
         if music then music:Destroy() end
@@ -11832,7 +11831,7 @@ end)()
 
     --// ---------- UI di tab Visual (SATU tombol) ----------
     local page = pages.Visual
-    sectionTitle(page, 17, "Tahun Baru")
+    sectionTitle(page, 17, "New Year")
     local group = newGroup(page, 18)
 
     local function setMode(on)
@@ -11847,7 +11846,7 @@ end)()
         persist()
     end
 
-    local toggle = rowToggle(group, "Happy New Year", "Drone show, kembang api, balon, lampion, & musik", false, setMode)
+    local toggle = rowToggle(group, "Happy New Year", "Drone show, fireworks, balloons, lanterns & music", false, setMode)
     rowSlider(group, "Volume petasan", 0, 100, cfg.sfx, function(v)
         cfg.sfx = v
         persist()
@@ -13109,7 +13108,7 @@ end)()
             pressable(card, nil, nil, 0.96)
             card.MouseButton1Click:Connect(function()
                 startSpring()
-                notify("Visual", "Musim semi aktif", C.Pink)
+                notify("Visual", "Spring active", C.Pink)
             end)
             break
         end
@@ -13704,18 +13703,18 @@ do
     --// =================================================================
     local page = pages[TAB]
     local o = seq()
-    pageHeader(page, o(), CFG.TAB_NAME, "Tarik part lepas di sekitarmu")
+    pageHeader(page, o(), CFG.TAB_NAME, "Pull loose parts around you")
 
     local onGroup = newGroup(page, o())
-    local bringToggle = rowToggle(onGroup, "Bring", "Tarik part unanchored di sekitarmu", false, function(on)
+    local bringToggle = rowToggle(onGroup, "Bring", "Pull unanchored parts around you", false, function(on)
         setBringEnabled(on)
-        notify("Bring", on and "Bring aktif" or "Bring dimatikan", on and C.Green or C.Blue)
+        notify("Bring", on and "Bring active" or "Bring dimatikan", on and C.Green or C.Blue)
     end)
     countLabel = rowInfo(onGroup, "Part dipegang", "0 / " .. CFG.MAX_HELD)
 
     sectionTitle(page, o(), "Opsi")
     local optGroup = newGroup(page, o())
-    rowToggle(optGroup, "Lepas Weld", "Agar part yang masih di-weld (contoh: ayunan) ikut tertarik", bc.breakJoints, function(on)
+    rowToggle(optGroup, "Break Welds", "Allow welded parts (e.g. swings) to be pulled", bc.breakJoints, function(on)
         bc.breakJoints = on
         save()
     end)
@@ -13781,9 +13780,9 @@ do
     local modeGroup = newGroup(page, o())
     modeDescLabel = rowText(modeGroup, MODE_DESC[bc.mode] or "", 40, 11)
 
-    sectionTitle(page, o(), "Pengaturan")
+    sectionTitle(page, o(), "Settings")
     local setGroup = newGroup(page, o())
-    rowSlider(setGroup, "Jarak Magnet (Stud)", 10, 3000, bc.radius, function(v)
+    rowSlider(setGroup, "Magnet Range (Stud)", 10, 3000, bc.radius, function(v)
         bc.radius = v
         save()
     end)
@@ -13795,7 +13794,7 @@ do
         end
         save()
     end)
-    rowSlider(setGroup, "Jarak Antar Part", 2, 12, bc.spacing, function(v)
+    rowSlider(setGroup, "Part Spacing", 2, 12, bc.spacing, function(v)
         bc.spacing = v
         save()
     end, function(v)
@@ -14184,7 +14183,7 @@ do
         local my = emoteReq
         if state then
             if not auto then
-                notify("All Emote", "Memuat KurooEmote...", C.Blue)
+                notify("All Emote", "Loading KurooEmote...", C.Blue)
             end
             task.spawn(function()
                 local ok, err = pcall(function()
@@ -15146,7 +15145,7 @@ KotakCari.Font = Enum.Font.Gotham
 KotakCari.TextSize = 13
 KotakCari.TextColor3 = WARNA.TeksUtama
 KotakCari.PlaceholderColor3 = WARNA.TeksRedup
-KotakCari.PlaceholderText = "Cari nama emote / masukkan ID..."
+KotakCari.PlaceholderText = "Search emote name or enter ID..."
 KotakCari.Text = ""
 KotakCari.ClearTextOnFocus = false
 KotakCari.TextXAlignment = Enum.TextXAlignment.Left
@@ -15202,7 +15201,7 @@ JudulKecepatan.Size = UDim2.new(1, 0, 0, 16)
 JudulKecepatan.Font = Enum.Font.GothamBold
 JudulKecepatan.TextSize = 10
 JudulKecepatan.TextColor3 = WARNA.TeksSekunder
-JudulKecepatan.Text = "KECEPATAN"
+JudulKecepatan.Text = "SPEED"
 JudulKecepatan.ZIndex = 16
 JudulKecepatan.Parent = PanelKecepatan
 
@@ -15462,7 +15461,7 @@ LabelModeTengah.BackgroundTransparency = 1
 LabelModeTengah.Font = Enum.Font.GothamBold
 LabelModeTengah.TextSize = 10
 LabelModeTengah.TextColor3 = WARNA.Aksen
-LabelModeTengah.Text = "SEMUA EMOTE"
+LabelModeTengah.Text = "ALL EMOTES"
 LabelModeTengah.ZIndex = 19
 LabelModeTengah.Parent = LingkaranTengah
 
@@ -15476,7 +15475,7 @@ LabelNamaTengah.Font = Enum.Font.GothamBold
 LabelNamaTengah.TextSize = 13
 LabelNamaTengah.TextWrapped = true
 LabelNamaTengah.TextColor3 = WARNA.TeksUtama
-LabelNamaTengah.Text = "Pilih Emote"
+LabelNamaTengah.Text = "Select Emote"
 LabelNamaTengah.ZIndex = 19
 LabelNamaTengah.Parent = LingkaranTengah
 
@@ -16041,7 +16040,7 @@ local AnimSys = (function()
 
                 if not loadedFromCache then
                     if Status.ModeTampilan == "Animasi" then
-                        LabelStatus.Text = "Mengunduh 12.000+ Animasi Marketplace..."
+                        LabelStatus.Text = "Fetching 12,000+ Marketplace Animations..."
                     end
                     for _, url in ipairs(ANIM_JSON_URLS) do
                         local raw = ambilTeksHttp(url)
@@ -16056,7 +16055,7 @@ local AnimSys = (function()
                 end
 
                 if S.MarketLoaded and Status.ModeTampilan == "Animasi" and S.OnRefreshUI then
-                    LabelStatus.Text = formatAngka(#S.MarketPacks) .. " Animasi Marketplace tersedia"
+                    LabelStatus.Text = formatAngka(#S.MarketPacks) .. " Marketplace Animations available"
                     S.OnRefreshUI(false)
                 end
             end
@@ -16271,7 +16270,7 @@ local AnimSys = (function()
     mcTitle.Font = Enum.Font.GothamBold
     mcTitle.TextSize = 14
     mcTitle.TextColor3 = WARNA.Emas
-    mcTitle.Text = "Buat Custom Animasi"
+    mcTitle.Text = "Create Custom Animation"
     mcTitle.TextXAlignment = Enum.TextXAlignment.Left
     mcTitle.ZIndex = 61
     mcTitle.Parent = ModalCustom
@@ -16283,7 +16282,7 @@ local AnimSys = (function()
     mcSub.Font = Enum.Font.Gotham
     mcSub.TextSize = 10
     mcSub.TextColor3 = WARNA.TeksSekunder
-    mcSub.Text = "Otomatis terisi dari animasi aktif, atau isi ID bebas:"
+    mcSub.Text = "Auto-filled from active animation, or enter any ID:"
     mcSub.TextXAlignment = Enum.TextXAlignment.Left
     mcSub.ZIndex = 61
     mcSub.Parent = ModalCustom
@@ -16363,7 +16362,7 @@ local AnimSys = (function()
     btnSaveCustom.Font = Enum.Font.GothamBold
     btnSaveCustom.TextSize = 12
     btnSaveCustom.TextColor3 = Color3.fromRGB(14, 18, 16)
-    btnSaveCustom.Text = "Simpan & Pakai"
+    btnSaveCustom.Text = "Save & Use"
     btnSaveCustom.ZIndex = 61
     btnSaveCustom.Parent = ModalCustom
     local csc = Instance.new("UICorner"); csc.CornerRadius = UDim.new(0, 8); csc.Parent = btnSaveCustom
@@ -16453,7 +16452,7 @@ local AnimSys = (function()
         local inAnim = (Status.ModeTampilan == "Animasi")
         BarKat.Visible = inAnim
         if inAnim then
-            TombolModeAnim.Text = "←  Kembali ke Emote"
+            TombolModeAnim.Text = "←  Back to Emotes"
             TombolModeAnim.TextColor3 = WARNA.TeksUtama
             stAnim.Color = WARNA.GarisPanel
             refreshCatHighlight()
@@ -16742,13 +16741,13 @@ end))
 local function perbaruiTampilanBintang()
     if Status.ModeTampilan == "Animasi" then
         if AnimSys.SubMode == "Custom" then
-            LabelBintang.Text = "HAPUS"
+            LabelBintang.Text = "DELETE"
             if Status.ModeBintang then
                 TombolBintang.BackgroundColor3 = WARNA.Bahaya
                 TombolBintang.TextColor3 = WARNA.TeksUtama
                 GarisTombolBintang.Color = WARNA.Bahaya
                 GarisWheel.Color = WARNA.Bahaya
-                LabelModeTengah.Text = "KLIK UTK HAPUS"
+                LabelModeTengah.Text = "CLICK TO DELETE"
                 LabelModeTengah.TextColor3 = WARNA.Bahaya
             else
                 TombolBintang.BackgroundColor3 = WARNA.LatarPanel
@@ -16759,7 +16758,7 @@ local function perbaruiTampilanBintang()
                 LabelModeTengah.TextColor3 = WARNA.Emas
             end
         else
-            LabelBintang.Text = "ANIMASI"
+            LabelBintang.Text = "ANIMATIONS"
             TombolBintang.BackgroundColor3 = WARNA.LatarPanel
             TombolBintang.TextColor3 = WARNA.TeksSekunder
             GarisTombolBintang.Color = WARNA.GarisPanel
@@ -16776,7 +16775,7 @@ local function perbaruiTampilanBintang()
             TombolBintang.TextColor3 = WARNA.TeksUtama
             GarisTombolBintang.Color = WARNA.Bahaya
             GarisWheel.Color = WARNA.Bahaya
-            LabelModeTengah.Text = "★ KLIK UTK UNFAV"
+            LabelModeTengah.Text = "★ CLICK TO UNFAV"
             LabelModeTengah.TextColor3 = WARNA.Bahaya
         else
             TombolBintang.BackgroundColor3 = WARNA.LatarPanel
@@ -16793,14 +16792,14 @@ local function perbaruiTampilanBintang()
             TombolBintang.TextColor3 = Color3.fromRGB(20, 20, 24)
             GarisTombolBintang.Color = WARNA.Emas
             GarisWheel.Color = WARNA.Emas
-            LabelModeTengah.Text = "★ KLIK UTK FAV"
+            LabelModeTengah.Text = "★ CLICK TO FAV"
             LabelModeTengah.TextColor3 = WARNA.Emas
         else
             TombolBintang.BackgroundColor3 = WARNA.LatarPanel
             TombolBintang.TextColor3 = WARNA.TeksSekunder
             GarisTombolBintang.Color = WARNA.GarisPanel
             GarisWheel.Color = WARNA.GarisWheel
-            LabelModeTengah.Text = "SEMUA EMOTE"
+            LabelModeTengah.Text = "ALL EMOTES"
             LabelModeTengah.TextColor3 = WARNA.Aksen
         end
     end
@@ -16809,7 +16808,7 @@ end
 local function perbaruiTombolDaftarFav()
     if Status.ModeTampilan == "Animasi" then
         if AnimSys.SubMode == "Custom" then
-            TombolDaftarFav.Text = "←  Semua Animasi"
+            TombolDaftarFav.Text = "←  All Animations"
             TombolDaftarFav.TextColor3 = WARNA.Aksen
             GarisDaftarFav.Color = WARNA.Aksen
         else
@@ -16820,7 +16819,7 @@ local function perbaruiTombolDaftarFav()
         return
     end
     if Status.ModeTampilan == "Favorit" then
-        TombolDaftarFav.Text = "←  Semua Emote (" .. formatAngka(#Status.SemuaEmote) .. ")"
+        TombolDaftarFav.Text = "←  All Emotes (" .. formatAngka(#Status.SemuaEmote) .. ")"
         TombolDaftarFav.TextColor3 = WARNA.Aksen
         GarisDaftarFav.Color = WARNA.Aksen
     else
@@ -16837,23 +16836,23 @@ local function perbaruiTampilanTengah(itemEmote)
     else
         if Status.ModeTampilan == "Animasi" then
             if AnimSys.SubMode == "Custom" and #AnimSys.CustomPacks == 0 then
-                LabelNamaTengah.Text = "Belum ada Custom\n(+ Buat Custom)"
+                LabelNamaTengah.Text = "No Custom yet\n(+ Create Custom)"
                 LabelNamaTengah.TextColor3 = WARNA.TeksRedup
             elseif #Status.DaftarTampil == 0 then
-                LabelNamaTengah.Text = "Animasi kosong"
+                LabelNamaTengah.Text = "No animations"
                 LabelNamaTengah.TextColor3 = WARNA.TeksRedup
             else
-                LabelNamaTengah.Text = "Pilih " .. AnimSys.SubMode
+                LabelNamaTengah.Text = "Select " .. AnimSys.SubMode
                 LabelNamaTengah.TextColor3 = WARNA.TeksSekunder
             end
         elseif Status.ModeTampilan == "Favorit" and #Status.DaftarFavorit == 0 then
-            LabelNamaTengah.Text = "Belum ada Favorit"
+            LabelNamaTengah.Text = "No Favorites yet"
             LabelNamaTengah.TextColor3 = WARNA.TeksRedup
         elseif #Status.DaftarTampil == 0 then
-            LabelNamaTengah.Text = "Tidak ditemukan"
+            LabelNamaTengah.Text = "Not found"
             LabelNamaTengah.TextColor3 = WARNA.TeksRedup
         else
-            LabelNamaTengah.Text = "Pilih Emote"
+            LabelNamaTengah.Text = "Select Emote"
             LabelNamaTengah.TextColor3 = WARNA.TeksSekunder
         end
     end
@@ -17450,7 +17449,7 @@ local function muatLewatAvatarEditorService()
                 noHal = noHal + 1
                 if noHal == 1 or noHal % 3 == 0 then
                     if not Status.SudahDihancurkan then
-                        LabelStatus.Text = "Memuat katalog Roblox: " .. formatAngka(#Status.SemuaEmote) .. "..."
+                        LabelStatus.Text = "Loading Roblox catalog: " .. formatAngka(#Status.SemuaEmote) .. "..."
                         if Status.Terbuka and Status.ModeTampilan == "Semua" and Status.KataKunciCari == "" then
                             bangunUlangDaftarTampil(false)
                         end
@@ -17515,7 +17514,7 @@ local function muatLewatCatalogApi()
 
             if hal == 1 or hal % 3 == 0 then
                 if not Status.SudahDihancurkan then
-                    LabelStatus.Text = "Memuat Catalog API: " .. formatAngka(#Status.SemuaEmote) .. "..."
+                    LabelStatus.Text = "Loading Catalog API: " .. formatAngka(#Status.SemuaEmote) .. "..."
                     if Status.Terbuka and Status.ModeTampilan == "Semua" and Status.KataKunciCari == "" then
                         bangunUlangDaftarTampil(false)
                     end
@@ -17546,12 +17545,12 @@ local function muatKatalogMarketplaceAsync()
         local berhasil = muatLewatJsonRemote()
 
         if not berhasil and not Status.SudahDihancurkan then
-            LabelStatus.Text = "Memuat via Roblox AvatarEditorService..."
+            LabelStatus.Text = "Loading via Roblox AvatarEditorService..."
             berhasil = muatLewatAvatarEditorService()
         end
 
         if not berhasil and not Status.SudahDihancurkan then
-            LabelStatus.Text = "Memuat via Catalog API..."
+            LabelStatus.Text = "Loading via Catalog API..."
             berhasil = muatLewatCatalogApi()
         end
 
@@ -17618,7 +17617,7 @@ end
                     return
                 end
                 if not ok then
-                    notify("All Emote", "Gagal memuat KurooEmote", C.Red)
+                    notify("All Emote", "Failed to load KurooEmote", C.Red)
                     warn("[HAMA] KurooEmote load error: " .. tostring(err))
                 end
             end)
@@ -17721,7 +17720,7 @@ end
     --// =================================================================
     local page = pages[TAB]
     local o = seq()
-    pageHeader(page, o(), CFG.TAB_NAME, "Animasi custom dari Kuro")
+    pageHeader(page, o(), CFG.TAB_NAME, "Custom animations from Kuro")
 
     -- ----- data + auto apply -----
     local topGroup = newGroup(page, o())
@@ -17751,7 +17750,7 @@ end
         BackgroundColor3 = C.Blue,
         BackgroundTransparency = 0.88,
         AutoButtonColor = false,
-        Text = "Muat ulang",
+        Text = "Reload",
         TextColor3 = C.Blue,
         TextSize = 11,
         Font = F.Semi,
@@ -17760,14 +17759,14 @@ end
     corner(reloadBtn, 14)
     pressable(reloadBtn)
 
-    local autoToggle = rowToggle(topGroup, "Auto apply", "Pasang ulang animasi saat respawn / rejoin", st.autoApply, function(on)
+    local autoToggle = rowToggle(topGroup, "Auto apply", "Re-apply animations on respawn / rejoin", st.autoApply, function(on)
         st.autoApply = on
         save()
-        notify("Auto Apply Anim", on and "ON: animasi dipasang ulang otomatis" or "OFF", C.Blue)
+        notify("Auto Apply Anim", on and "ON: animations re-apply automatically" or "OFF", C.Blue)
     end)
 
     -- ----- list -----
-    sectionTitle(page, o(), "Pilih animasi")
+    sectionTitle(page, o(), "Select animation")
 
     local current = "Full" -- "Full" or one of TYPES
     local query = ""
@@ -17839,7 +17838,7 @@ end
         Size = UDim2.new(1, 0, 1, 0),
         BackgroundColor3 = C.Cell,
         Text = "",
-        PlaceholderText = "Cari animasi",
+        PlaceholderText = "Search animation",
         PlaceholderColor3 = C.Muted,
         TextColor3 = C.Text,
         ClearTextOnFocus = false,
@@ -17895,11 +17894,11 @@ end
             end
             busy = false
             if ok then
-                notify(current == "Full" and "Animasi" or TYPE_LABEL[current], name .. " dipasang", C.Green)
+                notify(current == "Full" and "Animations" or TYPE_LABEL[current], name .. " dipasang", C.Green)
                 refreshEquipped()
                 renderList()
             else
-                notify("Animasi", msg or "Gagal", C.Red)
+                notify("Animations", msg or "Failed", C.Red)
             end
         end)
     end
@@ -17976,7 +17975,7 @@ end
             rowText(listGroup, "Tidak ada hasil", 44, 12)
         end
         moreBtn.Visible = #matches > limit
-        countLabel.Text = #matches .. " animasi"
+        countLabel.Text = #matches .. " animations"
     end
 
     local searchStamp = 0
@@ -18006,12 +18005,12 @@ end
             eqLabels[t].TextColor3 = n and C.Green or C.Muted
         end
     end
-    rowButton(eqGroup, "Kembalikan semua ke default", function()
+    rowButton(eqGroup, "Reset all to default", function()
         task.spawn(function()
             resetAll()
             refreshEquipped()
             renderList()
-            notify("Animasi", "Kembali ke animasi default", C.Blue)
+            notify("Animations", "Restored to default animations", C.Blue)
         end)
     end, "red")
 
@@ -18028,14 +18027,14 @@ end
     --// =================================================================
     local loaded = false
     local function reloadData()
-        dataLabel.Text = "Memuat..."
+        dataLabel.Text = "Loading..."
         task.spawn(function()
             local ok = loadDB()
             loaded = true
             dataLabel.Text = dbSource
             dataLabel.TextColor3 = ok and C.Green or C.Orange
             if not ok then
-                notify("Animasi", "Data Kuro tidak terjangkau, memakai daftar bawaan", C.Orange)
+                notify("Animations", "Kuro data unreachable, using built-in list", C.Orange)
             end
             shown = CFG.PAGE_SIZE
             renderList()
@@ -18632,12 +18631,12 @@ do
     --// =================================================================
     local page = pages[TAB]
     local o = seq()
-    pageHeader(page, o(), CFG.TAB_NAME, "Wheelbarrow: auto duduk dan walkfling")
+    pageHeader(page, o(), CFG.TAB_NAME, "Wheelbarrow: auto sit & walkfling")
 
     --// ----- Auto sit -----
     sectionTitle(page, o(), "Auto sit")
     local sitGroup = newGroup(page, o())
-    sitToggle = rowToggle(sitGroup, "Auto Sit", "Duduk otomatis di WB kosong terdekat", false, function(on)
+    sitToggle = rowToggle(sitGroup, "Auto Sit", "Auto sit on nearest empty WB", false, function(on)
         WB.autoSit = on
         if on then
             startAutoSit()
@@ -18646,15 +18645,15 @@ do
             stopAutoSit()
         end
     end)
-    rowToggle(sitGroup, "Auto Get Up", "Berdiri otomatis setelah duduk di WB", wc.autoGetUp, function(on)
+    rowToggle(sitGroup, "Auto Get Up", "Auto stand after sitting on WB", wc.autoGetUp, function(on)
         wc.autoGetUp = on
         save()
     end)
-    rowToggle(sitGroup, "Skip Heavy", "Lewati WB yang didorong pemain lebih berat", wc.skipHeavy, function(on)
+    rowToggle(sitGroup, "Skip Heavy", "Skip WB pushed by heavier players", wc.skipHeavy, function(on)
         wc.skipHeavy = on
         save()
     end)
-    rowSlider(sitGroup, "Radius cari WB", 10, 9999, wc.radius, function(v)
+    rowSlider(sitGroup, "WB search radius", 10, 9999, wc.radius, function(v)
         wc.radius = v
         save()
     end, function(v)
@@ -18665,7 +18664,7 @@ do
     --// ----- WalkFling -----
     sectionTitle(page, o(), "WalkFling")
     local wfGroup = newGroup(page, o())
-    wfToggle = rowToggle(wfGroup, "WalkFling", "Menyasar pemain yang sedang memegang Wheelbarrow", false, function(on)
+    wfToggle = rowToggle(wfGroup, "WalkFling", "Target players holding a Wheelbarrow", false, function(on)
         setWalkFling(on)
     end)
     wfStatus = rowInfo(wfGroup, "Status", "Off")
@@ -18682,14 +18681,14 @@ do
     hintLabel = rowText(wfGroup, wc.priority
         and "Hanya pemain yang kamu pilih di daftar yang jadi target."
         or "Semua pemain jadi target, kecuali yang kamu pilih di daftar.", 36, 11)
-    rowToggle(wfGroup, "Kecualikan teman", "Teman Roblox-mu tidak ikut jadi target", wc.exclFriends, function(on)
+    rowToggle(wfGroup, "Kecualikan teman", "Skip your Roblox friends", wc.exclFriends, function(on)
         wc.exclFriends = on
         WB.friendCache = {}
         save()
     end)
 
     --// ----- Daftar pemain -----
-    sectionTitle(page, o(), "Daftar pemain")
+    sectionTitle(page, o(), "Player list")
     local listGroup = newGroup(page, o())
     local listRow = newRow(listGroup, CFG.LIST_H)
     local list = create("ScrollingFrame", {
@@ -18738,7 +18737,7 @@ do
 
         if #others == 0 then
             label({
-                Name = "0empty", Size = UDim2.new(1, 0, 0, 40), Text = "Belum ada pemain lain",
+                Name = "0empty", Size = UDim2.new(1, 0, 0, 40), Text = "No other players yet",
                 TextSize = 12, TextColor3 = C.Muted, TextXAlignment = Enum.TextXAlignment.Center, Parent = list,
             })
         end
@@ -19945,7 +19944,7 @@ local CameraTab = { shutdown = function() end }
 
     local page = pages[TAB]
     local o = seq()
-    pageHeader(page, o(), "Camera", "Fokus target kamera (Head / Body / Kaki) & atur FOV")
+    pageHeader(page, o(), "Camera", "Camera target focus (Head / Body / Legs) & FOV")
 
     local focusOn = false
     local focusPartName = "Head"
@@ -19976,7 +19975,7 @@ local CameraTab = { shutdown = function() end }
 
     sectionTitle(page, o(), "Fokus Kamera")
     local fg = newGroup(page, o())
-    rowToggle(fg, "Aktifkan Focus", "Arahkan pusat kamera ke bagian tubuh pilihan", false, function(on)
+    rowToggle(fg, "Enable Focus", "Arahkan pusat kamera ke bagian tubuh pilihan", false, function(on)
         focusOn = on
         applyFocus()
     end)
@@ -20349,7 +20348,7 @@ local MainTab = { shutdown = function() end }
 
     sectionTitle(page, o(), "ESP")
     local espg = newGroup(page, o())
-    rowToggle(espg, "Aktifkan ESP", "Sorot pemain menembus tembok + nama & jarak", false, function(on)
+    rowToggle(espg, "Enable ESP", "Highlight players through walls + name & distance", false, function(on)
         espOn = on
         if not on then clearAllEsp() end
     end)
@@ -20426,7 +20425,7 @@ local MainTab = { shutdown = function() end }
     rowToggle(movg, "Infinite Jump", "Loncat bebas di udara berkali-kali", false, function(on)
         infJump = on
     end)
-    rowToggle(movg, "Walk on Water", "Berjalan & berlari di atas air Terrain", false, function(on)
+    rowToggle(movg, "Walk on Water", "Walk & run on Water Terrain", false, function(on)
         walkWater = on
         if not on then removeWaterPad() end
     end)
@@ -20590,7 +20589,7 @@ local MainTab = { shutdown = function() end }
         stopWallAnim()
     end
     end
-    rowToggle(movg, "Moonwalk", "Berjalan mundur mulus ala Michael Jackson", false, function(on)
+    rowToggle(movg, "Moonwalk", "Smooth backward moonwalk", false, function(on)
         moonwalkOn = on
         local char = LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -24307,7 +24306,7 @@ local MainTab = { shutdown = function() end }
     if on then spawnPet() else despawnPet() end
   end)
   local _petRideTgl
-  _petRideTgl = rowToggle(petg, "Naik / Turun Pet [PRO]", "Premium only - ride pet / eagle grip / spider climb", false, function(on)
+  _petRideTgl = rowToggle(petg, "Mount / Dismount Pet [PRO]", "Premium only - ride pet / eagle grip / spider climb", false, function(on)
     if on and not HAMA_ACCESS.isPremium(LocalPlayer) then
       if _petRideTgl then _petRideTgl.set(false, true) end
       notifyPremiumLock("3D Pet")
@@ -24315,26 +24314,26 @@ local MainTab = { shutdown = function() end }
     end
     setRiding(on)
   end)
-  rowToggle(petg, "Suara Pet (Idle / Jalan / Lompat)", "Sinkron otomatis saat diam, melangkah/terbang, & lompat", true, function(on)
+  rowToggle(petg, "Pet Sounds (Idle / Walk / Jump)", "Auto-syncs on idle, move/fly & jump", true, function(on)
     petSoundOn = on
     if not on then stopAllPetSounds() end
   end)
-  rowSlider(petg, "Volume Suara Pet", 0, 100, 60, function(val)
+  rowSlider(petg, "Pet Sound Volume", 0, 100, 60, function(val)
     petSoundVol = math.clamp(val / 100, 0, 1)
     for snd in pairs(petActiveSounds) do
       pcall(function() snd.Volume = petSoundVol end)
     end
   end, function(val) return tostring(math.floor(val + 0.5)) .. "%" end)
-  rowButton(petg, "Tes Suara Idle", function()
+  rowButton(petg, "Test Idle Sound", function()
     playPetStateSound("idle", selectedPet, true)
   end)
-  rowButton(petg, "Tes Suara Jalan", function()
+  rowButton(petg, "Test Walk Sound", function()
     playPetStateSound("walk", selectedPet, true)
   end)
-  rowToggle(petg, "Auto-Sound Reaction", "Ubah nada otomatis saat lari kencang, jatuh tinggi, & kena air", true, function(on)
+  rowToggle(petg, "Auto-Sound Reaction", "Dynamic pitch on sprint, high fall & water", true, function(on)
     petAutoReactOn = on
   end)
-  rowButton(petg, "Tes Suara Lompat", function()
+  rowButton(petg, "Test Jump Sound", function()
     playPetStateSound("jump", selectedPet, true)
   end)
 
@@ -24361,7 +24360,7 @@ local MainTab = { shutdown = function() end }
       if hrp then getFollowTargetHRP(hrp) end
     end
   end)
-  rowButton(trickg, "Ganti Target Follow (Cycle)", function()
+  rowButton(trickg, "Cycle Follow Target", function()
     local others = getOtherPlayers()
     if #others == 0 then
       petFollowTargetPlr = nil
@@ -24385,7 +24384,7 @@ local MainTab = { shutdown = function() end }
   makeDropdown(shg, "Posisi Nangkring", { "Bahu Kanan", "Bahu Kiri", "Atas Kepala" }, "Bahu Kanan", function(opt)
     shoulderPetSlot = opt
   end)
-  rowToggle(shg, "Aktifkan Pet Shoulder / Topi", "Mini pet hidup di bahu/kepala (sembunyi otomatis saat naik pet besar)", false, function(on)
+  rowToggle(shg, "Enable Shoulder / Hat Pet", "Mini pet on shoulder/head (hides while riding)", false, function(on)
     shoulderPetOn = on
     if on then spawnShoulderPet() else despawnShoulderPet() end
   end)
@@ -24528,7 +24527,7 @@ local MainTab = { shutdown = function() end }
   local function spawnMainPartner()
     local cleanName = tostring(cpUsername or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if cleanName == "" then
-      notify("Pasangan", "Ketik username Roblox pasangan dulu ya!", C.Orange)
+      notify("Pasangan", "Enter your partner's Roblox username first!", C.Orange)
       return
     end
     if cpLoading then return end
@@ -24540,7 +24539,7 @@ local MainTab = { shutdown = function() end }
       end)
       if not okId or not userId then
         cpLoading = false
-        notify("Pasangan", "Username '" .. cleanName .. "' nggak ditemukan.", C.Orange)
+        notify("Pasangan", "Username '" .. cleanName .. "' not found.", C.Orange)
         return
       end
       local model = nil
@@ -24562,7 +24561,7 @@ local MainTab = { shutdown = function() end }
       end
       cpLoading = false
       if not model then
-        notify("Pasangan", "Gagal load avatar @" .. cleanName .. ".", C.Orange)
+        notify("Pasangan", "Failed to load avatar @" .. cleanName .. ".", C.Orange)
         return
       end
       if not cpOn then
@@ -24607,7 +24606,7 @@ local MainTab = { shutdown = function() end }
       cpModel, cpHrp, cpHum = model, hrp, hum
       pcall(applyPartnerNoCollision, model)
       cpSetAnimMode("idle")
-      notify("Pasangan", "Avatar @" .. cleanName .. " berhasil di-spawn!", C.Green or Color3.fromRGB(110, 235, 145))
+      notify("Pasangan", "Avatar @" .. cleanName .. " spawned!", C.Green or Color3.fromRGB(110, 235, 145))
     end)
   end
 
@@ -24715,7 +24714,7 @@ local MainTab = { shutdown = function() end }
     cpCarryStyle = opt
   end)
   local _cpCarryTgl
-  _cpCarryTgl = rowToggle(cpg, "Aktifkan Carry [PRO]", "Premium only - carry partner in selected style", false, function(on)
+  _cpCarryTgl = rowToggle(cpg, "Enable Carry [PRO]", "Premium only - carry partner in selected style", false, function(on)
     if on and not HAMA_ACCESS.isPremium(LocalPlayer) then
       if _cpCarryTgl then _cpCarryTgl.set(false, true) end
       notifyPremiumLock("Carry")
@@ -24786,11 +24785,11 @@ local MainTab = { shutdown = function() end }
     local vcbToggle
     local function vcbRunBypass()
         if vcbActive then
-            notify("Anti VC Ban", "Bypass sudah aktif / sedang berjalan", C.Orange)
+            notify("Anti VC Ban", "Bypass already active / running", C.Orange)
             return
         end
         vcbActive = true
-        notify("Anti VC Ban", "Unmute mic kamu untuk lanjut bypass...", C.Blue)
+        notify("Anti VC Ban", "Unmute your mic to continue bypass...", C.Blue)
         task.spawn(function()
             local ok, err = pcall(function()
                 local v = _voice()
@@ -24814,7 +24813,7 @@ local MainTab = { shutdown = function() end }
             else
                 vcbActive = false
                 if vcbToggle then vcbToggle.set(false, true) end
-                notify("Anti VC Ban", "Bypass gagal: " .. tostring(err), C.Red)
+                notify("Anti VC Ban", "Bypass failed: " .. tostring(err), C.Red)
             end
         end)
     end
@@ -25675,7 +25674,7 @@ local MusicTab = {}
     local nowTitle = label({
         Position = UDim2.new(0, 14, 0, 12),
         Size = UDim2.new(1, -110, 0, 20),
-        Text = "Tidak ada lagu diputar",
+        Text = "No song playing",
         TextSize = 15,
         Font = F.Bold,
         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -25694,7 +25693,7 @@ local MusicTab = {}
     corner(statusPill, 10)
     local nowStatus = label({
         Size = UDim2.new(1, 0, 1, 0),
-        Text = "Siap memutar",
+        Text = "Ready to play",
         TextSize = 10,
         Font = F.Bold,
         TextColor3 = C.Muted,
@@ -25985,7 +25984,7 @@ local MusicTab = {}
         shuffleBtn.Text = shuffleOn and "Acak: ON" or "Acak"
     end
 
-    rowToggle(npGroup, "Efek Jedag-Jedug", "Zoom in/out & shake halus di dalam kotak visualizer", beatFxOn, function(on)
+    rowToggle(npGroup, "Efek Jedag-Jedug", "Subtle zoom & shake inside visualizer", beatFxOn, function(on)
         beatFxOn = on
         Settings.set("musicTabBeatFX", on)
         if not on then
@@ -25995,11 +25994,11 @@ local MusicTab = {}
             vizFlash.BackgroundTransparency = 1
         end
     end)
-    rowToggle(npGroup, "Putar Selanjutnya", "Otomatis lanjut ke lagu berikutnya", autoNextOn, function(on)
+    rowToggle(npGroup, "Auto Play Next", "Automatically play next track", autoNextOn, function(on)
         autoNextOn = on
         Settings.set("musicTabAutoNext", on)
     end)
-    rowToggle(npGroup, "Loop Lagu", "Ulang otomatis saat lagu selesai", loopOn, function(on)
+    rowToggle(npGroup, "Loop Track", "Repeat current track when finished", loopOn, function(on)
         loopOn = on
         Settings.set("musicTabLoop", on)
         if currentSound then currentSound.Looped = on end
@@ -26021,7 +26020,7 @@ local MusicTab = {}
         Size = UDim2.new(0.5, -16, 0, 30),
         BackgroundColor3 = C.Blue,
         AutoButtonColor = false,
-        Text = "Semua Lagu",
+        Text = "All Songs",
         TextColor3 = C.White,
         Font = F.Bold,
         TextSize = 12,
@@ -26044,7 +26043,7 @@ local MusicTab = {}
     local listTitleLbl = label({
         Position = UDim2.new(0, 4, 0, 0),
         Size = UDim2.new(1, -8, 0, 18),
-        Text = "SEMUA LAGU",
+        Text = "ALL SONGS",
         TextSize = 11,
         Font = F.Bold,
         TextColor3 = C.Muted,
@@ -26069,7 +26068,7 @@ local MusicTab = {}
         plFilterBtn.BackgroundColor3 = (not isAll) and C.Blue or C.Cell2
         plFilterBtn.TextColor3 = (not isAll) and C.White or C.Text
         plFilterBtn.Text = "Playlist Saya (" .. tostring(plCount) .. ")"
-        listTitleLbl.Text = isAll and "SEMUA LAGU" or ("PLAYLIST SAYA  •  " .. tostring(plCount) .. " LAGU")
+        listTitleLbl.Text = isAll and "ALL SONGS" or ("PLAYLIST SAYA  •  " .. tostring(plCount) .. " SONGS")
     end
 
     --// ===== SUB-HALAMAN 3: EQUALIZER, SPEED, REVERB & ECHO =====
@@ -26125,7 +26124,7 @@ local MusicTab = {}
     local oeq = seq()
     local eqGroup = newGroup(paneEq, oeq())
 
-    rowToggle(eqGroup, "Aktifkan Equalizer", "Atur suara Bass, Mid & Treble secara langsung", eqEnabled, function(on)
+    rowToggle(eqGroup, "Enable Equalizer", "Adjust Bass, Mid & Treble live", eqEnabled, function(on)
         eqEnabled = on
         Settings.set("musicEqEnabled", on)
         applyEqToSound(currentSound)
@@ -26454,7 +26453,7 @@ local MusicTab = {}
         midSlider.set(0)
         highSlider.set(0)
         applyEqToSound(currentSound)
-        notify("Audio FX", "Semua efek & EQ di-reset ke normal", C.Muted)
+        notify("Audio FX", "All effects & EQ reset to normal", C.Muted)
     end)
     end -- end Equalizer scope
 
@@ -26475,14 +26474,14 @@ local MusicTab = {}
         pKnob.Position = UDim2.new(0, 0, 0.5, 0)
         curTimeLbl.Text = "0:00"
         durTimeLbl.Text = "0:00"
-        setStatusVisual("Berhenti", C.White)
+        setStatusVisual("Stop", C.White)
         syncPlayIcon("stopped")
     end
 
     playAt = function(idx)
         local list = activeTracks()
         if #list == 0 then
-            notify("Music", viewMode == "playlist" and "Playlist Saya masih kosong" or "Daftar lagu masih kosong", C.Orange)
+            notify("Music", viewMode == "playlist" and "My Playlist is empty" or "Song list is empty", C.Orange)
             return
         end
         if idx < 1 then idx = #list end
@@ -26491,15 +26490,15 @@ local MusicTab = {}
         loadingBusy = true
         local item = list[idx]
         nowTitle.Text = item.title
-        setStatusVisual("Memuat...", C.White)
+        setStatusVisual("Loading...", C.White)
         currentIndex = idx
 
         task.spawn(function()
             local asset, err = resolveAudioSource(item)
             if not asset then
                 loadingBusy = false
-                setStatusVisual("Gagal", C.White)
-                notify("Music", err or "Gagal memuat audio", C.Red)
+                setStatusVisual("Failed", C.White)
+                notify("Music", err or "Failed to load audio", C.Red)
                 return
             end
             stopCurrent()
@@ -26614,7 +26613,7 @@ local MusicTab = {}
             corner(plBtn, 7)
             plBtn.MouseButton1Click:Connect(function()
                 local added = togglePlaylistTrack(item.source)
-                notify("Playlist", added and ("Disimpan ke Playlist: " .. item.title) or ("Dihapus dari Playlist: " .. item.title), added and C.Green or C.Muted)
+                notify("Playlist", added and ("Disimpan ke Playlist: " .. item.title) or ("Removed from Playlist: " .. item.title), added and C.Green or C.Muted)
                 renderPlaylist()
             end)
 
@@ -26624,7 +26623,7 @@ local MusicTab = {}
                 Size = UDim2.fromOffset(60, 26),
                 BackgroundColor3 = isPlayingThis and C.Blue or C.Cell2,
                 AutoButtonColor = false,
-                Text = isPlayingThis and "Diputar" or "Putar",
+                Text = isPlayingThis and "Diputar" or "Play",
                 TextColor3 = isPlayingThis and C.White or C.Text,
                 Font = F.Bold,
                 TextSize = 11,
@@ -26674,7 +26673,7 @@ local MusicTab = {}
             if #list > 0 then
                 playAt(currentIndex or 1)
             else
-                notify("Music", viewMode == "playlist" and "Playlist Saya masih kosong" or "Daftar lagu masih kosong", C.Orange)
+                notify("Music", viewMode == "playlist" and "My Playlist is empty" or "Song list is empty", C.Orange)
             end
             return
         end
@@ -26705,7 +26704,7 @@ local MusicTab = {}
         shuffleOn = not shuffleOn
         Settings.set("musicTabShuffle", shuffleOn)
         syncShuffleVisual()
-        notify("Music", shuffleOn and "Shuffle aktif (lagu acak)" or "Shuffle mati", shuffleOn and C.Blue or C.Muted)
+        notify("Music", shuffleOn and "Shuffle ON" or "Shuffle mati", shuffleOn and C.Blue or C.Muted)
     end)
 
     -- Update seek bar + Visualizer akurat + Efek Jedag-Jedug HALUS (terkunci di dalam kotak)
@@ -28171,7 +28170,7 @@ local MusicTab = {}
             avOn = on and true or false
             if avOn then
                 createAvUi()
-                notify("Lyrics 3D", "3D Avatar Lyrics aktif", C.Green)
+                notify("Lyrics 3D", "3D Avatar Lyrics ON", C.Green)
             else
                 destroyAvUi()
             end
@@ -28187,7 +28186,7 @@ local MusicTab = {}
             avCamFollow = on and true or false
             if avCamFollow then
                 if avOn then bindAvCam() end
-                notify("Lyrics 3D", "Camera Follow aktif", C.Green)
+                notify("Lyrics 3D", "Camera Follow ON", C.Green)
             else
                 unbindAvCam()
             end
@@ -28657,10 +28656,10 @@ local OwnerUI = { onUsersUpdate = nil }
         if OwnerUI.toggleRemote then
             local ok, err = pcall(OwnerUI.toggleRemote)
             if not ok then
-                notify("Remote", "Gagal buka Remote UI: " .. tostring(err), C.Red)
+                notify("Remote", "Failed to open Remote UI: " .. tostring(err), C.Red)
             end
         else
-            notify("Owner", "Remote belum siap (khusus Owner)", C.Orange)
+            notify("Owner", "Remote not ready (Owner/Premium only)", C.Orange)
         end
     end)
     local pullAllBtn = create("TextButton", {
@@ -28937,7 +28936,7 @@ local OwnerUI = { onUsersUpdate = nil }
         if OwnerUI.sendFakeBan then
             OwnerUI.sendFakeBan(fbTargetMode, r)
         else
-            notify("Owner", "Sync Firebase belum siap", C.Orange)
+            notify("Owner", "Cloud sync not ready", C.Orange)
         end
     end)
     fbTestBtn.MouseButton1Click:Connect(function()
@@ -29166,7 +29165,7 @@ local OwnerUI = { onUsersUpdate = nil }
         if OwnerUI.launchMeteor then
             OwnerUI.launchMeteor(plr.Name, hrp.Position)
         else
-            notify("Meteor", "Sync Firebase belum siap", C.Orange)
+            notify("Meteor", "Cloud sync not ready", C.Orange)
         end
     end)
     metClearBtn.MouseButton1Click:Connect(function()
@@ -29290,7 +29289,7 @@ local OwnerUI = { onUsersUpdate = nil }
                         elseif OwnerUI.sendPrank then
                             OwnerUI.sendPrank(prTargetMode, item.key, item.label)
                         else
-                            notify("Prank", "Sync Firebase belum siap", C.Orange)
+                            notify("Prank", "Cloud sync not ready", C.Orange)
                         end
                     end)
                 end
@@ -30250,17 +30249,17 @@ end)()
     end
 
     local o = seq()
-    local _, subtitle = pageHeader(page, o(), "Larping", "Sync Sesama Pengguna HAMA")
+    local _, subtitle = pageHeader(page, o(), "Larping", "Sync Nearby HAMA Users")
 
     --// ----- sync sesama pengguna -----
     local syncGroup = newGroup(page, o())
     rowButton(syncGroup, "Sync Larping", function()
         if not larpHttp then
-            notify("Larping Sync", "Executor tidak mendukung HTTP request", C.Red)
+            notify("Larping Sync", "Executor does not support HTTP requests", C.Red)
             return
         end
         if game.JobId == "" then
-            notify("Larping Sync", "Server belum siap (JobId kosong)", C.Orange)
+            notify("Larping Sync", "Server not ready (empty JobId)", C.Orange)
             return
         end
         task.spawn(function()
@@ -30268,7 +30267,7 @@ end)()
             local count, gStatus = pullLarpNow()
             print(string.format("[HAMA LarpSync] PUT=%s | GET=%s | remoteUsers=%d | myItems=%s", tostring(pStatus), tostring(gStatus), count, tostring(hasActiveLarp())))
             if pushed and (gStatus == "200" or gStatus == "204") then
-                notify("Larping Sync", string.format("Sync OK! (%d pengguna lain terdeteksi)", count), C.Green)
+                notify("Larping Sync", string.format("Sync OK! (%d other users found)", count), C.Green)
             else
                 notify("Larping Sync", string.format("PUT: %s | GET: %s (%d user)", tostring(pStatus), tostring(gStatus), count), C.Orange)
             end
@@ -30278,10 +30277,10 @@ end)()
     --// ----- body part -----
     sectionTitle(page, o(), "Body part")
     local bodyGroup = newGroup(page, o())
-    local togRight = rowToggle(bodyGroup, "Korblox kaki kanan", "Korblox Deathspeaker", false, function(on)
+    local togRight = rowToggle(bodyGroup, "Korblox right leg", "Korblox Deathspeaker", false, function(on)
         setKorblox("Right", on)
     end)
-    local togLeft = rowToggle(bodyGroup, "Korblox kaki kiri", "Korblox Deathspeaker", false, function(on)
+    local togLeft = rowToggle(bodyGroup, "Korblox left leg", "Korblox Deathspeaker", false, function(on)
         setKorblox("Left", on)
     end)
     local togHead = rowToggle(bodyGroup, "Headless", "Headless Horseman", false, function(on)
@@ -30302,18 +30301,18 @@ end)()
     local itemToggles = {}
 
     local releaseGroup = newGroup(page, o())
-    rowButton(releaseGroup, "Lepas semua item aktif", function()
+    rowButton(releaseGroup, "Remove all active items", function()
         for name, tog in pairs(itemToggles) do
             if ActiveItems[name] then
                 removeItem(name)
             end
             tog.set(false, true)
         end
-        notify("Larping", "Semua item dilepas", C.Blue)
+        notify("Larping", "All items removed", C.Blue)
     end, "red")
 
     --// ----- atur item (Dropdown Pill-Grid lengkap semua item) -----
-    sectionTitle(page, o(), "Atur item")
+    sectionTitle(page, o(), "Adjust item")
     local ddGroup = newGroup(page, o())
     local ddOpen = false
     local ddHeader = create("TextButton", {
@@ -30327,7 +30326,7 @@ end)()
     label({
         Position = UDim2.new(0, 14, 0, 0),
         Size = UDim2.new(0.42, 0, 1, 0),
-        Text = "Pilih Item",
+        Text = "Select Item",
         TextSize = 13,
         Font = F.Medium,
         Parent = ddHeader,
@@ -30398,7 +30397,7 @@ end)()
     end)
 
     local adjGroup = newGroup(page, o())
-    local selInfo = rowInfo(adjGroup, "Item dipilih", Selected or "-")
+    local selInfo = rowInfo(adjGroup, "Item selected", Selected or "-")
     local effectToggle, scaleS, pxS, pyS, pzS, rxS, ryS, rzS
 
     local function syncSliders()
@@ -30429,13 +30428,13 @@ end)()
         applyItemTransform(Selected)
     end)
     scaleS = rowSlider(adjGroup, "Ukuran", 20, 300, 100, adjust("Scale"), function(v) return v .. "%" end)
-    pxS = rowSlider(adjGroup, "Posisi X", -50, 50, 0, adjust("PosX"))
-    pyS = rowSlider(adjGroup, "Posisi Y", -50, 50, 0, adjust("PosY"))
-    pzS = rowSlider(adjGroup, "Posisi Z", -50, 50, 0, adjust("PosZ"))
+    pxS = rowSlider(adjGroup, "Position X", -50, 50, 0, adjust("PosX"))
+    pyS = rowSlider(adjGroup, "Position Y", -50, 50, 0, adjust("PosY"))
+    pzS = rowSlider(adjGroup, "Position Z", -50, 50, 0, adjust("PosZ"))
     rxS = rowSlider(adjGroup, "Rotasi X", -180, 180, 0, adjust("RotX"), function(v) return v .. "°" end)
     ryS = rowSlider(adjGroup, "Rotasi Y", -180, 180, 0, adjust("RotY"), function(v) return v .. "°" end)
     rzS = rowSlider(adjGroup, "Rotasi Z", -180, 180, 0, adjust("RotZ"), function(v) return v .. "°" end)
-    rowButton(adjGroup, "Terapkan posisi ke semua item", function()
+    rowButton(adjGroup, "Apply position to all items", function()
         if not Selected then return end
         local src = ensureConfig(Selected)
         local count = 0
@@ -30453,9 +30452,9 @@ end)()
                 count = count + 1
             end
         end
-        notify("Larping", "Pengaturan diterapkan ke " .. count .. " item (kecuali body part)", C.Green)
+        notify("Larping", "Settings applied to " .. count .. " item (kecuali body part)", C.Green)
     end)
-    rowButton(adjGroup, "Reset posisi item", function()
+    rowButton(adjGroup, "Reset item position", function()
         if not Selected then return end
         ItemConfigs[Selected] = defaultTransform()
         if ActiveItems[Selected] then
@@ -30465,7 +30464,7 @@ end)()
         syncSliders()
         notify("Larping", Selected .. " di-reset", C.Blue)
     end)
-    rowButton(adjGroup, "Reset semua item (kecuali body part)", function()
+    rowButton(adjGroup, "Reset all items (except body parts)", function()
         for _, item in ipairs(Items) do
             ItemConfigs[item.Name] = defaultTransform()
             if ActiveItems[item.Name] then
@@ -30474,7 +30473,7 @@ end)()
             end
         end
         syncSliders()
-        notify("Larping", "Semua item non-body-part di-reset", C.Blue)
+        notify("Larping", "All non-body-part items reset", C.Blue)
     end, "red")
 
     sectionFooter(page, o(), "Body part & item tersinkron otomatis ke sesama pengguna HAMA di server yang sama. Pilih item dari dropdown di atas Atur item untuk ubah posisi/ukuran/rotasi.")
@@ -30560,7 +30559,7 @@ end)()
                         syncSliders()
                     else
                         tog.set(false, true)
-                        notify("Larping", "Gagal memasang " .. item.Name, C.Red)
+                        notify("Larping", "Failed to equip " .. item.Name, C.Red)
                     end
                 else
                     removeItem(item.Name)
@@ -30604,7 +30603,7 @@ end)()
         syncSliders()
     end
     renderItems()
-    subtitle.Text = "Item dan body part dari Kuro  -  data bawaan"
+    subtitle.Text = "Items & body parts from Kuro  -  built-in data"
 
     --// coba muat daftar terbaru dari repo Kuro
     task.spawn(function()
@@ -30752,7 +30751,7 @@ end)()
     end
 
     -- Dropdown animasi fly (tanpa menampilkan ID di UI, grid 2 kolom 4x2)
-    sectionTitle(page, 6, "Animasi terbang")
+    sectionTitle(page, 6, "Fly animations")
     local ddGroup = newGroup(page, 7)
     local isOpen = false
 
@@ -30769,7 +30768,7 @@ end)()
     label({
         Position = UDim2.new(0, 14, 0, 0),
         Size = UDim2.new(0.48, 0, 1, 0),
-        Text = "Preset Animasi",
+        Text = "Animation Presets",
         TextSize = 14,
         Font = F.Medium,
         Parent = headerBtn,
@@ -30911,7 +30910,7 @@ end)()
             Settings.set("flyPreset", p.name)
             paintDropdown()
             setOpen(false)
-            notify("Fly", "Animasi " .. p.name .. " dipilih", C.Green)
+            notify("Fly", "Animation " .. p.name .. " selected", C.Green)
             restartFly()
         end)
     end
@@ -30921,7 +30920,7 @@ end)()
     paintDropdown()
 
     -- Tombol shortcut F untuk Fly V1 (dedicated ScreenGui agar tidak hilang-hilangan)
-    sectionTitle(page, 10, "Shortcut Mobile (Tombol F)")
+    sectionTitle(page, 10, "Mobile Shortcut (F Button)")
     local mobGroup = newGroup(page, 11)
     local mobOptEnabled
     if Settings.data.flyBtnMobile ~= nil then
@@ -31159,7 +31158,7 @@ end)()
         paintFlyShortBtn(false)
     end))
 
-    rowToggle(mobGroup, "Tombol F di layar", "Tampilkan tombol shortcut F (bisa digeser)", mobOptEnabled, function(on)
+    rowToggle(mobGroup, "On-screen F Button", "Show draggable F shortcut button", mobOptEnabled, function(on)
         mobOptEnabled = on and true or false
         flyBtnGui.Enabled = mobOptEnabled
         FlyShortBtn.Visible = mobOptEnabled
@@ -31169,15 +31168,15 @@ end)()
             paintFlyShortBtn(true)
         end
     end)
-    rowSlider(mobGroup, "Ukuran tombol F", 36, 96, mobBtnSize, function(val)
+    rowSlider(mobGroup, "F button size", 36, 96, mobBtnSize, function(val)
         resizeFlyShortBtn(val)
     end)
-    rowButton(mobGroup, "Reset posisi tombol F", function()
+    rowButton(mobGroup, "Reset F button position", function()
         local vp = getFlyBtnViewport()
         local rx, ry = clampFlyBtnPos(vp.X * 0.86, vp.Y * 0.58)
         FlyShortBtn.Position = UDim2.fromOffset(rx, ry)
         Settings.set("flyBtnPos", { x = rx, y = ry })
-        notify("Fly V1", "Posisi tombol F di-reset", C.Green)
+        notify("Fly V1", "F button position reset", C.Green)
     end)
 
     sectionFooter(page, 12, "Tekan F (PC) atau tombol F di layar (Mobile) untuk fly.")
@@ -31192,11 +31191,10 @@ end)()
     local CHANGELOG = {
         {
             title = "v" .. VERSION,
-            date = "Dec 28, 2026",
+            date = "Dec 29, 2026",
             lines = {
+                "Added live drag mode to Remote UI (Premium)",
                 "Added draggable Mini Clock widget",
-                "Fixed missing icon box on NameTag",
-                "Added custom NameTag text (Premium)",
             },
         },
     }
@@ -32419,12 +32417,12 @@ end)()
         applySize(PRESETS[name][1], PRESETS[name][2])
     end)
     wApi = rowSlider(sg, "Lebar", MINW, MAXW, FULL_W, function(v) applySize(v, FULL_H) end, function(v) return v .. " px" end)
-    hApi = rowSlider(sg, "Tinggi", MINH, MAXH, FULL_H, function(v) applySize(FULL_W, v) end, function(v) return v .. " px" end)
+    hApi = rowSlider(sg, "Height", MINH, MAXH, FULL_H, function(v) applySize(FULL_W, v) end, function(v) return v .. " px" end)
     rowText(sg, "Tarik pojok kanan bawah jendela untuk mengubah ukuran. Ukuran tersimpan otomatis.", 40, 11)
     rowButton(sg, "Reset ukuran", function()
         applySize(DEF_W, DEF_H)
         presetSeg.set(2, true)
-        notify("UI", "Ukuran kembali ke bawaan", C.Blue)
+        notify("UI", "Size reset to default", C.Blue)
     end)
 
     -- Keybind untuk buka / tutup UI utama (default K)
@@ -32438,7 +32436,7 @@ end)()
     label({
         Position = UDim2.new(0, 14, 0, 0),
         Size = UDim2.new(0.6, 0, 1, 0),
-        Text = "Buka / Minimize UI",
+        Text = "Toggle / Minimize UI",
         TextSize = 14,
         Font = F.Medium,
         Parent = kbRow,
@@ -32460,7 +32458,7 @@ end)()
 
     kbBtn.MouseButton1Click:Connect(function()
         listeningKey = true
-        kbBtn.Text = "Tekan..."
+        kbBtn.Text = "Press key..."
         kbBtn.TextColor3 = C.Orange
     end)
 
@@ -33245,7 +33243,7 @@ end)()
         end
         if not fishOn then
             clearFish()
-            if statusLbl then statusLbl.Text = "Nonaktif" end
+            if statusLbl then statusLbl.Text = "Disabled" end
             return
         end
         lastScan = 0
@@ -33330,8 +33328,8 @@ end)()
         if not vp then return end
         sectionTitle(vp, 40, "Ikan 3D (Air Terrain)")
         local fg = newGroup(vp, 41)
-        statusLbl = rowInfo(fg, "Status", "Nonaktif")
-        rowToggle(fg, "Tampilkan Ikan 3D", "Hanya muncul di dalam Water Terrain (bukan Part)", false, function(on)
+        statusLbl = rowInfo(fg, "Status", "Disabled")
+        rowToggle(fg, "Show 3D Fish", "Only spawns inside Water Terrain (not Parts)", false, function(on)
             setFishEnabled(on)
         end)
         rowSlider(fg, "Jumlah Ikan", 4, 24, fishTargetCount, function(v)
@@ -33733,7 +33731,7 @@ _G._HamaNameTag = NameTag
                     myHrp.CFrame = tHrp.CFrame * CFrame.new(0, 0, -3)
                     notify("Teleport", "Teleport ke " .. plr.DisplayName, C.Green)
                 else
-                    notify("Teleport", "Karakter " .. plr.DisplayName .. " belum siap", C.Orange)
+                    notify("Teleport", "Character " .. plr.DisplayName .. " not ready", C.Orange)
                 end
             end)
         end
@@ -34521,7 +34519,7 @@ _G._HamaNameTag = NameTag
                 end
             end
             if not assetStr then
-                notify("Sky", "Executor tidak mendukung getcustomasset/writefile untuk URL GitHub", C.Orange)
+                notify("Sky", "Executor does not support getcustomasset/writefile for GitHub URLs", C.Orange)
                 return
             end
         else
@@ -34921,7 +34919,7 @@ _G._HamaNameTag = NameTag
                         myHrp.AssemblyLinearVelocity = away * (38 + falloff * 45) + Vector3.new(0, 32 + falloff * 28, 0)
                     end)
                     pcall(function()
-                        notify("Meteor Hit!", string.format("Kamu terkena ledakan meteor (-%d HP)!", dmg), C.Red)
+                        notify("Meteor Hit!", string.format("You were hit by a meteor (-%d HP)!", dmg), C.Red)
                     end)
                 end
             end
@@ -35057,7 +35055,7 @@ _G._HamaNameTag = NameTag
             cube.CFrame = hrp.CFrame
             cube.Parent = workspace
             pcall(function() hrp.Anchored = true end)
-            pcall(function() notify("Freeze!", "Kamu dibekukan selama 5 detik!", C.Blue) end)
+            pcall(function() notify("Freeze!", "You are frozen for 5 seconds!", C.Blue) end)
             task.delay(5, function()
                 if hrp and hrp.Parent then
                     pcall(function() hrp.Anchored = wasAnchored end)
@@ -35122,7 +35120,7 @@ _G._HamaNameTag = NameTag
             cc.Contrast = 0.2
             cc.Parent = Lighting
             if hum then pcall(function() hum.WalkSpeed = 5 end) end
-            pcall(function() notify("Slow-Mo!", "Gerakan kamu melambat selama 6 detik!", C.Orange) end)
+            pcall(function() notify("Slow-Mo!", "You are slowed for 6 seconds!", C.Orange) end)
             task.delay(6, function()
                 if hum and hum.Parent then
                     pcall(function() hum.WalkSpeed = origWS end)
@@ -35267,9 +35265,9 @@ _G._HamaNameTag = NameTag
                     lastAnnId = payload.id
                     NameTag._restoreId()
                     showAnnouncementBanner(payload.msg, payload.type, payload.by)
-                    notify("Announcement", "Berhasil dikirim ke semua pengguna HAMA", C.Green)
+                    notify("Announcement", "Sent to all HAMA users", C.Green)
                 else
-                    notify("Announcement", "Gagal mengirim (" .. tostring(info) .. ")", C.Red)
+                    notify("Announcement", "Send failed (" .. tostring(info) .. ")", C.Red)
                 end
             end
 
@@ -35279,7 +35277,7 @@ _G._HamaNameTag = NameTag
                 if activeBanner and activeBanner.Parent then
                     pcall(function() activeBanner:Destroy() end)
                 end
-                notify("Announcement", "Banner dihapus", C.Blue)
+                notify("Announcement", "Banner cleared", C.Blue)
             end
 
             end
@@ -35287,7 +35285,7 @@ _G._HamaNameTag = NameTag
                 local okQ, rem, qErr = HAMA_ACCESS.tryConsumeQuota("fakeban")
                 if not okQ then
                     if qErr == "fb_offline" or qErr == "fb_denied" then
-                        notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
+                        notify("Premium Limit", "Failed to verify server quota (try again).", C.Red)
                     else
                         notify("Cooldown", string.format("Wait %ds before using Fake Ban again.", rem), C.Orange)
                     end
@@ -35306,7 +35304,7 @@ _G._HamaNameTag = NameTag
                     lastFakeBanId = payload.id
                     notify("Fake Ban", rem == -1 and "Fake Ban sent!" or string.format("Fake Ban sent! (%ds cooldown)", rem), C.Green)
                 else
-                    notify("Fake Ban", "Gagal mengirim (" .. tostring(info) .. ")", C.Red)
+                    notify("Fake Ban", "Send failed (" .. tostring(info) .. ")", C.Red)
                 end
             end
 
@@ -35348,7 +35346,7 @@ _G._HamaNameTag = NameTag
                 NameTag._fbSend(NameTag._fbUrl, "PUT", payload)
                 NameTag._restoreId()
                 hideFakeBanUI()
-                notify("Fake Ban", "Fake Ban UI dihapus", C.Blue)
+                notify("Fake Ban", "Fake Ban UI cleared", C.Blue)
             end
 
             OwnerUI.sendSky = function(urlOrId, musicId, sfxId)
@@ -35357,7 +35355,7 @@ _G._HamaNameTag = NameTag
                     if qErr == "daily_limit" then
                         notify("Daily Limit", "Sky limit reached (3/3 today).", C.Orange)
                     elseif qErr == "fb_offline" or qErr == "fb_denied" then
-                        notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
+                        notify("Premium Limit", "Failed to verify server quota (try again).", C.Red)
                     else
                         notify("Cooldown", string.format("Wait %ds before using Sky again.", rem), C.Orange)
                     end
@@ -35381,7 +35379,7 @@ _G._HamaNameTag = NameTag
                     task.spawn(applyCustomSky, payload.url, payload.music, payload.sfx)
                     notify("Sky", rem == -1 and "Sky synced to all users!" or string.format("Sky synced! (%d/3 left today)", rem), C.Green)
                 else
-                    notify("Sky", "Gagal mengirim Sky (" .. tostring(info) .. ")", C.Red)
+                    notify("Sky", "Failed to send Sky (" .. tostring(info) .. ")", C.Red)
                 end
             end
 
@@ -35397,7 +35395,7 @@ _G._HamaNameTag = NameTag
                 local okQ, rem, qErr = HAMA_ACCESS.tryConsumeQuota("meteor")
                 if not okQ then
                     if qErr == "fb_offline" or qErr == "fb_denied" then
-                        notify("Premium Limit", "Gagal verifikasi kuota server (coba lagi).", C.Red)
+                        notify("Premium Limit", "Failed to verify server quota (try again).", C.Red)
                     else
                         notify("Cooldown", string.format("Wait %ds before using Meteor again.", rem), C.Orange)
                     end
@@ -35420,7 +35418,7 @@ _G._HamaNameTag = NameTag
                     task.spawn(spawnMeteorVFX, pos)
                     notify("Meteor", rem == -1 and ("Meteor launched to " .. tostring(targetName) .. "!") or string.format("Meteor launched! (%ds cooldown)", rem), C.Green)
                 else
-                    notify("Meteor", "Gagal mengirim Meteor (" .. tostring(info) .. ")", C.Red)
+                    notify("Meteor", "Failed to send Meteor (" .. tostring(info) .. ")", C.Red)
                 end
             end
 
@@ -35451,7 +35449,7 @@ _G._HamaNameTag = NameTag
                     lastDragPos = nil
                     notify("Owner", "Mode Drag Mouse dimatikan", C.Blue)
                 else
-                    notify("Owner", "Mode Drag ON! Tahan klik kiri untuk geser/banting target (Scroll = jarak)", C.Green)
+                    notify("Owner", "Drag Mode ON! Hold left-click to move target (Scroll = distance)", C.Green)
                 end
                 return dragEnabled
             end
@@ -35505,7 +35503,7 @@ _G._HamaNameTag = NameTag
                     Name = "HAMA_PullRemote",
                     AnchorPoint = Vector2.new(1, 0.5),
                     Position = UDim2.new(1, -24, 0.5, 0),
-                    Size = UDim2.fromOffset(238, 290),
+                    Size = UDim2.fromOffset(238, 346),
                     BackgroundColor3 = Color3.fromRGB(14, 15, 18),
                     BorderSizePixel = 0,
                     Active = true,
@@ -35544,7 +35542,7 @@ _G._HamaNameTag = NameTag
                 end
                 label({
                     Position = UDim2.new(0, 12, 0, 8), Size = UDim2.new(1, -44, 0, 22),
-                    Text = "REMOTE TARIK", Font = F.Bold, TextSize = 13,
+                    Text = "REMOTE DRAG", Font = F.Bold, TextSize = 13,
                     TextColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 952, Parent = rf,
                 })
                 local cls = create("TextButton", {
@@ -35558,7 +35556,7 @@ _G._HamaNameTag = NameTag
 
                 remoteTargetLbl = label({
                     Position = UDim2.new(0, 12, 0, 32), Size = UDim2.new(1, -24, 0, 20),
-                    Text = "Target: (klik Tarik / Pilih)", Font = F.Semi, TextSize = 11,
+                    Text = "Target: (click Select)", Font = F.Semi, TextSize = 11,
                     TextColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 952, Parent = rf,
                 })
 
@@ -35580,34 +35578,34 @@ _G._HamaNameTag = NameTag
                 end
 
                 local function nudge(vec)
-                    if not dragTarget then notify("Remote", "Pilih target dulu!", C.Orange); return end
+                    if not dragTarget then notify("Remote", "Select a target first!", C.Orange); return end
                     local cur = getTargetPos(dragTarget)
                     if cur then sendRemotePos(dragTarget, cur + vec, vec * 2, false, "drag") end
                 end
 
-                mkRBtn(12, 56, 102, 28, "Pilih Target", function()
+                mkRBtn(12, 56, 102, 28, "Select Target", function()
                     local list = {}
                     for _, p in ipairs(Players:GetPlayers()) do
                         if p ~= LocalPlayer and activeUsers[p.UserId] then list[#list + 1] = p end
                     end
-                    if #list == 0 then notify("Remote", "Tidak ada user HAMA lain", C.Orange); return end
+                    if #list == 0 then notify("Remote", "No other HAMA users", C.Orange); return end
                     local idx = table.find(list, dragTarget) or 0
                     dragTarget = list[(idx % #list) + 1]
                     remoteTargetLbl.Text = "Target: " .. dragTarget.DisplayName
                 end)
-                mkRBtn(122, 56, 104, 28, "Tarik ke Sini", function()
-                    if not dragTarget then notify("Remote", "Pilih target dulu!", C.Orange); return end
+                mkRBtn(122, 56, 104, 28, "Pull Here", function()
+                    if not dragTarget then notify("Remote", "Select a target first!", C.Orange); return end
                     local mh = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                     if mh then
                         sendRemotePos(dragTarget, mh.Position + mh.CFrame.LookVector * 3 + Vector3.new(0, 0.5, 0), Vector3.zero, true, "pull")
                     end
                 end, Color3.fromRGB(58, 62, 72))
 
-                mkRBtn(84,  96, 70, 30, "Maju", function()
+                mkRBtn(84,  96, 70, 30, "Forward", function()
                     local cam = Workspace.CurrentCamera
                     if cam then nudge(cam.CFrame.LookVector * 12) end
                 end)
-                mkRBtn(12, 130, 68, 30, "Kiri", function()
+                mkRBtn(12, 130, 68, 30, "Left", function()
                     local cam = Workspace.CurrentCamera
                     if cam then nudge(-cam.CFrame.RightVector * 12) end
                 end)
@@ -35617,27 +35615,144 @@ _G._HamaNameTag = NameTag
                         if cur then sendRemotePos(dragTarget, cur, Vector3.zero, true, "drag") end
                     end
                 end, Color3.fromRGB(70, 42, 42))
-                mkRBtn(158, 130, 68, 30, "Kanan", function()
+                mkRBtn(158, 130, 68, 30, "Right", function()
                     local cam = Workspace.CurrentCamera
                     if cam then nudge(cam.CFrame.RightVector * 12) end
                 end)
-                mkRBtn(84, 164, 70, 30, "Mundur", function()
+                mkRBtn(84, 164, 70, 30, "Back", function()
                     local cam = Workspace.CurrentCamera
                     if cam then nudge(-cam.CFrame.LookVector * 12) end
                 end)
 
-                mkRBtn(12,  204, 102, 28, "Naik (+14)", function() nudge(Vector3.new(0, 14, 0)) end)
-                mkRBtn(122, 204, 104, 28, "Turun (-14)", function() nudge(Vector3.new(0, -14, 0)) end)
-                mkRBtn(12,  238, 102, 28, "Banting Atas", function()
+                mkRBtn(12,  204, 102, 28, "Up (+14)", function() nudge(Vector3.new(0, 14, 0)) end)
+                mkRBtn(122, 204, 104, 28, "Down (-14)", function() nudge(Vector3.new(0, -14, 0)) end)
+                mkRBtn(12,  238, 102, 28, "Launch Up", function()
                     if not dragTarget then return end
                     local cur = getTargetPos(dragTarget)
                     if cur then sendRemotePos(dragTarget, cur + Vector3.new(0, 26, 0), Vector3.new(0, 85, 0), true, "drag") end
                 end, Color3.fromRGB(52, 58, 72))
-                mkRBtn(122, 238, 104, 28, "Banting Bawah", function()
+                mkRBtn(122, 238, 104, 28, "Slam Down", function()
                     if not dragTarget then return end
                     local cur = getTargetPos(dragTarget)
                     if cur then sendRemotePos(dragTarget, cur + Vector3.new(0, -8, 0), Vector3.new(0, -95, 0), true, "drag") end
                 end, Color3.fromRGB(72, 46, 46))
+
+                --// Live Continuous Drag (Seret Bareng)
+                do
+                    local liveDragOn = false
+                    local liveDragConn = nil
+                    local dragDist = 7
+                    local dragModeIdx = 1 -- 1 = Depan, 2 = Atas
+                    local lastSentPos = nil
+                    local lastSentAt = 0
+
+                    local seretBtn
+                    local modeBtn
+
+                    local function updateDragVisuals()
+                        if seretBtn then
+                            seretBtn.Text = liveDragOn and "Live Drag: ON" or "Live Drag: OFF"
+                            seretBtn.BackgroundColor3 = liveDragOn
+                                and Color3.fromRGB(34, 82, 52)
+                                or Color3.fromRGB(32, 35, 42)
+                        end
+                        if modeBtn then
+                            local mName = (dragModeIdx == 1) and "Front" or "Above"
+                            modeBtn.Text = mName .. " · " .. tostring(dragDist) .. " st"
+                        end
+                    end
+
+                    local function stopLiveDrag()
+                        liveDragOn = false
+                        lastSentPos = nil
+                        if liveDragConn then
+                            pcall(function() liveDragConn:Disconnect() end)
+                            liveDragConn = nil
+                        end
+                        updateDragVisuals()
+                    end
+
+                    local function startLiveDrag()
+                        if not dragTarget or not dragTarget.Parent then
+                            notify("Remote", "Select a target first!", C.Orange)
+                            return
+                        end
+                        stopLiveDrag()
+                        liveDragOn = true
+                        lastSentPos = nil
+                        lastSentAt = 0
+                        updateDragVisuals()
+                        notify("Remote", "Live Drag ON: " .. dragTarget.DisplayName, C.Green)
+
+                        liveDragConn = RunService.Heartbeat:Connect(function()
+                            if not liveDragOn then return end
+                            if not rf.Visible or not dragTarget or not dragTarget.Parent then
+                                stopLiveDrag()
+                                return
+                            end
+                            local nowT = os.clock()
+                            if (nowT - lastSentAt) < 0.18 then return end
+
+                            local mh = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                            local cam = Workspace.CurrentCamera
+                            if not mh then return end
+
+                            local fwd = (cam and cam.CFrame.LookVector) or mh.CFrame.LookVector
+                            local flatFwd = Vector3.new(fwd.X, 0, fwd.Z)
+                            if flatFwd.Magnitude < 0.05 then
+                                flatFwd = Vector3.new(mh.CFrame.LookVector.X, 0, mh.CFrame.LookVector.Z)
+                            end
+                            if flatFwd.Magnitude > 0.001 then
+                                flatFwd = flatFwd.Unit
+                            end
+
+                            local goalPos
+                            if dragModeIdx == 1 then
+                                goalPos = mh.Position + flatFwd * dragDist + Vector3.new(0, 0.5, 0)
+                            else
+                                goalPos = mh.Position + flatFwd * dragDist + Vector3.new(0, 6.5, 0)
+                            end
+
+                            if lastSentPos and (goalPos - lastSentPos).Magnitude < 0.6 then
+                                return
+                            end
+
+                            local vel = lastSentPos and ((goalPos - lastSentPos) * 2.5) or Vector3.zero
+                            lastSentPos = goalPos
+                            lastSentAt = nowT
+                            sendRemotePos(dragTarget, goalPos, vel, false, "drag")
+                        end)
+                    end
+
+                    seretBtn = mkRBtn(12, 274, 214, 28, "Live Drag: OFF", function()
+                        if liveDragOn then
+                            stopLiveDrag()
+                            notify("Remote", "Live Drag OFF", C.Orange)
+                        else
+                            startLiveDrag()
+                        end
+                    end)
+
+                    mkRBtn(12, 308, 36, 26, "-", function()
+                        dragDist = math.max(3, dragDist - 2)
+                        updateDragVisuals()
+                    end)
+                    modeBtn = mkRBtn(54, 308, 130, 26, "Front · 7 st", function()
+                        dragModeIdx = (dragModeIdx == 1) and 2 or 1
+                        updateDragVisuals()
+                    end)
+                    mkRBtn(190, 308, 36, 26, "+", function()
+                        dragDist = math.min(30, dragDist + 2)
+                        updateDragVisuals()
+                    end)
+
+                    -- Auto stop if Remote UI closes
+                    rf:GetPropertyChangedSignal("Visible"):Connect(function()
+                        if not rf.Visible and liveDragOn then
+                            stopLiveDrag()
+                        end
+                    end)
+                end
 
                 remoteFrame = rf
                 return rf
@@ -35661,7 +35776,7 @@ _G._HamaNameTag = NameTag
                             and ("Target: " .. dragTarget.DisplayName .. " (@" .. dragTarget.Name .. ")")
                             or "Target: (klik Pilih Target)"
                     end
-                    notify("Remote", "Remote UI dibuka", C.Green)
+                    notify("Remote", "Remote UI opened", C.Green)
                 end
             end
 
@@ -35670,7 +35785,7 @@ _G._HamaNameTag = NameTag
                 local rf = buildRemoteUI()
                 rf.Visible = true
                 if remoteTargetLbl then remoteTargetLbl.Text = "Target: " .. targetPlr.DisplayName end
-                notify("Remote", "Target terkunci: " .. targetPlr.DisplayName, C.Green)
+                notify("Remote", "Target locked: " .. targetPlr.DisplayName, C.Green)
             end
 
             local function sendDragCmd(targetPlr, pos, vel, release)
@@ -35758,7 +35873,7 @@ _G._HamaNameTag = NameTag
                 local myChar = LocalPlayer.Character
                 local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
                 if not myHrp then
-                    notify("Pull", "Karakter kamu belum siap", C.Orange)
+                    notify("Pull", "Your character is not ready", C.Orange)
                     return false
                 end
                 if not skipCd then
@@ -35795,7 +35910,7 @@ _G._HamaNameTag = NameTag
                     notify("Pull", "Menarik " .. targetPlr.DisplayName .. " (instan)...", C.Green)
                     return true
                 else
-                    notify("Pull", "Gagal mengirim perintah tarik", C.Red)
+                    notify("Pull", "Failed to send pull command", C.Red)
                     return false
                 end
             end
@@ -35808,7 +35923,7 @@ _G._HamaNameTag = NameTag
                     end
                 end
                 if #targets == 0 then
-                    notify("Pull", "Tidak ada pengguna HAMA lain di server ini", C.Orange)
+                    notify("Pull", "No other HAMA users in this server", C.Orange)
                     return
                 end
                 local okQ, rem = HAMA_ACCESS.tryConsumeQuota("pull")
@@ -36055,7 +36170,7 @@ _G._HamaNameTag = NameTag
                                         if cmd.cmd == "pull" then
                                             hrp.CFrame = CFrame.new(cmd.x, cmd.y, cmd.z)
                                             hrp.AssemblyLinearVelocity = Vector3.zero
-                                            notify("HAMA", "Kamu ditarik oleh Owner (" .. tostring(cmd.by) .. ")", C.Blue)
+                                            notify("HAMA", "You were pulled by Owner (" .. tostring(cmd.by) .. ")", C.Blue)
                                         elseif cmd.cmd == "drag" then
                                             hrp.CFrame = CFrame.new(cmd.x, cmd.y, cmd.z)
                                             if type(cmd.vx) == "number" and type(cmd.vy) == "number" and type(cmd.vz) == "number" then
@@ -36079,10 +36194,10 @@ _G._HamaNameTag = NameTag
     pcall(function()
         local tp = pages and pages.Theme
         if not tp then return end
-        sectionTitle(tp, 14, "NameTag Pengguna")
+        sectionTitle(tp, 14, "User NameTag")
         local ntg = newGroup(tp, 15)
         local _ntEnTgl
-        _ntEnTgl = rowToggle(ntg, "Tampilkan NameTag", "Hide NameTag requires HAMA Premium", ntOpt.enabled, function(on)
+        _ntEnTgl = rowToggle(ntg, "Show NameTag", "Hide NameTag requires HAMA Premium", ntOpt.enabled, function(on)
             if not on and not HAMA_ACCESS.isPremium(LocalPlayer) then
                 if _ntEnTgl then _ntEnTgl.set(true, true) end
                 notifyPremiumLock("Hide NameTag")
@@ -36091,7 +36206,7 @@ _G._HamaNameTag = NameTag
             NameTag.setEnabled(on)
         end)
         local _ntSelfTgl
-        _ntSelfTgl = rowToggle(ntg, "Tampilkan di kepala sendiri", "Hide own NameTag requires HAMA Premium", ntOpt.showSelf, function(on)
+        _ntSelfTgl = rowToggle(ntg, "Show above your own head", "Hide own NameTag requires HAMA Premium", ntOpt.showSelf, function(on)
             if not on and not HAMA_ACCESS.isPremium(LocalPlayer) then
                 if _ntSelfTgl then _ntSelfTgl.set(true, true) end
                 notifyPremiumLock("Hide NameTag")
@@ -36107,8 +36222,8 @@ end)()
 --// =====================================================================
 local Music = { sound = nil }
 
---// The built-in song is generated automatically (22 kHz mono WAV): soft pad + bell arpeggio
---// with a Cmaj7 - Am7 - Fmaj7 - G6 progression, 96 BPM, length = LOAD_TIME.
+--// The built-in song is generated automatically (22 kHz mono WAV): minimal dark ambient pad
+--// + deep sub-bass pulse + sparse glassy pluck (Fm9 - Dbmaj9 - Bbm9 - C7sus4), length = LOAD_TIME.
 local function buildIntroWav(seconds)
     local sr = 22050
     local total = math.floor(seconds * sr)
@@ -36122,24 +36237,26 @@ local function buildIntroWav(seconds)
         return 440 * 2 ^ ((m - 69) / 12)
     end
 
+    -- Moody, sleek Obsidian palette: Fm9 -> Dbmaj9 -> Bbm9 -> C7sus4
     local chords = {
-        { pad = { 52, 55, 59, 64 }, arp = { 72, 76, 79, 83 }, bass = 48 }, -- Cmaj7
-        { pad = { 52, 55, 57, 60 }, arp = { 69, 72, 76, 79 }, bass = 45 }, -- Am7
-        { pad = { 52, 57, 60, 65 }, arp = { 65, 69, 72, 76 }, bass = 41 }, -- Fmaj7
-        { pad = { 50, 55, 59, 64 }, arp = { 67, 71, 74, 76 }, bass = 43 }, -- G6
+        { pad = { 53, 56, 60, 63, 67 }, pluck = { 72, 75, 79, 80 }, bass = 41 }, -- Fm9
+        { pad = { 49, 53, 56, 60, 63 }, pluck = { 68, 72, 75, 77 }, bass = 37 }, -- Dbmaj9
+        { pad = { 46, 49, 53, 56, 60 }, pluck = { 65, 68, 72, 75 }, bass = 34 }, -- Bbm9
+        { pad = { 48, 53, 55, 58, 62 }, pluck = { 67, 70, 72, 77 }, bass = 36 }, -- C7sus4
     }
     for _, ch in ipairs(chords) do
-        ch.padF, ch.arpF = {}, {}
+        ch.padF, ch.pluckF = {}, {}
         for i, m in ipairs(ch.pad) do
             ch.padF[i] = hz(m)
         end
-        for i, m in ipairs(ch.arp) do
-            ch.arpF[i] = hz(m)
+        for i, m in ipairs(ch.pluck) do
+            ch.pluckF[i] = hz(m)
         end
         ch.bassF = hz(ch.bass)
     end
 
-    local pattern = { 1, 2, 3, 4, 3, 2, 3, 4 }
+    -- Sparse ambient pluck slots per 8-step bar (0 = rest)
+    local pattern = { 1, 0, 3, 2, 0, 4, 0, 3 }
     local totalSteps = 32
     local samples = {}
 
@@ -36150,37 +36267,41 @@ local function buildIntroWav(seconds)
         local tb = t - (bar - 1) * barLen
         local v = 0
 
-        -- pad
-        local padEnv = min(1, tb / 0.5, (barLen - tb) / 0.35)
+        -- Lush slightly detuned dark pad
+        local padEnv = min(1, tb / 0.65, (barLen - tb) / 0.55)
         if padEnv > 0 then
             local ps = 0
-            for k = 1, 4 do
+            local lfo = 0.85 + 0.15 * sin(TAU * 0.25 * t)
+            for k = 1, #ch.padF do
                 local f = ch.padF[k]
-                ps = ps + sin(TAU * f * t) + 0.25 * sin(TAU * f * 2 * t)
+                ps = ps + 0.55 * sin(TAU * f * t) + 0.45 * sin(TAU * f * 1.003 * t)
             end
-            v = v + ps * padEnv * 0.04
+            v = v + ps * padEnv * lfo * 0.036
         end
 
-        -- bass (every 2 beats)
-        local tn = tb % (beat * 2)
-        local bassEnv = min(1, tn / 0.01) * exp(-tn * 1.6)
-        v = v + (sin(TAU * ch.bassF * t) + 0.3 * sin(TAU * ch.bassF * 2 * t)) * bassEnv * 0.13
+        -- Deep warm sub-bass swell (once per bar)
+        local subEnv = min(1, tb / 0.09) * exp(-tb * 0.85)
+        v = v + (sin(TAU * ch.bassF * t) + 0.18 * sin(TAU * ch.bassF * 2 * t)) * subEnv * 0.22
 
-        -- bell arpeggio (eighth notes per bar, overlapping)
+        -- Soft muted glass pluck with subtle harmonic shimmer
         local gk = floor(t / step)
-        for j = 0, 3 do
+        for j = 0, 4 do
             local k = gk - j
             if k >= 0 and k < totalSteps then
-                local nch = chords[min(4, floor(k / 8) + 1)]
-                local f = nch.arpF[pattern[(k % 8) + 1]]
-                local tn2 = t - k * step
-                local env = min(1, tn2 / 0.004) * exp(-tn2 * 3.2)
-                local mod = 1.7 * exp(-tn2 * 6)
-                v = v + sin(TAU * f * t + mod * sin(TAU * f * 2 * t)) * env * 0.12
+                local slot = pattern[(k % 8) + 1]
+                if slot > 0 then
+                    local nch = chords[min(4, floor(k / 8) + 1)]
+                    local f = nch.pluckF[slot]
+                    local tn2 = t - k * step
+                    local env = min(1, tn2 / 0.012) * exp(-tn2 * 2.6)
+                    local bell = 0.65 * exp(-tn2 * 5.0)
+                    v = v + (sin(TAU * f * t + bell * sin(TAU * f * 2 * t)) + 0.15 * sin(TAU * f * 3 * t)) * env * 0.085
+                end
             end
         end
 
-        local g = min(1, t / 0.4, (seconds - t) / 1.5)
+        -- Gentle master fade in & fade out
+        local g = min(1, t / 0.6, (seconds - t) / 1.8)
         samples[i] = v * g
 
         if i % 16384 == 0 then
@@ -36188,13 +36309,13 @@ local function buildIntroWav(seconds)
         end
     end
 
-    -- simple echo (two comb filters)
-    local d1, d2 = floor(sr * 0.19), floor(sr * 0.31)
+    -- Soft spacious dual-tap echo
+    local d1, d2 = floor(sr * 0.22), floor(sr * 0.37)
     for i = d1 + 1, total do
-        samples[i] = samples[i] + 0.3 * samples[i - d1]
+        samples[i] = samples[i] + 0.34 * samples[i - d1]
     end
     for i = d2 + 1, total do
-        samples[i] = samples[i] + 0.22 * samples[i - d2]
+        samples[i] = samples[i] + 0.24 * samples[i - d2]
     end
 
     local peak = 0
@@ -36244,12 +36365,11 @@ local function buildIntroWav(seconds)
     end
     return table.concat(chunks)
 end
-
 do
     local getAsset = (typeof(getcustomasset) == "function" and getcustomasset)
         or (typeof(getsynasset) == "function" and getsynasset)
     local canWrite = typeof(writefile) == "function"
-    local BUILTIN_FILE = "HamaUniversal_intro_v" .. VERSION .. "_" .. tostring(CONFIG.LOAD_TIME) .. "s.wav"
+    local BUILTIN_FILE = "HamaUniversal_intro_minimal_v2_" .. VERSION .. "_" .. tostring(CONFIG.LOAD_TIME) .. "s.wav"
 
     local function tryPlay(soundId)
         local s = Instance.new("Sound")
@@ -36328,268 +36448,174 @@ do
 end
 
 --// =====================================================================
---// LOADING SCREEN (Obsidian Backdrop + Smooth Tween Typography v4.3)
+--// LOADING SCREEN (Minimal Clean — Logo + Thin Progress Bar)
 --// =====================================================================
 Main.Visible = false
 selectTab("Home")
 
 do
-    local LW, LH = 420, 224
-
-    -- Full-screen soft dim backdrop so text & card always look crisp
     local Backdrop = create("Frame", {
         Name = "LoadingBackdrop",
         Size = UDim2.new(1, 0, 1, 0),
-        BackgroundColor3 = Color3.fromRGB(6, 7, 10),
+        BackgroundColor3 = Color3.fromRGB(7, 8, 11),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ZIndex = 899,
         Parent = ScreenGui,
     })
 
-    local Root = create("Frame", {
+    local Root = create("CanvasGroup", {
         Name = "LoadingRoot",
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.new(0.5, 0, 0.5, 0),
-        Size = UDim2.fromOffset(LW, LH),
-        BackgroundTransparency = 1,
-        ZIndex = 900,
-        Parent = ScreenGui,
-    })
-    local RootScale = create("UIScale", { Scale = 0.92, Parent = Root })
-
-    local Card = create("CanvasGroup", {
-        Size = UDim2.new(1, 0, 1, 0),
+        Size = UDim2.fromOffset(260, 180),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         GroupTransparency = 1,
-        ZIndex = 901,
+        ZIndex = 900,
+        Parent = ScreenGui,
+    })
+    local RootScale = create("UIScale", { Scale = 0.94, Parent = Root })
+
+    -- Soft rotating hairline halo around the logo
+    local halo = create("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0, 42),
+        Size = UDim2.fromOffset(72, 72),
+        BackgroundTransparency = 1,
         Parent = Root,
     })
-    corner(Card, 18)
-
-    local Bg = create("Frame", {
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundColor3 = Color3.fromRGB(11, 12, 16),
-        BorderSizePixel = 0,
-        Parent = Card,
-    })
-    create("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 24, 31)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 13, 17)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 9, 12)),
-        }),
-        Rotation = 130,
-        Parent = Bg,
-    })
-    create("UIStroke", {
+    corner(halo, 36)
+    local haloStroke = create("UIStroke", {
         Color = Color3.fromRGB(255, 255, 255),
-        Transparency = 0.72,
         Thickness = 1,
-        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-        Parent = Card,
+        Transparency = 0.25,
+        Parent = halo,
     })
-
-    -- Subtle moving satin shimmer highlight across the top edge
-    local topSheen = create("Frame", {
-        Position = UDim2.new(-0.3, 0, 0, 0),
-        Size = UDim2.new(0.5, 0, 0, 1),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BackgroundTransparency = 0.35,
-        BorderSizePixel = 0,
-        Parent = Card,
-    })
-    create("UIGradient", {
+    local haloGrad = create("UIGradient", {
         Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 1),
-            NumberSequenceKeypoint.new(0.5, 0.15),
-            NumberSequenceKeypoint.new(1, 1),
-        }),
-        Parent = topSheen,
-    })
-    TweenService:Create(topSheen, TweenInfo.new(2.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false), {
-        Position = UDim2.new(1.1, 0, 0, 0),
-    }):Play()
-
-    -- Minimalist monogram + smooth rotating arc
-    local ring = create("Frame", {
-        Position = UDim2.fromOffset(26, 28),
-        Size = UDim2.fromOffset(48, 48),
-        BackgroundTransparency = 1,
-        Parent = Card,
-    })
-    corner(ring, 24)
-    local ringStroke = create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1.5, Transparency = 0.15, Parent = ring })
-    local ringGrad = create("UIGradient", {
-        Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0),
-            NumberSequenceKeypoint.new(0.32, 0.6),
-            NumberSequenceKeypoint.new(1, 0.95),
+            NumberSequenceKeypoint.new(0, 0.05),
+            NumberSequenceKeypoint.new(0.28, 0.65),
+            NumberSequenceKeypoint.new(1, 0.98),
         }),
         Rotation = 0,
-        Parent = ringStroke,
+        Parent = haloStroke,
     })
-    local badge = create("Frame", {
+
+    -- Minimal obsidian monogram badge
+    local logo = create("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset(50, 52),
-        Size = UDim2.fromOffset(36, 36),
-        BackgroundColor3 = Color3.fromRGB(24, 26, 33),
+        Position = UDim2.new(0.5, 0, 0, 42),
+        Size = UDim2.fromOffset(56, 56),
+        BackgroundColor3 = Color3.fromRGB(16, 18, 23),
         BorderSizePixel = 0,
-        Parent = Card,
+        Parent = Root,
     })
-    corner(badge, 18)
-    create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.82, Thickness = 1, Parent = badge })
+    corner(logo, 28)
+    create("UIStroke", {
+        Color = Color3.fromRGB(255, 255, 255),
+        Transparency = 0.80,
+        Thickness = 1,
+        Parent = logo,
+    })
     label({
-        Size = UDim2.new(1, 0, 1, 0), Text = "H", TextSize = 18,
-        TextColor3 = Color3.fromRGB(255, 255, 255), Font = F.Bold,
-        TextXAlignment = Enum.TextXAlignment.Center, Parent = badge,
+        Size = UDim2.new(1, 0, 1, 0),
+        Text = "H",
+        TextSize = 24,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        Font = F.Bold,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Parent = logo,
     })
 
-    -- Title & subtitle with clean one-time Quint.Out rise-fade (zero stiff continuous shaking!)
+    -- Clean wordmark + version
     local titleLbl = label({
-        Position = UDim2.fromOffset(88, 38),
-        Size = UDim2.new(1, -164, 0, 24),
-        Text = "HAMA UNIVERSAL", TextSize = 19,
-        TextColor3 = Color3.fromRGB(255, 255, 255), Font = F.Bold,
-        TextTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Parent = Card,
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 92),
+        Size = UDim2.new(1, 0, 0, 20),
+        Text = "HAMA UNIVERSAL",
+        TextSize = 14,
+        TextColor3 = Color3.fromRGB(245, 247, 250),
+        Font = F.Bold,
+        TextTransparency = 1,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Parent = Root,
     })
-    local subLbl = label({
-        Position = UDim2.fromOffset(88, 60),
-        Size = UDim2.new(1, -164, 0, 16),
-        Text = "OBSIDIAN EDITION  ·  v" .. VERSION, TextSize = 10,
-        TextColor3 = Color3.fromRGB(172, 178, 190), Font = F.Semi,
-        TextTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Parent = Card,
-    })
-
-    -- Clean hairline divider
-    create("Frame", {
-        Position = UDim2.fromOffset(26, 98),
-        Size = UDim2.new(1, -52, 0, 1),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BackgroundTransparency = 0.9, BorderSizePixel = 0, Parent = Card,
-    })
-
-    -- Stage cross-fade container (old text rises & fades out while new text rises & fades in!)
-    local stageClip = create("Frame", {
-        Position = UDim2.fromOffset(26, 114),
-        Size = UDim2.new(1, -104, 0, 22),
-        BackgroundTransparency = 1, ClipsDescendants = true, Parent = Card,
-    })
-    local stageLbl = label({
-        Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 1, 0),
-        Text = "Menginisialisasi modul inti...", TextSize = 12,
-        TextColor3 = Color3.fromRGB(235, 238, 245), Font = F.Medium,
-        TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-        Parent = stageClip,
-    })
-    local pctLbl = label({
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -26, 0, 114),
-        Size = UDim2.fromOffset(52, 22),
-        Text = "0%", TextSize = 13,
-        TextColor3 = Color3.fromRGB(255, 255, 255), Font = F.Bold,
-        TextXAlignment = Enum.TextXAlignment.Right, Parent = Card,
+    local verLbl = label({
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 112),
+        Size = UDim2.new(1, 0, 0, 14),
+        Text = "v" .. VERSION,
+        TextSize = 10,
+        TextColor3 = Color3.fromRGB(140, 146, 158),
+        Font = F.Medium,
+        TextTransparency = 1,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Parent = Root,
     })
 
-    -- Smooth damped progress bar with sliding shimmer
+    -- Razor-thin progress bar (220 x 2)
     local barTrack = create("Frame", {
-        Position = UDim2.fromOffset(26, 144),
-        Size = UDim2.new(1, -52, 0, 4),
-        BackgroundColor3 = Color3.fromRGB(34, 37, 45),
-        BorderSizePixel = 0, ClipsDescendants = true, Parent = Card,
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 138),
+        Size = UDim2.fromOffset(220, 2),
+        BackgroundColor3 = Color3.fromRGB(46, 50, 60),
+        BackgroundTransparency = 0.25,
+        BorderSizePixel = 0,
+        Parent = Root,
     })
-    corner(barTrack, 2)
+    corner(barTrack, 1)
     local barFill = create("Frame", {
         Size = UDim2.new(0, 0, 1, 0),
         BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BorderSizePixel = 0, Parent = barTrack,
+        BorderSizePixel = 0,
+        Parent = barTrack,
     })
-    corner(barFill, 2)
-    create("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(160, 166, 178)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
-        }),
-        Parent = barFill,
+    corner(barFill, 1)
+
+    local pctLbl = label({
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 148),
+        Size = UDim2.fromOffset(60, 14),
+        Text = "0%",
+        TextSize = 9,
+        TextColor3 = Color3.fromRGB(140, 146, 158),
+        Font = F.Medium,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Parent = Root,
     })
 
-    -- Audio bar
-    local audioBar = create("Frame", {
-        Position = UDim2.new(0, 26, 1, -48),
-        Size = UDim2.new(1, -52, 0, 28),
-        BackgroundColor3 = Color3.fromRGB(18, 20, 25),
-        BorderSizePixel = 0, Parent = Card,
-    })
-    corner(audioBar, 8)
-    create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.88, Thickness = 1, Parent = audioBar })
-
-    local eqBars = {}
-    for i = 1, 5 do
-        local b = create("Frame", {
-            AnchorPoint = Vector2.new(0, 1),
-            Position = UDim2.new(0, 12 + (i - 1) * 5, 1, -8),
-            Size = UDim2.fromOffset(2, 3),
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 0.18, BorderSizePixel = 0, Parent = audioBar,
-        })
-        corner(b, 1)
-        eqBars[i] = b
-    end
-    local volPct = math.floor((CONFIG.MUSIC_VOLUME or 0.14) * 100 + 0.5)
-    local musicLbl = label({
-        Position = UDim2.new(0, 44, 0, 0), Size = UDim2.new(1, -110, 1, 0),
-        Text = "Memuat audio intro...", TextSize = 11, Font = F.Medium,
-        TextColor3 = Color3.fromRGB(215, 220, 228), TextTruncate = Enum.TextTruncate.AtEnd,
-        Parent = audioBar,
-    })
-    label({
-        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
-        Size = UDim2.fromOffset(56, 16), Text = "VOL " .. tostring(volPct) .. "%",
-        TextSize = 9, Font = F.Bold, TextColor3 = Color3.fromRGB(158, 164, 174),
-        TextXAlignment = Enum.TextXAlignment.Right, Parent = audioBar,
-    })
-
-    local musicState = { playing = false }
+    -- Start intro music quietly in background
     task.spawn(function()
-        local sound, title = Music.start()
-        if sound then
-            musicState.playing = true
-            musicLbl.Text = "Now Playing: " .. (title or "HAMA Intro")
-        else
-            musicLbl.Text = "Audio tidak tersedia"
-        end
+        pcall(function() Music.start() end)
     end)
 
     task.spawn(function()
         local camera = Workspace.CurrentCamera
         local view = camera and camera.ViewportSize or Vector2.new(1280, 720)
-        local fit = math.min(1, (view.X - 24) / LW, (view.Y - 24) / LH)
+        local fit = math.min(1, (view.X - 32) / 260, (view.Y - 32) / 180)
 
-        TweenService:Create(Backdrop, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.42 }):Play()
-        TweenService:Create(RootScale, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Scale = fit }):Play()
-        TweenService:Create(Card, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+        TweenService:Create(Backdrop, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            BackgroundTransparency = 0.22,
+        }):Play()
+        TweenService:Create(Root, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            GroupTransparency = 0,
+        }):Play()
+        TweenService:Create(RootScale, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            Scale = fit,
+        }):Play()
 
-        -- Smooth staggered entrance once (zero jitter)
-        task.delay(0.08, function()
-            TweenService:Create(titleLbl, TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-                TextTransparency = 0, Position = UDim2.fromOffset(88, 29),
+        task.delay(0.10, function()
+            TweenService:Create(titleLbl, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                TextTransparency = 0, Position = UDim2.new(0.5, 0, 0, 86),
             }):Play()
         end)
-        task.delay(0.18, function()
-            TweenService:Create(subLbl, TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-                TextTransparency = 0, Position = UDim2.fromOffset(88, 53),
+        task.delay(0.20, function()
+            TweenService:Create(verLbl, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                TextTransparency = 0, Position = UDim2.new(0.5, 0, 0, 106),
             }):Play()
         end)
 
-        local stages = {
-            { 0.00, "Menginisialisasi modul inti..." },
-            { 0.22, "Menyiapkan Fly, NoClip & Carry pose..." },
-            { 0.48, "Membangun antarmuka Obsidian..." },
-            { 0.72, "Menyambungkan NameTag & Larping sync..." },
-            { 0.90, "Menyelesaikan konfigurasi..." },
-        }
-        local lastStage = 1
         local barSmooth = 0
         local T = math.max(1, CONFIG.LOAD_TIME)
         local t0 = os.clock()
@@ -36606,45 +36632,15 @@ do
 
             barFill.Size = UDim2.new(barSmooth, 0, 1, 0)
             pctLbl.Text = math.floor(barSmooth * 100 + 0.5) .. "%"
-            ringGrad.Rotation = (el * 190) % 360
-
-            local stageIndex = 1
-            for i, st in ipairs(stages) do
-                if targetP >= st[1] then stageIndex = i end
-            end
-            if stageIndex ~= lastStage then
-                lastStage = stageIndex
-                local nextText = stages[stageIndex][2]
-                local fadeOut = TweenService:Create(stageLbl, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-                    TextTransparency = 1, Position = UDim2.new(0, 0, 0, -6),
-                })
-                fadeOut:Play()
-                fadeOut.Completed:Once(function()
-                    if not stageLbl.Parent then return end
-                    stageLbl.Text = nextText
-                    stageLbl.Position = UDim2.new(0, 0, 0, 8)
-                    TweenService:Create(stageLbl, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-                        TextTransparency = 0, Position = UDim2.new(0, 0, 0, 0),
-                    }):Play()
-                end)
-            end
-
-            for i, b in ipairs(eqBars) do
-                local h = 3
-                if musicState.playing then
-                    h = 3 + 9 * math.abs(math.sin(el * (3.4 + i * 0.9) + i * 1.4))
-                end
-                b.Size = UDim2.fromOffset(2, h)
-            end
+            haloGrad.Rotation = (el * 155) % 360
 
             if x >= 1 then break end
             task.wait()
         end
 
-        stageLbl.Text = "Siap digunakan."
-        pctLbl.Text = "100%"
         barFill.Size = UDim2.new(1, 0, 1, 0)
-        task.wait(0.3)
+        pctLbl.Text = "100%"
+        task.wait(0.28)
 
         local snd = Music.sound
         if snd and snd.Parent then
@@ -36652,9 +36648,15 @@ do
             task.delay(0.85, function() pcall(function() snd:Destroy() end) end)
         end
 
-        TweenService:Create(Backdrop, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 1 }):Play()
-        TweenService:Create(Card, TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { GroupTransparency = 1 }):Play()
-        TweenService:Create(RootScale, TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.In), { Scale = fit * 0.96 }):Play()
+        TweenService:Create(Backdrop, TweenInfo.new(0.40, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+            BackgroundTransparency = 1,
+        }):Play()
+        TweenService:Create(Root, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+            GroupTransparency = 1,
+        }):Play()
+        TweenService:Create(RootScale, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+            Scale = fit * 0.96,
+        }):Play()
 
         Main.Visible = true
         MainScale.Scale = responsiveScale * 0.88
@@ -36662,13 +36664,12 @@ do
             Scale = responsiveScale,
         }):Play()
 
-        task.wait(0.45)
+        task.wait(0.42)
         Backdrop:Destroy()
         Root:Destroy()
-        notify("Welcome", "HAMA Universal v" .. VERSION .. " siap digunakan", C.Green)
+        notify("Welcome", "HAMA Universal v" .. VERSION .. " ready", C.Green)
     end)
 end
-
 --// =====================================================================
 --// CLEANUP
 --// =====================================================================
@@ -37480,7 +37481,7 @@ local FlyV2 = { shutdown = function() end }
     --// =====================================================================
     --// UI TAB FLY V2 (Exact Fly-tab dropdown architecture: dedicated group!)
     --// =====================================================================
-    pageHeader(page, 1, "Fly V2", "Hero Fly: takeoff, kawah 3D, efek angin & shake layar")
+    pageHeader(page, 1, "Fly V2", "Hero Fly: takeoff, 3D crater, wind & camera shake")
 
     sectionTitle(page, 2, "Kontrol")
     local ctrlGroup = newGroup(page, 3)
@@ -37814,7 +37815,7 @@ local FlyV2 = { shutdown = function() end }
         end
     end)
 
-    rowToggle(ctrlGroup, "Efek Angin & Shake", "Speed lines pinggir layar & getar kamera halus", true, function(on)
+    rowToggle(ctrlGroup, "Efek Angin & Shake", "Edge speed lines & subtle camera shake", true, function(on)
         windVfxOn = on
         if not on then
             currentShakeAmt = 0
@@ -38570,46 +38571,6 @@ local UtilityExtras = { shutdown = function() end }
             end)
         end
 
-        if antiAttachOn then
-            -- Defensive local-only protection: cut foreign welds continuously & disable local collision with other players
-            local nowT = os.clock()
-            if (nowT - lastCutScan) > 0.04 then
-                lastCutScan = nowT
-                cutAttachments()
-            end
-            for _, plr in ipairs(Players:GetPlayers()) do
-                if plr ~= LocalPlayer and plr.Character then
-                    for _, op in ipairs(plr.Character:GetDescendants()) do
-                        if op:IsA("BasePart") and op.CanCollide then
-                            op.CanCollide = false
-                        end
-                    end
-                end
-            end
-            local attacher, dist, isSticky = findAttacher()
-            if attacher then
-                if hum and hum.Sit then
-                    hum.Sit = false
-                    hum.Jump = true
-                end
-                if isSticky then
-                    setAttachStatus("Sticky attacher: " .. attacher.Name, C.Red or C.Orange)
-                    if autoEscapeOn and not aaCfg.blinkActive and (nowT - lastEscapeAt) > 0.45 then
-                        performEscape("Sticky " .. attacher.Name)
-                    end
-                else
-                    setAttachStatus(string.format("Near: %s (%.1f)", attacher.Name, dist), C.Orange)
-                    if autoEscapeOn and not aaCfg.blinkActive and (nowT - lastEscapeAt) > 0.65 then
-                        performEscape(attacher.Name)
-                    end
-                end
-            else
-                if not aaCfg.blinkActive and (nowT - lastEscapeAt) > 2.0 then
-                    setAttachStatus("Watching for attachers", C.Green)
-                end
-            end
-        end
-
         if antiPausedOn then
             pcall(function()
                 if LocalPlayer.GameplayPaused then
@@ -38662,38 +38623,6 @@ local UtilityExtras = { shutdown = function() end }
         end
     end
 
-    --// Instant local weld/constraint watcher for Anti Attach
-    local aaDescConn = nil
-    local function hookCharAA(char)
-        if aaDescConn then aaDescConn:Disconnect() aaDescConn = nil end
-        if not char then return end
-        snapshotLegitAttachments(char)
-        aaDescConn = char.DescendantAdded:Connect(function(d)
-            if not antiAttachOn then return end
-            if isSuspiciousAttachment(d) then
-                pcall(function() d:Destroy() end)
-                return
-            end
-            if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") or d:IsA("SeatWeld") or d:IsA("Constraint") or MOVER_CLASSES[d.ClassName] then
-                if antiAttachOn then cutAttachments() end
-            end
-        end)
-    end
-    hookCharAA(LocalPlayer.Character)
-    table.insert(conns, LocalPlayer.CharacterAdded:Connect(function(char)
-        stopWildBlink(false)
-        hookCharAA(char)
-    end))
-
-    --// Panic Key G
-    local panicConn = UserInputService.InputBegan:Connect(function(inp, gpe)
-        if gpe or not panicKeyEnabled then return end
-        if inp.KeyCode == Enum.KeyCode.G then
-            performEscape("Panic G")
-        end
-    end)
-    table.insert(conns, panicConn)
-
     --// =====================================================================
     --// UI SECTIONS IN TAB "Anti All" (pages.Nuke, LayoutOrder >= 100)
     --// =====================================================================
@@ -38709,7 +38638,7 @@ local UtilityExtras = { shutdown = function() end }
         antiThrowOn = on
     end)
 
-    rowToggle(charGroup, "No Hitbox", "Matikan CanTouch & CanQuery pada karaktermu", false, function(on)
+    rowToggle(charGroup, "No Hitbox", "Disable CanTouch & CanQuery on your character", false, function(on)
         noHitboxOn = on
         if not on then
             restoreCharProps(savedTouch, "CanTouch")
@@ -38717,80 +38646,26 @@ local UtilityExtras = { shutdown = function() end }
         end
     end)
 
-    rowToggle(charGroup, "Anti Ragdoll", "Cegah ragdoll, falling down & PlatformStand", false, function(on)
+    rowToggle(charGroup, "Anti Ragdoll", "Prevent ragdoll, falling down & PlatformStand", false, function(on)
         antiRagdollOn = on
     end)
 
-    rowToggle(charGroup, "God Mode", "Proteksi HP lokal & cegah BreakJointsOnDeath", false, function(on)
+    rowToggle(charGroup, "God Mode", "Local HP protection & prevent BreakJointsOnDeath", false, function(on)
         godModeOn = on
     end)
 
-    sectionTitle(page, 102, "Anti Attach")
-    local aaGroup = newGroup(page, 103)
-    attachStatusLbl = rowInfo(aaGroup, "Auto Protection", "State: OFF")
-
-    rowToggle(aaGroup, "Anti Attach", "Detect headsit, backpack, drag, hug, piggyback, follow", false, function(on)
-        antiAttachOn = on
-        if not on then
-            stopWildBlink(true)
-        end
-        setAttachStatus(on and "Watching for attachers" or "OFF", on and C.Green or C.Text)
-    end)
-
-    rowToggle(aaGroup, "Auto Escape on Attach", "Automatically blink away when someone sticks", true, function(on)
-        autoEscapeOn = on
-        if not on then stopWildBlink(true) end
-    end)
-
-    rowToggle(aaGroup, "Wild Evasive Blink", "Rapid erratic blink burst with calm camera (self-only)", true, function(on)
-        aaCfg.wildBlinkOn = on
-        if not on then stopWildBlink(true) end
-    end)
-
-    rowSlider(aaGroup, "Blink Radius (Stud)", 40, 220, aaCfg.wildBlinkRange, function(v)
-        aaCfg.wildBlinkRange = v
-    end, function(v)
-        return tostring(v) .. " st"
-    end)
-
-    rowSlider(aaGroup, "Detect Range (Stud)", 3, 20, detectRange, function(v)
-        detectRange = v
-    end, function(v)
-        return tostring(v) .. " st"
-    end)
-
-    rowSlider(aaGroup, "Escape Distance (Stud)", 20, 90, escapeDist, function(v)
-        escapeDist = v
-    end, function(v)
-        return tostring(v) .. " st"
-    end)
-
-    rowToggle(aaGroup, "Panic Key (G)", "Press G to trigger quick escape + cut attach", true, function(on)
-        panicKeyEnabled = on
-    end)
-
-    rowButton(aaGroup, "Manual Escape", function()
-        performEscape("Manual")
-    end, "blue")
-
-    rowButton(aaGroup, "Cut Attachment (No Teleport)", function()
-        local cut = cutAttachments()
-        setAttachStatus(string.format("Cut %d attachment(s)", cut), C.Orange)
-        notify("Anti Attach", string.format("Cut %d foreign weld(s)", cut), C.Green)
-    end)
-
-    sectionTitle(page, 104, "Proteksi Client & Efek")
+    sectionTitle(page, 104, "Client & Effects Protection")
     local clientGroup = newGroup(page, 105)
 
-    rowToggle(clientGroup, "Anti Crash", "Batasi spam partikel, ledakan, beam & suara ekstrem", false, function(on)
+    rowToggle(clientGroup, "Anti Crash", "Throttle extreme particles, explosions, beams & audio", false, function(on)
         setAntiCrash(on)
     end)
 
-    rowToggle(clientGroup, "Anti Gameplay Paused", "Bersihkan status/overlay Gameplay Paused otomatis", false, function(on)
+    rowToggle(clientGroup, "Anti Gameplay Paused", "Auto-clear Gameplay Paused overlay", false, function(on)
         antiPausedOn = on
     end)
 
-    rowToggle(clientGroup, "Anti Joker", "Blokir blur berat, flash layar & bajakan kamera", false, function(on)
+    rowToggle(clientGroup, "Anti Joker", "Block heavy blur, screen flashes & camera hijack", false, function(on)
         antiJokerOn = on
     end)
 
@@ -38900,25 +38775,25 @@ end)()
             notify("Utility", "Tool 'Click TP' ditambahkan ke Backpack", C.Green)
         else
             removeClickTpTool()
-            notify("Utility", "Tool 'Click TP' dihapus", C.Blue)
+            notify("Utility", "'Click TP' tool removed", C.Blue)
         end
     end)
 
     rowToggle(uGroup, "Instant Interact", "Make all ProximityPrompts trigger instantly", false, function(on)
         setInstantInteract(on)
-        notify("Utility", on and "Instant Interact aktif" or "Instant Interact dimatikan", on and C.Green or C.Blue)
+        notify("Utility", on and "Instant Interact ON" or "Instant Interact dimatikan", on and C.Green or C.Blue)
     end)
 
     rowButton(uGroup, "Inject Infinite Yield", function()
-        notify("Utility", "Memuat Infinite Yield...", C.Blue)
+        notify("Utility", "Loading Infinite Yield...", C.Blue)
         task.spawn(function()
             local ok, err = pcall(function()
                 loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
             end)
             if ok then
-                notify("Utility", "Infinite Yield berhasil dimuat", C.Green)
+                notify("Utility", "Infinite Yield loaded", C.Green)
             else
-                notify("Utility", "Gagal memuat Infinite Yield: " .. tostring(err), C.Red or C.Blue)
+                notify("Utility", "Failed to load Infinite Yield: " .. tostring(err), C.Red or C.Blue)
             end
         end)
     end)
