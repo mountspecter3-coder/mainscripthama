@@ -20842,6 +20842,257 @@ local MainTab = { shutdown = function() end }
         destroyShiftLockGui()
     end
     end
+
+    do -- [Scoped] FE Fun (Swim in Air, Orbit/Follow Friend, Spin Pose)
+        local swimAirOn = false
+        local spinPoseOn = false
+        local spinSpeed = 6
+        local ofMode = "Off" -- "Off" | "Orbit" | "Follow"
+        local ofTarget = nil
+        local ofRadius = 8
+        local ofSpeed = 3
+        local ofAngle = 0
+        local ofOpen = false
+
+        local oldGrav = nil
+        local function setSwimAir(on)
+            swimAirOn = on and true or false
+            local char = LocalPlayer.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if swimAirOn then
+                if oldGrav == nil then oldGrav = Workspace.Gravity end
+                Workspace.Gravity = 0
+                if hum then
+                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Swimming) end)
+                end
+            else
+                if oldGrav ~= nil then
+                    Workspace.Gravity = oldGrav
+                    oldGrav = nil
+                end
+                if hum then
+                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+                end
+            end
+        end
+
+        sectionTitle(page, o(), "FE Fun")
+        local feg = newGroup(page, o())
+
+        rowToggle(feg, "Swim in Air", "Play swimming animation in mid-air (visible to all)", false, function(on)
+            setSwimAir(on)
+        end)
+
+        rowToggle(feg, "Spin Pose", "Smooth breakdance spin visible to all players", false, function(on)
+            spinPoseOn = on
+        end)
+        rowSlider(feg, "Spin Speed", 1, 20, spinSpeed, function(val)
+            spinSpeed = val
+        end, function(v) return tostring(math.floor(v + 0.5)) end)
+
+        -- Orbit / Follow Friend row
+        local ofHdrRow = newRow(feg, 42)
+        local ofTargetLbl = label({
+            Position = UDim2.new(0, 14, 0, 0),
+            Size = UDim2.new(1, -130, 1, 0),
+            Text = "Target: None selected",
+            TextSize = 12, Font = F.Semi,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = ofHdrRow,
+        })
+        local ofPickBtn = create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -12, 0.5, 0),
+            Size = UDim2.fromOffset(102, 26),
+            BackgroundColor3 = Color3.fromRGB(36, 38, 46),
+            AutoButtonColor = false,
+            Text = "Pick Player  v",
+            TextColor3 = Color3.fromRGB(245, 246, 250),
+            Font = F.Semi, TextSize = 11,
+            Parent = ofHdrRow,
+        })
+        corner(ofPickBtn, 7)
+        create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.78, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = ofPickBtn })
+
+        local ofListRow = newRow(feg, 0)
+        ofListRow.Visible = false
+        ofListRow.ClipsDescendants = true
+        create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), Parent = ofListRow })
+        create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 6), Parent = ofListRow })
+
+        local function rebuildOfList()
+            for _, ch in ipairs(ofListRow:GetChildren()) do
+                if ch:IsA("TextButton") or ch:IsA("TextLabel") then ch:Destroy() end
+            end
+            local list = {}
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer then list[#list + 1] = p end
+            end
+            table.sort(list, function(a, b) return a.DisplayName:lower() < b.DisplayName:lower() end)
+            if #list == 0 then
+                create("TextLabel", {
+                    LayoutOrder = 1,
+                    Size = UDim2.new(1, 0, 0, 26),
+                    BackgroundTransparency = 1,
+                    Text = "No other players in server",
+                    TextColor3 = Color3.fromRGB(150, 155, 168),
+                    Font = F.Medium, TextSize = 11,
+                    Parent = ofListRow,
+                })
+                ofListRow.Size = UDim2.new(1, 0, 0, 36)
+                return
+            end
+            local shown = math.min(#list, 6)
+            for i = 1, #list do
+                local p = list[i]
+                local sel = (ofTarget == p)
+                local b = create("TextButton", {
+                    LayoutOrder = i,
+                    Size = UDim2.new(1, 0, 0, 30),
+                    BackgroundColor3 = sel and Color3.fromRGB(52, 56, 68) or Color3.fromRGB(24, 26, 32),
+                    AutoButtonColor = false, Text = "",
+                    Parent = ofListRow,
+                })
+                corner(b, 7)
+                local av = create("ImageLabel", {
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    Position = UDim2.new(0, 6, 0.5, 0),
+                    Size = UDim2.fromOffset(20, 20),
+                    BackgroundColor3 = Color3.fromRGB(36, 38, 46),
+                    Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", p.UserId),
+                    Parent = b,
+                })
+                corner(av, 10)
+                create("TextLabel", {
+                    Position = UDim2.new(0, 32, 0, 0),
+                    Size = UDim2.new(1, -38, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = p.DisplayName .. " (@" .. p.Name .. ")",
+                    TextColor3 = sel and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 228),
+                    Font = F.Semi, TextSize = 11,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    Parent = b,
+                })
+                b.MouseButton1Click:Connect(function()
+                    ofTarget = p
+                    ofTargetLbl.Text = "Target: " .. p.DisplayName
+                    ofOpen = false
+                    ofListRow.Visible = false
+                    ofListRow.Size = UDim2.new(1, 0, 0, 0)
+                    ofPickBtn.Text = "Pick Player  v"
+                end)
+            end
+            ofListRow.Size = UDim2.new(1, 0, 0, math.min(shown * 34 + 10, #list * 34 + 10))
+        end
+
+        ofPickBtn.MouseButton1Click:Connect(function()
+            ofOpen = not ofOpen
+            ofListRow.Visible = ofOpen
+            if ofOpen then
+                rebuildOfList()
+                ofPickBtn.Text = "Close  ^"
+            else
+                ofListRow.Size = UDim2.new(1, 0, 0, 0)
+                ofPickBtn.Text = "Pick Player  v"
+            end
+        end)
+
+        -- Mode pills: Off / Orbit / Follow
+        local modeRow = newRow(feg, 42)
+        create("UIListLayout", {
+            FillDirection = Enum.FillDirection.Horizontal,
+            HorizontalAlignment = Enum.HorizontalAlignment.Left,
+            VerticalAlignment = Enum.VerticalAlignment.Center,
+            Padding = UDim.new(0, 6),
+            Parent = modeRow,
+        })
+        create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = modeRow })
+        local modeBtns = {}
+        local function paintOfModes()
+            for name, btn in pairs(modeBtns) do
+                local active = (name == ofMode)
+                btn.BackgroundColor3 = active and Color3.fromRGB(22, 42, 31) or Color3.fromRGB(26, 28, 34)
+                btn.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(170, 174, 188)
+                local st = btn:FindFirstChildOfClass("UIStroke")
+                if st then
+                    st.Color = active and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(255, 255, 255)
+                    st.Transparency = active and 0.25 or 0.80
+                end
+            end
+        end
+        for idx, mName in ipairs({ "Off", "Orbit", "Follow" }) do
+            local btn = create("TextButton", {
+                LayoutOrder = idx,
+                Size = UDim2.new(0.333, -4, 0, 28),
+                BackgroundColor3 = Color3.fromRGB(26, 28, 34),
+                AutoButtonColor = false,
+                Text = mName,
+                Font = F.Semi, TextSize = 11,
+                TextColor3 = Color3.fromRGB(170, 174, 188),
+                Parent = modeRow,
+            })
+            corner(btn, 7)
+            create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.80, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = btn })
+            btn.MouseButton1Click:Connect(function()
+                if mName ~= "Off" and (not ofTarget or not ofTarget.Parent) then
+                    notify("FE Fun", "Pick a player first!", C.Orange)
+                    return
+                end
+                ofMode = mName
+                paintOfModes()
+            end)
+            modeBtns[mName] = btn
+        end
+        paintOfModes()
+
+        rowSlider(feg, "Orbit / Follow Distance", 4, 24, ofRadius, function(val)
+            ofRadius = val
+        end, function(v) return tostring(math.floor(v + 0.5)) .. " st" end)
+        rowSlider(feg, "Orbit Speed", 1, 12, ofSpeed, function(val)
+            ofSpeed = val
+        end, function(v) return tostring(math.floor(v + 0.5)) end)
+
+        local feConn = RunService.Heartbeat:Connect(function(dt)
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if not hrp or not hum or hum.Sit then return end
+
+            if swimAirOn then
+                if hum:GetState() ~= Enum.HumanoidStateType.Swimming then
+                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Swimming) end)
+                end
+                hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z)
+            end
+
+            if ofMode ~= "Off" and ofTarget and ofTarget.Parent and ofTarget.Character then
+                local th = ofTarget.Character:FindFirstChild("HumanoidRootPart")
+                if th then
+                    if ofMode == "Orbit" then
+                        ofAngle = ofAngle + math.min(dt, 0.05) * ofSpeed
+                        local off = Vector3.new(math.cos(ofAngle) * ofRadius, 0, math.sin(ofAngle) * ofRadius)
+                        local pos = th.Position + off
+                        hrp.CFrame = CFrame.lookAt(pos, Vector3.new(th.Position.X, pos.Y, th.Position.Z))
+                    elseif ofMode == "Follow" then
+                        local pos = th.Position - th.CFrame.LookVector * ofRadius
+                        hrp.CFrame = CFrame.lookAt(pos, Vector3.new(th.Position.X, pos.Y, th.Position.Z))
+                    end
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                end
+            end
+
+            if spinPoseOn then
+                hrp.CFrame = hrp.CFrame * CFrame.Angles(0, math.min(dt, 0.05) * spinSpeed * 2.2, 0)
+            end
+        end)
+
+        _mtCleanups[#_mtCleanups + 1] = function()
+            if feConn then pcall(function() feConn:Disconnect() end) feConn = nil end
+            if swimAirOn then setSwimAir(false) end
+        end
+    end
+
     local jumpConn = UserInputService.JumpRequest:Connect(function()
         if not infJump then return end
         local char = LocalPlayer.Character
@@ -28161,11 +28412,12 @@ local OwnerUI = { onUsersUpdate = nil }
                 if Settings and Settings.set then
                     Settings.set("customTagColor", opt)
                 end
-                if NameTag and NameTag.refreshStyle then
-                    pcall(NameTag.refreshStyle)
+                local _nt = _G._HamaNameTag
+                if _nt and _nt.refreshStyle then
+                    pcall(_nt.refreshStyle)
                 end
-                if NameTag and NameTag.pushStyleNow then
-                    task.spawn(function() pcall(NameTag.pushStyleNow, opt) end)
+                if _nt and _nt.pushStyleNow then
+                    task.spawn(function() pcall(_nt.pushStyleNow, opt) end)
                 end
                 notify("NameTag", "Style synced: " .. opt, C.Green)
             end)
@@ -28176,6 +28428,77 @@ local OwnerUI = { onUsersUpdate = nil }
             tListRow.Size = UDim2.new(1, 0, 0, tOpen and (#tOpts * 32 + 8) or 0)
             paintT()
         end)
+
+        -- Custom NameTag Text (Premium & Owner only, synced across all HAMA users)
+        local savedTagTxt = (Settings and Settings.data and type(Settings.data.customTagText) == "string") and Settings.data.customTagText or ""
+        local ctRow = newRow(tagStyleGrp, 44)
+        local ctBox = create("TextBox", {
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 12, 0.5, 0),
+            Size = UDim2.new(1, -142, 0, 28),
+            BackgroundColor3 = Color3.fromRGB(22, 24, 30),
+            BorderSizePixel = 0,
+            ClearTextOnFocus = false,
+            PlaceholderText = "Custom text (max 18)",
+            PlaceholderColor3 = Color3.fromRGB(120, 124, 138),
+            Text = savedTagTxt,
+            TextColor3 = Color3.fromRGB(240, 242, 248),
+            TextSize = 12,
+            Font = F.Medium,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Parent = ctRow,
+        })
+        corner(ctBox, 7)
+        create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = ctBox })
+        create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.86, Thickness = 1, Parent = ctBox })
+
+        local function applyCustomTagTxt(rawTxt)
+            local clean = tostring(rawTxt or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("[%c]", "")
+            if #clean > 18 then clean = string.sub(clean, 1, 18) end
+            ctBox.Text = clean
+            if Settings and Settings.set then
+                Settings.set("customTagText", clean)
+            end
+            local _nt = _G._HamaNameTag
+            if _nt and _nt.refreshStyle then pcall(_nt.refreshStyle) end
+            if _nt and _nt.pushStyleNow then
+                task.spawn(function() pcall(_nt.pushStyleNow, tCur, clean) end)
+            end
+            notify("NameTag", (clean ~= "") and ("Text synced: " .. clean) or "Text reset to default", C.Green)
+        end
+
+        local ctApply = create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -66, 0.5, 0),
+            Size = UDim2.fromOffset(56, 28),
+            BackgroundColor3 = Color3.fromRGB(48, 52, 60),
+            AutoButtonColor = false,
+            Text = "Apply",
+            Font = F.Semi,
+            TextSize = 11,
+            TextColor3 = Color3.fromRGB(245, 246, 250),
+            Parent = ctRow,
+        })
+        corner(ctApply, 7)
+        create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.65, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = ctApply })
+
+        local ctReset = create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -12, 0.5, 0),
+            Size = UDim2.fromOffset(48, 28),
+            BackgroundColor3 = Color3.fromRGB(28, 30, 38),
+            AutoButtonColor = false,
+            Text = "Reset",
+            Font = F.Medium,
+            TextSize = 11,
+            TextColor3 = Color3.fromRGB(215, 218, 228),
+            Parent = ctRow,
+        })
+        corner(ctReset, 7)
+        create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.80, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = ctReset })
+
+        ctApply.MouseButton1Click:Connect(function() applyCustomTagTxt(ctBox.Text) end)
+        ctReset.MouseButton1Click:Connect(function() applyCustomTagTxt("") end)
     end
 
     --// Create separate Owner-only tab for Announcement
@@ -28344,15 +28667,20 @@ local OwnerUI = { onUsersUpdate = nil }
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -12, 0.5, 0),
         Size = UDim2.fromOffset(88, 28),
-        BackgroundColor3 = C.Purple,
+        BackgroundColor3 = Color3.fromRGB(48, 52, 60),
         AutoButtonColor = false,
         Text = "Pull All",
-        TextColor3 = C.White,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
         Font = F.Bold,
         TextSize = 11,
         Parent = pullAllRow,
     })
     corner(pullAllBtn, 8)
+    create("UIStroke", {
+        Color = Color3.fromRGB(255, 255, 255), Thickness = 1,
+        Transparency = 0.55, ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        Parent = pullAllBtn,
+    })
     pullAllBtn.MouseButton1Click:Connect(function()
         if OwnerUI.pullAll then OwnerUI.pullAll() end
     end)
@@ -28505,7 +28833,8 @@ local OwnerUI = { onUsersUpdate = nil }
         return b
     end
     local function _isWbHamaUser(plr)
-        return plr ~= nil and plr ~= LocalPlayer and type(NameTag) == "table" and type(NameTag.isUser) == "function" and NameTag.isUser(plr.UserId)
+        local nt = _G._HamaNameTag
+        return plr ~= nil and plr ~= LocalPlayer and type(nt) == "table" and type(nt.isUser) == "function" and nt.isUser(plr.UserId)
     end
     local function _makeWbEmptyLbl(parent)
         return create("TextLabel", {
@@ -30863,23 +31192,11 @@ end)()
     local CHANGELOG = {
         {
             title = "v" .. VERSION,
-            date = "Dec 27, 2026",
+            date = "Dec 28, 2026",
             lines = {
-                "Fixed Shared Pets & 3D Lyrics sync",
-                "Fixed Delta execute crash (local limit)",
-                "Fixed Mobile ShiftLock camera rotation",
-                "Upgraded sticky Wall Walk + Shared Pets",
-                "Added ; Command Bar (;rj) & Wall Walk",
-                "Updated WB target dropdowns with avatars",
-                "Added shared 3D lyrics & Now Playing title",
-                "Added cooldowns to WB prank tools",
-                "Restored classic Nexus VR + Nexus VR V2",
-                "Added custom NameTag styles & fixes",
-                "Added mini music bar & equalizer",
-                "Added AFK cinematic cam & weather",
-                "Added quick Player Info Card",
-                "Improved Fly V1 button & Fly V2 UI",
-                "Updated Premium limits & cooldowns",
+                "Added draggable Mini Clock widget",
+                "Fixed missing icon box on NameTag",
+                "Added custom NameTag text (Premium)",
             },
         },
     }
@@ -31289,6 +31606,278 @@ end)()
                 Text = "•  " .. line, TextSize = 12, TextColor3 = C.Muted, TextWrapped = true,
                 TextYAlignment = Enum.TextYAlignment.Top, Parent = inner,
             })
+        end
+    end
+
+    do -- [Scoped] Draggable Mini Clock Widget (Sleek Obsidian + Viewport Clamped)
+        local TZ_LIST = {
+            { code = "LOCAL", offset = nil },
+            { code = "WIB",   offset = 7 },
+            { code = "WITA",  offset = 8 },
+            { code = "WIT",   offset = 9 },
+            { code = "UTC",   offset = 0 },
+            { code = "JST",   offset = 9 },
+        }
+        local savedOn = (Settings and Settings.data and Settings.data.miniClockOn == true) or false
+        local savedTz = (Settings and Settings.data and type(Settings.data.miniClockTz) == "string") and string.upper(Settings.data.miniClockTz) or "LOCAL"
+        local tzIdx = 1
+        for i, item in ipairs(TZ_LIST) do
+            if item.code == savedTz then tzIdx = i break end
+        end
+
+        local CLOCK_W, CLOCK_H = 158, 56
+        local EDGE_PAD = 8
+        local clockFrame = nil
+        local clockHmLbl = nil
+        local clockSecLbl = nil
+        local clockDateLbl = nil
+        local clockTzBtn = nil
+        local clockDot = nil
+        local clockRunning = savedOn
+        local dotPhase = false
+
+        local function clampToViewport(x, y)
+            local cam = Workspace.CurrentCamera
+            local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+            local maxX = math.max(EDGE_PAD, vp.X - CLOCK_W - EDGE_PAD)
+            local maxY = math.max(EDGE_PAD, vp.Y - CLOCK_H - EDGE_PAD)
+            return math.clamp(math.floor(x + 0.5), EDGE_PAD, maxX), math.clamp(math.floor(y + 0.5), EDGE_PAD, maxY)
+        end
+
+        local function getClockParts()
+            local tz = TZ_LIST[tzIdx] or TZ_LIST[1]
+            local dt = (tz.offset == nil) and os.date("*t") or os.date("!*t", os.time() + tz.offset * 3600)
+            local days = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" }
+            local mons = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" }
+            local hm = string.format("%02d:%02d", dt.hour or 0, dt.min or 0)
+            local sec = string.format(":%02d", dt.sec or 0)
+            local dateStr = string.format("%s  •  %d %s", days[dt.wday] or "", dt.day or 1, mons[dt.month] or "")
+            return hm, sec, dateStr, tz.code
+        end
+
+        local function updateClockLabels()
+            if not clockHmLbl or not clockSecLbl or not clockDateLbl or not clockTzBtn then return end
+            local hm, sec, ds, code = getClockParts()
+            clockHmLbl.Text = hm
+            clockSecLbl.Text = sec
+            clockDateLbl.Text = ds
+            clockTzBtn.Text = code
+            if clockDot then
+                dotPhase = not dotPhase
+                tween(clockDot, { BackgroundTransparency = dotPhase and 0.05 or 0.55 }, 0.45)
+            end
+        end
+
+        local function ensureClockWidget()
+            if clockFrame and clockFrame.Parent then return clockFrame end
+            local cam = Workspace.CurrentCamera
+            local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+            local defX = vp.X - CLOCK_W - 18
+            local defY = 18
+            if Settings and Settings.data and tonumber(Settings.data.miniClockX) and tonumber(Settings.data.miniClockY) then
+                defX = tonumber(Settings.data.miniClockX)
+                defY = tonumber(Settings.data.miniClockY)
+            end
+            local cx, cy = clampToViewport(defX, defY)
+
+            local f = create("Frame", {
+                Name = "HAMA_MiniClock",
+                AnchorPoint = Vector2.zero,
+                Position = UDim2.fromOffset(cx, cy),
+                Size = UDim2.fromOffset(CLOCK_W, CLOCK_H),
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                BackgroundTransparency = 0.08,
+                BorderSizePixel = 0,
+                Active = true,
+                ClipsDescendants = true,
+                ZIndex = 40,
+                Visible = clockRunning,
+                Parent = ScreenGui,
+            })
+            corner(f, 14)
+            create("UIGradient", {
+                Rotation = 90,
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, Color3.fromRGB(26, 27, 34)),
+                    ColorSequenceKeypoint.new(1, Color3.fromRGB(11, 12, 16)),
+                }),
+                Parent = f,
+            })
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255),
+                Thickness = 1,
+                Transparency = 0.62,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                Parent = f,
+            })
+            -- Subtle top specular line
+            create("Frame", {
+                Position = UDim2.fromOffset(14, 0),
+                Size = UDim2.new(1, -28, 0, 1),
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                BackgroundTransparency = 0.72,
+                BorderSizePixel = 0,
+                ZIndex = 41,
+                Parent = f,
+            })
+
+            clockHmLbl = create("TextLabel", {
+                Position = UDim2.fromOffset(12, 5),
+                Size = UDim2.fromOffset(64, 28),
+                BackgroundTransparency = 1,
+                Text = "00:00",
+                TextColor3 = Color3.fromRGB(248, 249, 252),
+                Font = F.Bold,
+                TextSize = 21,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 41,
+                Parent = f,
+            })
+            clockSecLbl = create("TextLabel", {
+                Position = UDim2.fromOffset(74, 11),
+                Size = UDim2.fromOffset(26, 18),
+                BackgroundTransparency = 1,
+                Text = ":00",
+                TextColor3 = Color3.fromRGB(150, 156, 174),
+                Font = F.Semi,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 41,
+                Parent = f,
+            })
+            clockDateLbl = create("TextLabel", {
+                Position = UDim2.fromOffset(12, 33),
+                Size = UDim2.new(1, -24, 0, 16),
+                BackgroundTransparency = 1,
+                Text = "MON  •  28 DEC",
+                TextColor3 = Color3.fromRGB(145, 150, 166),
+                Font = F.Semi,
+                TextSize = 9,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 41,
+                Parent = f,
+            })
+
+            clockDot = create("Frame", {
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -12, 0, 38),
+                Size = UDim2.fromOffset(6, 6),
+                BackgroundColor3 = Color3.fromRGB(52, 199, 89),
+                BackgroundTransparency = 0.05,
+                BorderSizePixel = 0,
+                ZIndex = 41,
+                Parent = f,
+            })
+            corner(clockDot, 3)
+
+            clockTzBtn = create("TextButton", {
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -10, 0, 9),
+                Size = UDim2.fromOffset(42, 18),
+                BackgroundColor3 = Color3.fromRGB(36, 38, 48),
+                AutoButtonColor = false,
+                Text = TZ_LIST[tzIdx].code,
+                TextColor3 = Color3.fromRGB(238, 240, 248),
+                Font = F.Bold,
+                TextSize = 9,
+                ZIndex = 42,
+                Parent = f,
+            })
+            corner(clockTzBtn, 6)
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255),
+                Thickness = 1,
+                Transparency = 0.72,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                Parent = clockTzBtn,
+            })
+            clockTzBtn.MouseButton1Click:Connect(function()
+                tzIdx = (tzIdx % #TZ_LIST) + 1
+                if Settings and Settings.set then
+                    Settings.set("miniClockTz", TZ_LIST[tzIdx].code)
+                end
+                updateClockLabels()
+            end)
+
+            -- Viewport-clamped smooth drag (mouse + mobile touch)
+            local dragging, dragStart, startX, startY = false, nil, cx, cy
+            f.InputBegan:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                    dragging = true
+                    dragStart = inp.Position
+                    startX = f.Position.X.Offset
+                    startY = f.Position.Y.Offset
+                end
+            end)
+            track(UserInputService.InputChanged:Connect(function(inp)
+                if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                    local d = inp.Position - dragStart
+                    local nx, ny = clampToViewport(startX + d.X, startY + d.Y)
+                    f.Position = UDim2.fromOffset(nx, ny)
+                end
+            end))
+            track(UserInputService.InputEnded:Connect(function(inp)
+                if dragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+                    dragging = false
+                    local nx, ny = clampToViewport(f.Position.X.Offset, f.Position.Y.Offset)
+                    f.Position = UDim2.fromOffset(nx, ny)
+                    if Settings and Settings.set then
+                        Settings.set("miniClockX", nx)
+                        Settings.set("miniClockY", ny)
+                    end
+                end
+            end))
+
+            -- Re-clamp automatically when screen resizes or mobile rotates
+            local function hookViewport()
+                local c = Workspace.CurrentCamera
+                if c then
+                    track(c:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                        if f and f.Parent then
+                            local rx, ry = clampToViewport(f.Position.X.Offset, f.Position.Y.Offset)
+                            f.Position = UDim2.fromOffset(rx, ry)
+                        end
+                    end))
+                end
+            end
+            hookViewport()
+
+            clockFrame = f
+            updateClockLabels()
+            return f
+        end
+
+        local function setClockVisible(on)
+            clockRunning = on and true or false
+            if Settings and Settings.set then Settings.set("miniClockOn", clockRunning) end
+            if clockRunning then
+                local f = ensureClockWidget()
+                local rx, ry = clampToViewport(f.Position.X.Offset, f.Position.Y.Offset)
+                f.Position = UDim2.fromOffset(rx, ry)
+                f.Visible = true
+                updateClockLabels()
+            elseif clockFrame then
+                clockFrame.Visible = false
+            end
+        end
+
+        task.spawn(function()
+            while ScreenGui and ScreenGui.Parent do
+                if clockRunning and clockFrame and clockFrame.Visible then
+                    pcall(updateClockLabels)
+                end
+                task.wait(1)
+            end
+        end)
+
+        sectionTitle(page, o(), "Mini Clock")
+        local mcg = newGroup(page, o())
+        rowToggle(mcg, "Show Mini Clock", "Tap timezone badge to switch (Local/WIB/WITA/WIT/UTC/JST)", savedOn, function(on)
+            setClockVisible(on)
+        end)
+
+        if savedOn then
+            ensureClockWidget()
         end
     end
 
@@ -32810,6 +33399,7 @@ end)()
 --//   2. Jika SYNC_URL kosong, nametag tetap tampil lokal untuk kamu sendiri
 --//      dan username di tabel CREATORS (badge OWNER).
 local NameTag = {}
+_G._HamaNameTag = NameTag
 ;(function()
     local NT_CONFIG = {
         ENABLED_DEFAULT = true,
@@ -32839,6 +33429,7 @@ local NameTag = {}
 
     local activeUsers = {}   -- [userId] = "owner" | "user"
     local activeStyles = {}  -- [userId] = custom style preset name
+    local activeTitles = {}  -- [userId] = custom premium/owner text
     local tags = {}          -- [userId] = BillboardGui
     local charConns = {}     -- [userId] = RBXScriptConnection
     local syncRunning = true
@@ -32896,11 +33487,20 @@ local NameTag = {}
         local uid = tonumber(string.match(bb.Name, "^HamaTag_(%d+)$"))
         local isMe = (uid == LocalPlayer.UserId)
         local styleName = "Default"
+        local customTxt = ""
         if isMe then
             styleName = (Settings and Settings.data and type(Settings.data.customTagColor) == "string") and Settings.data.customTagColor or "Default"
-        elseif uid and type(activeStyles[uid]) == "string" then
-            styleName = activeStyles[uid]
+            customTxt = (Settings and Settings.data and type(Settings.data.customTagText) == "string") and Settings.data.customTagText or ""
+        else
+            if uid and type(activeStyles[uid]) == "string" then
+                styleName = activeStyles[uid]
+            end
+            if uid and type(activeTitles[uid]) == "string" then
+                customTxt = activeTitles[uid]
+            end
         end
+        customTxt = customTxt:gsub("^%s+", ""):gsub("%s+$", ""):gsub("[%c]", "")
+        if #customTxt > 18 then customTxt = string.sub(customTxt, 1, 18) end
 
         local pillGrad = ensureGrad(pill, "PillGrad")
         local edgeGrad = stroke and ensureGrad(stroke, "EdgeGrad") or nil
@@ -32930,7 +33530,7 @@ local NameTag = {}
                 dot.BackgroundColor3 = pal.dot
             end
             if txt then
-                txt.Text = (role == "owner") and ("✦ " .. NT_CONFIG.OWNER_TEXT) or ((role == "premium") and NT_CONFIG.PREMIUM_TEXT or NT_CONFIG.USER_TEXT)
+                txt.Text = (role == "owner") and (((customTxt ~= "") and customTxt or NT_CONFIG.OWNER_TEXT)) or ((role == "premium") and ((customTxt ~= "") and customTxt or NT_CONFIG.PREMIUM_TEXT) or NT_CONFIG.USER_TEXT)
                 txt.TextColor3 = pal.txt
                 txt.Position = (role == "owner") and UDim2.fromScale(0.08, 0.5) or UDim2.fromScale(0.2, 0.5)
                 txt.Size = (role == "owner") and UDim2.fromScale(0.84, 0.64) or UDim2.fromScale(0.73, 0.62)
@@ -32957,7 +33557,7 @@ local NameTag = {}
                 dot.Visible = false
             end
             if txt then
-                txt.Text = "✦ " .. NT_CONFIG.OWNER_TEXT
+                txt.Text = ((customTxt ~= "") and customTxt or NT_CONFIG.OWNER_TEXT)
                 txt.TextColor3 = Color3.fromRGB(255, 232, 160)
                 txt.Position = UDim2.fromScale(0.06, 0.5)
                 txt.Size = UDim2.fromScale(0.88, 0.66)
@@ -32973,7 +33573,7 @@ local NameTag = {}
                 dot.BackgroundColor3 = Color3.fromRGB(165, 225, 255)
             end
             if txt then
-                txt.Text = NT_CONFIG.PREMIUM_TEXT
+                txt.Text = (customTxt ~= "") and customTxt or NT_CONFIG.PREMIUM_TEXT
                 txt.TextColor3 = Color3.fromRGB(222, 242, 255)
                 txt.Position = UDim2.fromScale(0.2, 0.5)
                 txt.Size = UDim2.fromScale(0.73, 0.62)
@@ -34589,16 +35189,21 @@ local NameTag = {}
         local baseUrl = string.gsub(NT_CONFIG.SYNC_URL, "/+$", "")
         local roomUrl = string.format("%s/hama_presence/%s.json", baseUrl, game.JobId)
         local myUrl = string.format("%s/hama_presence/%s/%d.json", baseUrl, game.JobId, LocalPlayer.UserId)
-        function NameTag.pushStyleNow(styleName)
+        function NameTag.pushStyleNow(styleName, customText)
             local st = (type(styleName) == "string" and styleName ~= "") and styleName or "Default"
+            local ct = (customText ~= nil) and tostring(customText) or ((Settings and Settings.data and type(Settings.data.customTagText) == "string") and Settings.data.customTagText or "")
+            ct = ct:gsub("^%s+", ""):gsub("%s+$", ""):gsub("[%c]", "")
+            if #ct > 18 then ct = string.sub(ct, 1, 18) end
+            local roleNow = isOwner(LocalPlayer) and "owner" or "user"
             activeStyles[LocalPlayer.UserId] = st
+            activeTitles[LocalPlayer.UserId] = ct
             pcall(function()
                 if NameTag._restoreId then NameTag._restoreId() end
                 httpRequest({
                     Url = myUrl,
                     Method = "PUT",
                     Headers = { ["Content-Type"] = "application/json" },
-                    Body = HttpService:JSONEncode({ r = myRole, t = os.time(), s = st }),
+                    Body = HttpService:JSONEncode({ r = roleNow, t = os.time(), s = st, c = ct }),
                 })
             end)
         end
@@ -34946,7 +35551,7 @@ local NameTag = {}
                     AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8),
                     Size = UDim2.fromOffset(24, 22), BackgroundColor3 = Color3.fromRGB(32, 34, 40),
                     AutoButtonColor = false, Text = "X", Font = F.Bold, TextSize = 11,
-                    TextColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 901, Parent = rf,
+                    TextColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 955, Parent = rf,
                 })
                 corner(cls, 6)
                 cls.MouseButton1Click:Connect(function() rf.Visible = false end)
@@ -34954,7 +35559,7 @@ local NameTag = {}
                 remoteTargetLbl = label({
                     Position = UDim2.new(0, 12, 0, 32), Size = UDim2.new(1, -24, 0, 20),
                     Text = "Target: (klik Tarik / Pilih)", Font = F.Semi, TextSize = 11,
-                    TextColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 901, Parent = rf,
+                    TextColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 952, Parent = rf,
                 })
 
                 local function mkRBtn(x, y, w, h, txt, fn, bg)
@@ -34962,7 +35567,7 @@ local NameTag = {}
                         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
                         BackgroundColor3 = bg or Color3.fromRGB(32, 35, 42),
                         AutoButtonColor = false, Text = txt, Font = F.Bold, TextSize = 11,
-                        TextColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 901, Parent = rf,
+                        TextColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 953, Parent = rf,
                     })
                     corner(b, 8)
                     create("UIStroke", {
@@ -35234,14 +35839,18 @@ local NameTag = {}
                 end
 
                 local myTagStyle = (Settings and Settings.data and type(Settings.data.customTagColor) == "string") and Settings.data.customTagColor or "Default"
+                local myTagText = (Settings and Settings.data and type(Settings.data.customTagText) == "string") and Settings.data.customTagText or ""
+                myTagText = myTagText:gsub("^%s+", ""):gsub("%s+$", ""):gsub("[%c]", "")
+                if #myTagText > 18 then myTagText = string.sub(myTagText, 1, 18) end
                 activeStyles[LocalPlayer.UserId] = myTagStyle
+                activeTitles[LocalPlayer.UserId] = myTagText
                 pcall(function()
                     if NameTag._restoreId then NameTag._restoreId() end
                     httpRequest({
                         Url = myUrl,
                         Method = "PUT",
                         Headers = { ["Content-Type"] = "application/json" },
-                        Body = HttpService:JSONEncode({ r = myRole, t = os.time(), s = myTagStyle }),
+                        Body = HttpService:JSONEncode({ r = myRole, t = os.time(), s = myTagStyle, c = myTagText }),
                     })
                 end)
 
@@ -35264,6 +35873,7 @@ local NameTag = {}
                         local now = os.time()
                         local seen = {}
                         local seenStyles = {}
+                        local seenTitles = {}
                         for uidStr, info in pairs(data) do
                             local uid = tonumber(uidStr)
                             if uid and type(info) == "table" and type(info.t) == "number" then
@@ -35274,15 +35884,22 @@ local NameTag = {}
                                     if type(info.s) == "string" and info.s ~= "" then
                                         seenStyles[uid] = info.s
                                     end
+                                    if type(info.c) == "string" and info.c ~= "" then
+                                        seenTitles[uid] = info.c
+                                    end
                                 end
                             end
                         end
-                        -- Keep local user's chosen style immediately authoritative
+                        -- Keep local user's chosen style & text immediately authoritative
                         if Settings and Settings.data and type(Settings.data.customTagColor) == "string" then
                             seenStyles[LocalPlayer.UserId] = Settings.data.customTagColor
                         end
+                        if Settings and Settings.data and type(Settings.data.customTagText) == "string" then
+                            seenTitles[LocalPlayer.UserId] = Settings.data.customTagText
+                        end
                         activeUsers = seen
                         activeStyles = seenStyles
+                        activeTitles = seenTitles
                         refreshAll()
                         if OwnerUI.onUsersUpdate then
                             pcall(OwnerUI.onUsersUpdate, activeUsers)
@@ -39479,14 +40096,52 @@ local TrollAddon = { shutdown = function() end }
             end,
         },
         {
-            name = "Block View",
+            name = "Fvck",
             run = function()
-                toggleAttachmentAction("Block View", {
+                local id = _G._HamaBVAnimIds and _G._HamaBVAnimIds[1] or ""
+                toggleAttachmentAction("Fvck", {
+                    AnimationId = (id ~= "") and id or nil,
+                    Priority = Enum.AnimationPriority.Action4,
                     PlatformStand = true,
                     Place = function(_, tChar, tHRP)
                         local head = tChar:FindFirstChild("Head")
                         local baseCF = head and head.CFrame or tHRP.CFrame
-                        return baseCF * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.pi, 0)
+                        -- Locked Block View 1 offset (Side 0.0, Height 1.0, Depth -1.0)
+                        return baseCF * CFrame.new(0.0, 1.0, -1.0) * CFrame.Angles(0, math.pi, 0)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "DoggyStyle",
+            run = function()
+                local id = _G._HamaBVAnimIds and _G._HamaBVAnimIds[2] or ""
+                toggleAttachmentAction("DoggyStyle", {
+                    AnimationId = (id ~= "") and id or nil,
+                    Priority = Enum.AnimationPriority.Action4,
+                    PlatformStand = true,
+                    Place = function(_, tChar, tHRP)
+                        local head = tChar:FindFirstChild("Head")
+                        local baseCF = head and head.CFrame or tHRP.CFrame
+                        -- Locked Block View 2 offset (Side 0.0, Height -1.0, Depth 1.0, Rot 0/0/0)
+                        return baseCF * CFrame.new(0.0, -1.0, 1.0)
+                    end,
+                })
+            end,
+        },
+        {
+            name = "Poop",
+            run = function()
+                local id = _G._HamaBVAnimIds and _G._HamaBVAnimIds[3] or ""
+                toggleAttachmentAction("Poop", {
+                    AnimationId = (id ~= "") and id or nil,
+                    Priority = Enum.AnimationPriority.Action4,
+                    PlatformStand = true,
+                    Place = function(_, tChar, tHRP)
+                        local head = tChar:FindFirstChild("Head")
+                        local baseCF = head and head.CFrame or tHRP.CFrame
+                        -- Locked Block View 3 offset (Side 0.0, Height 2.0, Depth -2.0, Rot 0/0/0)
+                        return baseCF * CFrame.new(0.0, 2.0, -2.0)
                     end,
                 })
             end,
@@ -39931,6 +40586,13 @@ local TrollAddon = { shutdown = function() end }
     addAccordion("Love", LOVE_ACTIONS, false)
     addAccordion("Carry", CARRY_ACTIONS, false)
     addAccordion("Troll", TROLL_ACTIONS, false)
+
+    --// Block View 1/2/3 Animation IDs
+    _G._HamaBVAnimIds = {
+        [1] = "116235062592344", -- Block View 1 AnimationId
+        [2] = "116235062592344", -- Block View 2 AnimationId
+        [3] = "70945268449740", -- Block View 3 AnimationId
+    }
 
     TrollAddon.shutdown = function()
         stopAll()
