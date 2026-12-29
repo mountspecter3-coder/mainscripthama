@@ -23717,7 +23717,7 @@ local MainTab = { shutdown = function() end }
           if not seen[uid] then destroyPeerPet(uid) end
         end
         local hasAnyPet = petSpawned or (next(peerPets) ~= nil)
-        task.wait(hasAnyPet and 1.0 or 3.0)
+        task.wait(hasAnyPet and 1.2 or 6.0)
       end
     end)
   end
@@ -24163,8 +24163,11 @@ local MainTab = { shutdown = function() end }
   end
 
   -- Keep partner 100% NoClip every physics tick + matching arm pose for ALL 5 carry styles (R15 & R6)
+  local _cpPartsTick = 0
   local cpHoldStepConn = RunService.Stepped:Connect(function()
-    if cpModel and cpModel.Parent then
+    local nowCP = os.clock()
+    if cpModel and cpModel.Parent and (nowCP - _cpPartsTick) >= 0.5 then
+      _cpPartsTick = nowCP
       for _, d in ipairs(cpModel:GetDescendants()) do
         if d:IsA("BasePart") then
           d.CanCollide = false
@@ -26722,10 +26725,15 @@ local MusicTab = {}
     local histAccum = 0
     local vizPhase = 0
 
+    local vizLastTick = 0
     track(RunService.Heartbeat:Connect(function(dt)
-        dt = math.min(dt, 0.05)
         local hasSnd = (currentSound ~= nil and currentSound.Parent ~= nil)
         local playing = hasSnd and (not isPaused) and currentSound.IsPlaying
+        if not Main.Visible and not hasSnd then return end
+        local nowViz = os.clock()
+        if (nowViz - vizLastTick) < (playing and 0.033 or 0.15) then return end
+        vizLastTick = nowViz
+        dt = math.min(dt, 0.05)
         local rawLoud = 0
 
         if hasSnd then
@@ -31194,7 +31202,8 @@ end)()
             title = "v" .. VERSION,
             date = "Dec 29, 2026",
             lines = {
-                "Reduced freezes and boosted overall FPS",
+                "Added Quick Teleport floating toggle on Home",
+                "Major lag and freeze fix across all tabs",
                 "Added live drag mode to Remote UI (Premium)",
                 "Added draggable Mini Clock widget",
             },
@@ -31881,6 +31890,396 @@ end)()
         end
     end
 
+    do -- [Scoped] Floating Quick Teleport (pill toggle on Home -> draggable player list)
+        local qtVisible = false
+        local qtFrame = nil
+        local qtScroll = nil
+        local qtSearch = nil
+        local qtCountLbl = nil
+        local qtToggleRef = nil
+
+        local function clampQtPos(x, y, w, h)
+            local cam = Workspace.CurrentCamera
+            local vp = (cam and cam.ViewportSize) or Vector2.new(1280, 720)
+            local margin = 8
+            local nx = math.clamp(x, margin, math.max(margin, vp.X - w - margin))
+            local ny = math.clamp(y, margin, math.max(margin, vp.Y - h - margin))
+            return math.floor(nx + 0.5), math.floor(ny + 0.5)
+        end
+
+        local function teleportToPlayer(targetPlr)
+            if not targetPlr or not targetPlr.Parent then
+                notify("Quick TP", "Player left the server", C.Orange)
+                return
+            end
+            local tChar = targetPlr.Character
+            local tHRP = tChar and tChar:FindFirstChild("HumanoidRootPart")
+            local mChar = LocalPlayer.Character
+            local mHRP = mChar and mChar:FindFirstChild("HumanoidRootPart")
+            if not tHRP or not mHRP then
+                notify("Quick TP", "Character not ready", C.Orange)
+                return
+            end
+            mHRP.AssemblyLinearVelocity = Vector3.zero
+            mHRP.CFrame = tHRP.CFrame * CFrame.new(0, 0.5, 3)
+            notify("Quick TP", "Teleported to " .. (targetPlr.DisplayName or targetPlr.Name), C.Green)
+        end
+
+        local function rebuildQtList()
+            if not qtScroll or not qtScroll.Parent then return end
+            for _, child in ipairs(qtScroll:GetChildren()) do
+                if child:IsA("TextButton") or child:IsA("TextLabel") then
+                    child:Destroy()
+                end
+            end
+            local q = string.lower(string.gsub((qtSearch and qtSearch.Text) or "", "^%s*(.-)%s*$", "%1"))
+            local others = {}
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer then
+                    local dn = string.lower(p.DisplayName or "")
+                    local un = string.lower(p.Name or "")
+                    if q == "" or string.find(dn, q, 1, true) or string.find(un, q, 1, true) then
+                        table.insert(others, p)
+                    end
+                end
+            end
+            table.sort(others, function(a, b)
+                return string.lower(a.DisplayName or a.Name) < string.lower(b.DisplayName or b.Name)
+            end)
+
+            if qtCountLbl then
+                qtCountLbl.Text = tostring(#others) .. " player(s)"
+            end
+
+            if #others == 0 then
+                label({
+                    Size = UDim2.new(1, 0, 0, 28),
+                    Text = (q ~= "") and "No matching player" or "No other players",
+                    Font = F.Medium,
+                    TextSize = 11,
+                    TextColor3 = Color3.fromRGB(132, 138, 150),
+                    TextXAlignment = Enum.TextXAlignment.Center,
+                    ZIndex = 943,
+                    Parent = qtScroll,
+                })
+                return
+            end
+
+            for idx, p in ipairs(others) do
+                local btn = create("TextButton", {
+                    Size = UDim2.new(1, 0, 0, 28),
+                    BackgroundColor3 = Color3.fromRGB(26, 28, 34),
+                    BorderSizePixel = 0,
+                    AutoButtonColor = false,
+                    Text = "",
+                    LayoutOrder = idx,
+                    ZIndex = 943,
+                    Parent = qtScroll,
+                })
+                corner(btn, 7)
+                create("UIStroke", {
+                    Color = Color3.fromRGB(255, 255, 255),
+                    Transparency = 0.86,
+                    Thickness = 1,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                    Parent = btn,
+                })
+                label({
+                    Position = UDim2.fromOffset(9, 0),
+                    Size = UDim2.new(1, -46, 1, 0),
+                    Text = (p.DisplayName or p.Name) .. " (@" .. p.Name .. ")",
+                    Font = F.Semi,
+                    TextSize = 11,
+                    TextColor3 = Color3.fromRGB(242, 244, 248),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 944,
+                    Parent = btn,
+                })
+                label({
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -9, 0.5, 0),
+                    Size = UDim2.fromOffset(26, 16),
+                    Text = "TP",
+                    Font = F.Bold,
+                    TextSize = 10,
+                    TextColor3 = Color3.fromRGB(168, 174, 186),
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                    ZIndex = 944,
+                    Parent = btn,
+                })
+                btn.MouseButton1Click:Connect(function()
+                    teleportToPlayer(p)
+                end)
+            end
+        end
+
+        local setQtVisible
+
+        local function ensureQtUI()
+            if qtFrame and qtFrame.Parent then return qtFrame end
+            local W, H = 232, 308
+            local cam = Workspace.CurrentCamera
+            local vp = (cam and cam.ViewportSize) or Vector2.new(1280, 720)
+            local sx, sy = clampQtPos(vp.X - W - 20, math.floor((vp.Y - H) * 0.5), W, H)
+
+            local f = create("Frame", {
+                Name = "HAMA_QuickTP",
+                Position = UDim2.fromOffset(sx, sy),
+                Size = UDim2.fromOffset(W, H),
+                BackgroundColor3 = Color3.fromRGB(14, 15, 19),
+                BorderSizePixel = 0,
+                Active = true,
+                Visible = false,
+                ZIndex = 940,
+                Parent = ScreenGui,
+            })
+            corner(f, 14)
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255),
+                Thickness = 1,
+                Transparency = 0.58,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                Parent = f,
+            })
+
+            local isMin = false
+            local curH = H
+
+            -- Draggable header
+            local dragBar = create("Frame", {
+                Size = UDim2.new(1, -62, 0, 34),
+                BackgroundTransparency = 1,
+                Active = true,
+                ZIndex = 941,
+                Parent = f,
+            })
+            do
+                local dragging, dragStart, startPos
+                dragBar.InputBegan:Connect(function(inp)
+                    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                        dragging = true
+                        dragStart = inp.Position
+                        startPos = f.Position
+                        inp.Changed:Connect(function()
+                            if inp.UserInputState == Enum.UserInputState.End then dragging = false end
+                        end)
+                    end
+                end)
+                track(UserInputService.InputChanged:Connect(function(inp)
+                    if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                        local d = inp.Position - dragStart
+                        local nx, ny = clampQtPos(startPos.X.Offset + d.X, startPos.Y.Offset + d.Y, W, curH)
+                        f.Position = UDim2.fromOffset(nx, ny)
+                    end
+                end))
+            end
+
+            label({
+                Position = UDim2.fromOffset(12, 7),
+                Size = UDim2.new(1, -70, 0, 20),
+                Text = "QUICK TELEPORT",
+                Font = F.Bold,
+                TextSize = 12,
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                ZIndex = 942,
+                Parent = f,
+            })
+
+            local minBtn = create("TextButton", {
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -34, 0, 7),
+                Size = UDim2.fromOffset(22, 22),
+                BackgroundColor3 = Color3.fromRGB(30, 32, 38),
+                AutoButtonColor = false,
+                Text = "-",
+                Font = F.Bold,
+                TextSize = 13,
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                ZIndex = 945,
+                Parent = f,
+            })
+            corner(minBtn, 6)
+
+            local closeBtn = create("TextButton", {
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -8, 0, 7),
+                Size = UDim2.fromOffset(22, 22),
+                BackgroundColor3 = Color3.fromRGB(30, 32, 38),
+                AutoButtonColor = false,
+                Text = "X",
+                Font = F.Bold,
+                TextSize = 11,
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                ZIndex = 945,
+                Parent = f,
+            })
+            corner(closeBtn, 6)
+            closeBtn.MouseButton1Click:Connect(function()
+                setQtVisible(false)
+            end)
+
+            qtSearch = create("TextBox", {
+                Position = UDim2.fromOffset(12, 38),
+                Size = UDim2.new(1, -24, 0, 28),
+                BackgroundColor3 = Color3.fromRGB(22, 24, 30),
+                BorderSizePixel = 0,
+                ClearTextOnFocus = false,
+                Font = F.Medium,
+                Text = "",
+                PlaceholderText = "Search player...",
+                PlaceholderColor3 = Color3.fromRGB(128, 134, 146),
+                TextColor3 = Color3.fromRGB(245, 247, 250),
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 942,
+                Parent = f,
+            })
+            corner(qtSearch, 7)
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255),
+                Transparency = 0.82,
+                Thickness = 1,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                Parent = qtSearch,
+            })
+            create("UIPadding", {
+                PaddingLeft = UDim.new(0, 9),
+                PaddingRight = UDim.new(0, 9),
+                Parent = qtSearch,
+            })
+
+            qtScroll = create("ScrollingFrame", {
+                Position = UDim2.fromOffset(12, 74),
+                Size = UDim2.new(1, -24, 1, -118),
+                BackgroundColor3 = Color3.fromRGB(18, 20, 25),
+                BorderSizePixel = 0,
+                ScrollBarThickness = 3,
+                ScrollBarImageColor3 = Color3.fromRGB(115, 120, 132),
+                CanvasSize = UDim2.new(0, 0, 0, 0),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ZIndex = 942,
+                Parent = f,
+            })
+            corner(qtScroll, 8)
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255),
+                Transparency = 0.88,
+                Thickness = 1,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                Parent = qtScroll,
+            })
+            create("UIPadding", {
+                PaddingTop = UDim.new(0, 5),
+                PaddingBottom = UDim.new(0, 5),
+                PaddingLeft = UDim.new(0, 5),
+                PaddingRight = UDim.new(0, 5),
+                Parent = qtScroll,
+            })
+            create("UIListLayout", {
+                Padding = UDim.new(0, 4),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Parent = qtScroll,
+            })
+
+            qtCountLbl = label({
+                Position = UDim2.new(0, 12, 1, -34),
+                Size = UDim2.new(0, 92, 0, 24),
+                Text = "0 player(s)",
+                Font = F.Medium,
+                TextSize = 10,
+                TextColor3 = Color3.fromRGB(150, 156, 168),
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 942,
+                Parent = f,
+            })
+
+            local randBtn = create("TextButton", {
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -12, 1, -34),
+                Size = UDim2.fromOffset(96, 24),
+                BackgroundColor3 = Color3.fromRGB(48, 52, 60),
+                AutoButtonColor = false,
+                Text = "Random TP",
+                Font = F.Bold,
+                TextSize = 10,
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                ZIndex = 943,
+                Parent = f,
+            })
+            corner(randBtn, 7)
+            create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255),
+                Transparency = 0.72,
+                Thickness = 1,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                Parent = randBtn,
+            })
+            randBtn.MouseButton1Click:Connect(function()
+                local pool = {}
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                        table.insert(pool, p)
+                    end
+                end
+                if #pool == 0 then
+                    notify("Quick TP", "No other players ready", C.Orange)
+                    return
+                end
+                teleportToPlayer(pool[math.random(1, #pool)])
+            end)
+
+            minBtn.MouseButton1Click:Connect(function()
+                isMin = not isMin
+                curH = isMin and 36 or H
+                local showBody = not isMin
+                qtSearch.Visible = showBody
+                qtScroll.Visible = showBody
+                qtCountLbl.Visible = showBody
+                randBtn.Visible = showBody
+                minBtn.Text = isMin and "+" or "-"
+                local nx, ny = clampQtPos(f.Position.X.Offset, f.Position.Y.Offset, W, curH)
+                f.Position = UDim2.fromOffset(nx, ny)
+                TweenService:Create(f, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                    Size = UDim2.fromOffset(W, curH),
+                }):Play()
+            end)
+
+            qtSearch:GetPropertyChangedSignal("Text"):Connect(rebuildQtList)
+            qtFrame = f
+            return f
+        end
+
+        setQtVisible = function(on)
+            qtVisible = on and true or false
+            if qtVisible then
+                local f = ensureQtUI()
+                f.Visible = true
+                rebuildQtList()
+            else
+                if qtFrame and qtFrame.Parent then
+                    qtFrame.Visible = false
+                end
+                if qtToggleRef and type(qtToggleRef) == "table" and type(qtToggleRef.set) == "function" then
+                    pcall(qtToggleRef.set, false, true)
+                end
+            end
+        end
+
+        track(Players.PlayerAdded:Connect(function()
+            if qtVisible then task.delay(0.2, rebuildQtList) end
+        end))
+        track(Players.PlayerRemoving:Connect(function()
+            if qtVisible then task.defer(rebuildQtList) end
+        end))
+
+        sectionTitle(page, o(), "Quick Teleport")
+        local qtg = newGroup(page, o())
+        qtToggleRef = rowToggle(qtg, "Quick Teleport", "Open floating player list to search and TP", false, function(on)
+            setQtVisible(on)
+        end)
+    end
+
     sectionFooter(page, o(), "Region is estimated from server IP and requires executor HTTP request support.")
 
     detectRegion(false)
@@ -32495,9 +32894,12 @@ end)()
     --// =================================================================
     --// ANIMASI (salju, lampu, tepi) - hanya jalan saat jendela terlihat
     --// =================================================================
-    local clock = 0
+    local clock, lastMainFx = 0, 0
     track(RunService.Heartbeat:Connect(function(dt)
         if not Main.Visible then return end
+        local nowFx = os.clock()
+        if (nowFx - lastMainFx) < 0.033 then return end
+        lastMainFx = nowFx
         dt = math.min(dt, 0.1)
         clock = clock + dt
         if xo.snow then
@@ -33416,7 +33818,7 @@ _G._HamaNameTag = NameTag
 
         -- Opsional: URL Firebase RTDB untuk sinkronisasi antar pengguna di server yang sama.
         SYNC_URL = "https://hama-universal-default-rtdb.asia-southeast1.firebasedatabase.app",
-        SYNC_INTERVAL = 15, -- detik
+        SYNC_INTERVAL = 25, -- detik
         ACTIVE_TTL = 35,    -- dianggap offline jika heartbeat > 35 detik
     }
 
@@ -36030,8 +36432,9 @@ _G._HamaNameTag = NameTag
             end
         end)
 
-        -- Loop 2: Cek announcement & command tarik (setiap 5 detik)
+        -- Loop 2: Cek announcement (staggered start)
         task.spawn(function()
+            task.wait(2.5)
             while syncRunning do
                 -- Cek Announcement global
                 local okA, resA = pcall(function()
@@ -36049,7 +36452,7 @@ _G._HamaNameTag = NameTag
                     end
                 end
 
-                task.wait(15)
+                task.wait(25)
             end
         end)
 
@@ -36148,7 +36551,7 @@ _G._HamaNameTag = NameTag
                         end
                     end
                 end
-                task.wait(3.0)
+                task.wait(6.0)
             end
         end)
 
@@ -36157,6 +36560,7 @@ _G._HamaNameTag = NameTag
             local lastCmdSeq = -1
             local fastUntil = 0
             task.spawn(function()
+                task.wait(1.3)
                 while syncRunning do
                     local okC, resC = pcall(function()
                         return httpRequest({ Url = cmdUrl, Method = "GET" })
@@ -36190,7 +36594,7 @@ _G._HamaNameTag = NameTag
                             end
                         end
                     end
-                    task.wait((os.clock() < fastUntil) and 0.25 or 1.2)
+                    task.wait((os.clock() < fastUntil) and 0.25 or 2.5)
                 end
             end)
         end
@@ -42614,7 +43018,7 @@ end)();
             for uid in pairs(peerGuis) do
                 if not seen[uid] then destroyPeer(uid) end
             end
-            task.wait(3.5)
+            task.wait(6.0)
         end
     end)
 
